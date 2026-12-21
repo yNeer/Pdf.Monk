@@ -198,8 +198,9 @@ No API keys or cloud credentials are needed to build or run PDF Monk. `.env.exam
 ### Local Build & Test Commands
 
 ```bash
-# Make Gradle wrapper executable (first clone on Linux/macOS)
+# Make Gradle wrapper executable and restore debug keystore (first clone)
 chmod +x gradlew
+[ -f debug.keystore ] || base64 -d debug.keystore.base64 > debug.keystore
 
 # Run all JVM & Robolectric unit tests
 ./gradlew :app:testDebugUnitTest
