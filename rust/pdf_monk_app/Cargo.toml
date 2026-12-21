@@ -1,0 +1,24 @@
+[package]
+name = "pdf_monk_app"
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Pure-Rust PDF Monk GUI app built on egui/eframe (Linux desktop & Android NativeActivity)"
+
+[lib]
+name = "pdf_monk_app"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "pdf-monk-app"
+path = "src/main.rs"
+
+[dependencies]
+pdf_monk_core = { path = "../pdf_monk_core" }
+egui = "0.31"
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11"] }
+open = "5.3"
+
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "android-native-activity"] }
+android-activity = { version = "0.6", features = ["native-activity"] }

@@ -10,6 +10,13 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::fd::FromRawFd;
 use std::path::Path;
 
+pub mod credits;
+pub mod ops;
+pub mod vault;
+
+#[cfg(feature = "android-jni")]
+pub mod jni_bridge;
+
 uniffi::include_scaffolding!("pdf_monk_core");
 
 #[derive(Debug, thiserror::Error)]
@@ -35,7 +42,7 @@ pub struct DocumentSummary {
     pub page_count: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DocumentDetails {
     pub content_sha256: String,
     pub page_count: u32,
@@ -53,13 +60,13 @@ pub struct DocumentDetails {
     pub producer: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TextMatchSpan {
     pub start_char: u32,
     pub end_char: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct NormPoint {
     pub x: f32,
     pub y: f32,

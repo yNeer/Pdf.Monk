@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = [
+    "pdf_monk_core",
+    "pdf_monk_cli",
+    "pdf_monk_app",
+]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,16 +1,18 @@
 [package]
 name = "pdf_monk_core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "100% Free-Forever Permissive Rust Core for PDF Monk (UniFFI + SAF FD + lopdf + imageproc + zip + sha2)"
+description = "100% Free-Forever Permissive Pure-Rust Core for PDF Monk (PDF ops, Vault, Credits, UniFFI + Android JNI)"
 
 [lib]
-crate-type = ["cdylib", "staticlib"]
+crate-type = ["cdylib", "staticlib", "rlib"]
 name = "pdf_monk_core"
 
 [features]
 default = []
+# Enable when compiling for Android APK with direct JNI bridge (no generated Kotlin needed)
+android-jni = ["dep:jni"]
 # Enable when pairing with prebuilt libpdfium.so (BSD-3) in jniLibs/<abi>/
 pdfium = ["dep:pdfium-render"]
 
@@ -18,7 +20,10 @@ pdfium = ["dep:pdfium-render"]
 # Kotlin <-> Rust bindings (MPL-2.0)
 uniffi = { version = "0.28", features = ["cli"] }
 
-# PDF structural manipulation & stream redaction (MIT / Apache-2.0)
+# Optional direct Android JNI bridge (MIT / Apache-2.0)
+jni = { version = "0.21", optional = true }
+
+# PDF structural manipulation & generation (MIT / Apache-2.0)
 lopdf = "0.34"
 pdf-writer = "0.12"
 
@@ -29,6 +34,10 @@ pdfium-render = { version = "0.8", optional = true }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 imageproc = "0.25"
 
+# Serialization for Vault, Bookmarks, Forms & Reading State (MIT / Apache-2.0)
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
 # Compression, archives & content hashing (MIT / Apache-2.0)
 flate2 = "1.0"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
@@ -37,10 +46,3 @@ thiserror = "2.0"
 
 [build-dependencies]
 uniffi = { version = "0.28", features = ["build"] }
-
-[profile.release]
-opt-level = "z"
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = true
