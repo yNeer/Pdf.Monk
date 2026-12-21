@@ -830,7 +830,7 @@ private fun OcrPanel(
             enabled = selectedDoc != null,
             modifier = Modifier.fillMaxWidth().testTag("execute_ocr")
         ) {
-            Text("Run Offline ML Kit OCR")
+            Text("Run Offline Tesseract OCR")
         }
     }
 }

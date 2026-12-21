@@ -37,12 +37,51 @@ class SupportPackManager(private val context: Context) {
     private val rootDir = File(context.filesDir, "support_packs").apply { mkdirs() }
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
+        .connectTimeout(18, TimeUnit.SECONDS)
+        .readTimeout(40, TimeUnit.SECONDS)
         .build()
+
+    fun getTessDataParentDir(): File = rootDir
+
+    fun getTessTrainedDataFile(lang: String = "eng"): File =
+        File(File(rootDir, "tessdata").apply { mkdirs() }, "$lang.traineddata")
+
+    suspend fun ensureTesseractLanguageReady(lang: String = "eng"): File = withContext(Dispatchers.IO) {
+        val file = getTessTrainedDataFile(lang)
+        if (file.exists() && file.length() > 100_000L) {
+            return@withContext rootDir
+        }
+        val url = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/$lang.traineddata"
+        val tmp = File(file.parentFile, "${lang}.traineddata.tmp")
+        try {
+            downloadFile(url, tmp) {}
+            if (file.exists()) file.delete()
+            if (!tmp.renameTo(file)) {
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
+            }
+            rootDir
+        } catch (e: Exception) {
+            tmp.delete()
+            throw IllegalStateException(
+                "Tesseract OCR data ($lang.traineddata) is not cached yet. Install the Tesseract OCR Pack in Packs tab while online (${e.message ?: "network unavailable"})."
+            )
+        }
+    }
 
     fun getInitialCatalog(): List<SupportPackItem> {
         val base = listOf(
+            SupportPackItem(
+                id = "tesseract_ocr_eng",
+                title = "Tesseract4Android OCR Pack (English Fast)",
+                license = "Apache 2.0",
+                sourceRepo = "github.com/tesseract-ocr/tessdata_fast",
+                description = "Downloads quantized eng.traineddata (~4 MB) for 100% open-source offline Tesseract OCR & searchable PDFs.",
+                remoteUrls = listOf(
+                    "eng.traineddata" to "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata"
+                ),
+                targetSubdir = "tessdata"
+            ),
             SupportPackItem(
                 id = "unicode_fonts",
                 title = "Open Unicode & Code Font Pack",
@@ -66,10 +105,10 @@ class SupportPackManager(private val context: Context) {
             ),
             SupportPackItem(
                 id = "oss_manual",
-                title = "MIT / Open-Source Licenses & Guide",
-                license = "MIT / Apache-2.0",
-                sourceRepo = "PdfBox-Android / ZXing / ML Kit",
-                description = "Generates complete offline license notices and PDF Monk pocket reference manual.",
+                title = "Free-Forever Open-Source Licenses & Guide",
+                license = "Apache 2.0 / BSD / MIT",
+                sourceRepo = "PDFBox / Tesseract4Android / ZXing",
+                description = "Generates complete permissive license notices ($0 SDK fees, zero AGPL/proprietary code) and pocket manual.",
                 remoteUrls = emptyList(),
                 targetSubdir = "docs"
             )
@@ -93,7 +132,7 @@ class SupportPackManager(private val context: Context) {
 
     fun refreshState(item: SupportPackItem): SupportPackItem {
         val dir = File(rootDir, item.targetSubdir)
-        val files = dir.listFiles()?.filter { it.isFile && it.length() > 0L }.orEmpty()
+        val files = dir.listFiles()?.filter { it.isFile && it.length() > 0L && !it.name.endsWith(".tmp") }.orEmpty()
         val totalSize = files.sumOf { it.length() }
         return if (files.isNotEmpty() && totalSize > 100L) {
             item.copy(
@@ -121,14 +160,19 @@ class SupportPackManager(private val context: Context) {
             if (item.remoteUrls.isNotEmpty()) {
                 item.remoteUrls.forEachIndexed { idx, (fileName, url) ->
                     val dest = File(dir, fileName)
-                    downloadFile(url, dest) { filePct ->
+                    val tmp = File(dir, "$fileName.tmp")
+                    downloadFile(url, tmp) { filePct ->
                         val overall = (idx + filePct) / item.remoteUrls.size
                         onProgress(overall)
+                    }
+                    if (dest.exists()) dest.delete()
+                    if (!tmp.renameTo(dest)) {
+                        tmp.copyTo(dest, overwrite = true)
+                        tmp.delete()
                     }
                 }
             }
 
-            // Generate local companion support files per pack
             when (item.id) {
                 "templates_stamps" -> installLocalTemplates(dir, onProgress)
                 "oss_manual" -> installLocalDocs(dir, onProgress)
@@ -136,7 +180,6 @@ class SupportPackManager(private val context: Context) {
 
             refreshState(item)
         } catch (e: Exception) {
-            // Clean partial files if failed
             item.copy(
                 state = PackInstallState.ERROR,
                 progress = 0f,
@@ -186,14 +229,18 @@ class SupportPackManager(private val context: Context) {
 
     private fun installLocalDocs(dir: File, onProgress: (Float) -> Unit) {
         val licenseText = """
-            PDF MONK — OPEN SOURCE & OFFLINE COMPLIANCE NOTICE
-            
+            PDF MONK — 100% FREE-FOREVER PERMISSIVE OPEN-SOURCE STACK
+            Zero proprietary OCR binaries. Zero AGPL/GPL copyleft lock-in. Zero server bills.
+
             1. PdfBox-Android (Apache License 2.0) - github.com/TomRoush/PdfBox-Android
-            2. ZXing Core (Apache License 2.0) - github.com/zxing/zxing
-            3. JetBrains Mono (SIL OFL 1.1) - github.com/JetBrains/JetBrainsMono
-            4. AndroidX Jetpack, Compose, Room & DataStore (Apache License 2.0)
-            
-            All PDF processing executes 100% locally on device.
+            2. Tesseract4Android by adaptech-cz (Apache License 2.0) - github.com/adaptech-cz/Tesseract4Android
+            3. Tesseract tessdata_fast (Apache License 2.0) - github.com/tesseract-ocr/tessdata_fast
+            4. ZXing Core (Apache License 2.0) - github.com/zxing/zxing
+            5. JetBrains Mono (SIL OFL 1.1) - github.com/JetBrains/JetBrainsMono
+            6. AndroidX Compose, Room + FTS, WorkManager, CameraX, Biometric & Input MotionPrediction (Apache License 2.0)
+            7. Android PdfRenderer, SAF, & PrintDocumentAdapter (AOSP Apache 2.0)
+
+            All PDF & OCR processing executes 100% locally on device.
         """.trimIndent()
         File(dir, "OPEN_SOURCE_LICENSES.txt").writeText(licenseText)
         onProgress(0.5f)
@@ -202,13 +249,14 @@ class SupportPackManager(private val context: Context) {
         DocumentFormatConverter.renderBlocksToPdf(
             blocks = listOf(
                 DocBlock.Heading("PDF Monk Offline Pocket Manual", 1),
-                DocBlock.Paragraph("Complete reference for offline PDF creation, editing, security, and document conversion."),
+                DocBlock.Paragraph("Complete reference for offline PDF creation, editing, security, and permissive open-source OCR."),
                 DocBlock.Divider,
-                DocBlock.Heading("Open-Source Stack", 2),
-                DocBlock.Bullet("PdfBox-Android: Merge, split, rotate, watermark, encrypt, metadata"),
-                DocBlock.Bullet("Android PdfRenderer: High-DPI rendering, compression & page export"),
-                DocBlock.Bullet("ZXing Core: Instant offline QR code stamp generation"),
-                DocBlock.Bullet("ML Kit On-Device Text Recognition: Offline OCR extraction")
+                DocBlock.Heading("100% Free-Forever Permissive Stack", 2),
+                DocBlock.Bullet("PdfBox-Android (Apache 2.0): Merge, split, rotate, watermark, encrypt, forms & 3 Tr OCR layers"),
+                DocBlock.Bullet("Tesseract4Android (Apache 2.0): Local multi-language OCR with on-demand tessdata_fast packs"),
+                DocBlock.Bullet("Android PdfRenderer + PrintDocumentAdapter: Sharp page previews and raw vector printing"),
+                DocBlock.Bullet("ZXing Core (Apache 2.0): Instant offline QR code and UPI stamp generation"),
+                DocBlock.Bullet("Room + FTS + WorkManager (Apache 2.0): Full-text local search, reading state & reliable batch jobs")
             ),
             outputPdf = guidePdf,
             title = "PDF Monk Pocket Manual"

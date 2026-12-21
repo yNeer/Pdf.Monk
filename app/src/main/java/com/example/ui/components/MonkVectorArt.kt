@@ -45,6 +45,11 @@ fun PlayfulBabyMonkVector(
         MonkRole.SIGN_SCRIBE -> R.drawable.monk_vec_sign
         MonkRole.OCR_DETECTIVE -> R.drawable.monk_vec_ocr
         MonkRole.PACKS_CARRIER -> R.drawable.monk_vec_packs
+        MonkRole.CAMERA_SCANNER -> R.drawable.monk_vec_scanner
+        MonkRole.STUDIO_DESIGNER -> R.drawable.monk_vec_studio
+        MonkRole.REDACT_CENSOR -> R.drawable.monk_vec_redact
+        MonkRole.COMPARE_DIFF -> R.drawable.monk_vec_compare
+        MonkRole.QR_CREATOR -> R.drawable.monk_vec_qr
     }
 
     val transition = rememberInfiniteTransition(label = "monk_float")

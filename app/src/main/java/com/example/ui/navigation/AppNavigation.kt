@@ -387,7 +387,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                 iconSize = 18.dp
                             )
                             Text(
-                                "Powered locally by PdfBox-Android, Android PdfRenderer, ZXing & ML Kit. Zero cloud tracking.",
+                                "Powered locally by PdfBox-Android, Tesseract4Android, PdfRenderer & ZXing. $0 forever, zero tracking.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -551,13 +551,31 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                             val route = backStack.toRoute<RouteReader>()
                             val doc = documents.firstOrNull { it.id == route.docId }
                             val annots by viewModel.observeAnnotationsForDoc(route.docId).collectAsStateWithLifecycle(emptyList())
+                            var savedState by androidx.compose.runtime.remember(route.docId) {
+                                androidx.compose.runtime.mutableStateOf<com.example.data.local.ReaderStateEntity?>(null)
+                            }
+                            LaunchedEffect(doc?.id) {
+                                if (doc != null) {
+                                    savedState = viewModel.loadReaderState(doc)
+                                }
+                            }
                             PdfReaderScreen(
                                 doc = doc,
                                 folders = appFolders,
                                 engine = viewModel.engine,
                                 annotations = annots,
                                 nightInvert = prefs.readerNightInvert,
+                                colorMode = prefs.readerColorMode,
+                                stylusOnlyInk = prefs.stylusOnlyInk,
+                                initialPage = savedState?.lastPage ?: 0,
+                                initialZoom = savedState?.zoomScale ?: 1f,
+                                initialReflow = savedState?.reflowMode ?: false,
                                 onToggleNightInvert = { viewModel.setReaderNightInvert(it) },
+                                onChangeColorMode = { viewModel.setReaderColorMode(it) },
+                                onToggleStylusOnly = { viewModel.setStylusOnlyInk(it) },
+                                onSaveReaderState = { page, zoom, cMode, reflow ->
+                                    doc?.let { viewModel.saveReaderState(it, page, zoom, cMode, reflow) }
+                                },
                                 onBack = { navController.popBackStack() },
                                 onShare = { d -> shareFile(File(d.filePath), "application/pdf") },
                                 onSaveToDownloads = { d -> viewModel.saveToDownloads(File(d.filePath)) },

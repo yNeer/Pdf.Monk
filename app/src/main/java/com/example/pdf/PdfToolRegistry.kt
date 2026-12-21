@@ -156,8 +156,8 @@ object PdfToolRegistry {
         ),
         PdfToolType.OCR_SCAN to PdfToolDescriptor(
             tool = PdfToolType.OCR_SCAN,
-            keywords = listOf("ocr", "recognize", "searchable", "ml kit", "text"),
-            stepHint = "Pick scanned PDF -> Run ML Kit OCR -> Extract or create searchable PDF",
+            keywords = listOf("ocr", "recognize", "searchable", "tesseract", "text"),
+            stepHint = "Pick scanned PDF -> Run Tesseract OCR -> Extract or embed 3 Tr text layer",
             chainTargets = listOf(PdfToolType.COMPRESS, PdfToolType.PDF_TO_DOCS, PdfToolType.PROTECT)
         ),
         PdfToolType.FLATTEN to PdfToolDescriptor(

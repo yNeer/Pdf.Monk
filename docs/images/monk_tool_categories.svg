@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 276" width="960" height="276" role="img" aria-label="PDF Monk 28 Offline Tools Grouped by 7 Categories">
   <rect width="960" height="276" rx="26" fill="#FFFDFB" stroke="#F0D8C8" stroke-width="1.5"/>
   <text x="32" y="36" fill="#231914" font-family="Inter, Segoe UI, sans-serif" font-size="16" font-weight="700">All 28 On-Device PDF Tools — Seven Modular Workspaces</text>
-  <text x="32" y="55" fill="#6D5446" font-family="Inter, Segoe UI, sans-serif" font-size="12">100% client-side execution with zero-reupload pipeline chaining via CameraX, PdfBox-Android, ML Kit OCR, and ZXing</text>
+  <text x="32" y="55" fill="#6D5446" font-family="Inter, Segoe UI, sans-serif" font-size="12">100% client-side execution with zero-reupload pipeline chaining via CameraX, PdfBox-Android, Tesseract4Android, and ZXing</text>
 
   <!-- Row 1: 4 cards -->
   <g transform="translate(28, 72)">
@@ -55,7 +55,7 @@
     <rect x="12" y="10" width="148" height="20" rx="10" fill="#1E9E63"/>
     <text x="86" y="23.5" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="10" font-weight="700">6. OCR &amp; OPTIMIZE (3)</text>
     <text x="12" y="47" fill="#231914" font-family="Inter, sans-serif" font-size="11.5" font-weight="700">Compress PDF (DPI + JPEG Quality)</text>
-    <text x="12" y="64" fill="#231914" font-family="Inter, sans-serif" font-size="11.5" font-weight="700">Offline ML Kit OCR &amp; Searchable PDF</text>
+    <text x="12" y="64" fill="#231914" font-family="Inter, sans-serif" font-size="11.5" font-weight="700">Tesseract4Android Searchable OCR</text>
     <text x="12" y="78" fill="#6D5446" font-family="Inter, sans-serif" font-size="10">+ Flatten, Grayscale, 1-Bit B&amp;W, Dark Invert</text>
   </g>
 

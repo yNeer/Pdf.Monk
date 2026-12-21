@@ -120,14 +120,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.print.PrintAttributes
+import android.print.PrintManager
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.ui.platform.LocalContext
 import com.example.data.local.PdfAnnotationEntity
 import com.example.data.local.VaultEntity
 import com.example.pdf.DoodleStroke
+import com.example.pdf.MonkPdfPrintAdapter
 import com.example.pdf.MonkRole
 import com.example.pdf.NormalizedTextRun
 import com.example.pdf.PdfMonkEngine
 import com.example.pdf.PdfTextOverlayExtractor
 import com.example.pdf.PdfToolType
+import com.example.pdf.ReaderColorMode
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.MonkSquircleIconButton
@@ -155,8 +163,16 @@ fun PdfReaderScreen(
     engine: PdfMonkEngine,
     annotations: List<PdfAnnotationEntity> = emptyList(),
     nightInvert: Boolean,
+    colorMode: ReaderColorMode = if (nightInvert) ReaderColorMode.SMART_DARK else ReaderColorMode.LIGHT,
+    stylusOnlyInk: Boolean = false,
+    initialPage: Int = 0,
+    initialZoom: Float = 1f,
+    initialReflow: Boolean = false,
     embeddedTwoPane: Boolean = false,
     onToggleNightInvert: (Boolean) -> Unit,
+    onChangeColorMode: (ReaderColorMode) -> Unit = { onToggleNightInvert(it == ReaderColorMode.SMART_DARK) },
+    onToggleStylusOnly: (Boolean) -> Unit = {},
+    onSaveReaderState: (Int, Float, ReaderColorMode, Boolean) -> Unit = { _, _, _, _ -> },
     onBack: () -> Unit,
     onExpandFullScreen: (() -> Unit)? = null,
     onShare: (VaultEntity) -> Unit,
@@ -180,6 +196,7 @@ fun PdfReaderScreen(
         return
     }
 
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val glass = LocalMonkGlass.current
     val listState = rememberLazyListState()
@@ -192,11 +209,13 @@ fun PdfReaderScreen(
     val pageBitmaps = remember(activeDoc.id) { mutableStateMapOf<Int, Bitmap>() }
     val file = remember(activeDoc.filePath, renderRevision) { File(activeDoc.filePath) }
 
-    // Viewer state
+    // Viewer state (hydrated from SHA-256 ReaderState if available)
     var showChrome by remember { mutableStateOf(true) }
-    var zoomScale by remember { mutableFloatStateOf(1f) }
+    var zoomScale by remember(activeDoc.id) { mutableFloatStateOf(initialZoom.coerceIn(1f, 3.6f)) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    var reflowMode by remember(activeDoc.id) { mutableStateOf(initialReflow) }
+    var reflowText by remember(activeDoc.id, renderRevision) { mutableStateOf<String?>(null) }
 
     // Menus & Dialogs
     var overflowOpen by remember { mutableStateOf(false) }
@@ -205,7 +224,7 @@ fun PdfReaderScreen(
     var discardDoodlePrompt by remember { mutableStateOf(false) }
     var saveToFolderOpen by remember { mutableStateOf(false) }
 
-    // In-PDF Search (Google Drive Find bar)
+    // In-PDF Search (Find bar)
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchMatches by remember { mutableStateOf<List<Int>>(emptyList()) }
@@ -247,6 +266,25 @@ fun PdfReaderScreen(
         }
     }
 
+    LaunchedEffect(activeDoc.id, initialPage, initialZoom, initialReflow) {
+        if (initialZoom > 1f) zoomScale = initialZoom.coerceIn(1f, 3.6f)
+        if (initialReflow) reflowMode = true
+        if (initialPage > 0) {
+            listState.scrollToItem(initialPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0)))
+        }
+    }
+
+    LaunchedEffect(activeDoc.id, reflowMode, renderRevision) {
+        if (reflowMode && !activeDoc.isEncrypted && reflowText == null) {
+            reflowText = runCatching { engine.extractText(file) }
+                .getOrElse { "Could not extract reflowable text. Use Offline Tesseract OCR for scanned PDFs." }
+        }
+    }
+
+    LaunchedEffect(activeDoc.id, currentVisiblePage, zoomScale, colorMode, reflowMode) {
+        onSaveReaderState(currentVisiblePage, zoomScale, colorMode, reflowMode)
+    }
+
     LaunchedEffect(activeDoc.id, renderRevision) {
         if (!activeDoc.isEncrypted) {
             val realCount = engine.getPageCount(file)
@@ -254,7 +292,7 @@ fun PdfReaderScreen(
         }
     }
 
-    LaunchedEffect(nightInvert, renderRevision) {
+    LaunchedEffect(colorMode, renderRevision) {
         pageBitmaps.clear()
     }
 
@@ -395,6 +433,40 @@ fun PdfReaderScreen(
                 }
             }
 
+            reflowMode && !doodleMode -> {
+                val reflowBg = when (colorMode) {
+                    ReaderColorMode.LIGHT -> Color(0xFFFAF9F7)
+                    ReaderColorMode.SEPIA -> Color(0xFFF3E6CE)
+                    ReaderColorMode.SMART_DARK -> Color(0xFF151619)
+                }
+                val reflowFg = when (colorMode) {
+                    ReaderColorMode.LIGHT -> Color(0xFF1E1B18)
+                    ReaderColorMode.SEPIA -> Color(0xFF3E2D1E)
+                    ReaderColorMode.SMART_DARK -> Color(0xFFECE7DF)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(reflowBg)
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 20.dp, end = 20.dp, top = 112.dp, bottom = 108.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Smart Text Reflow (${colorMode.label})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = reflowText?.ifBlank { "No embedded text found on this PDF. Try Tesseract OCR from Tools." }
+                            ?: "Extracting clean reading text...",
+                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * 1.15f),
+                        color = reflowFg
+                    )
+                }
+            }
+
             else -> {
                 val canScrollAndZoom = !doodleMode || doodleTool == DriveDoodleTool.PAN
                 val topReserve = if (showChrome || doodleMode) 96.dp else 16.dp
@@ -485,13 +557,13 @@ fun PdfReaderScreen(
                     ) {
                         items(count = pageCount, key = { idx -> "${activeDoc.id}_${renderRevision}_$idx" }) { pageIdx ->
                             val bitmap = pageBitmaps[pageIdx]
-                            LaunchedEffect(activeDoc.id, pageIdx, nightInvert, renderRevision) {
+                            LaunchedEffect(activeDoc.id, pageIdx, colorMode, renderRevision) {
                                 if (pageBitmaps[pageIdx] == null) {
                                     val bmp = engine.renderPageBitmap(
                                         file = file,
                                         pageIndex = pageIdx,
                                         maxWidthPx = 1400,
-                                        nightInvert = nightInvert
+                                        colorMode = colorMode
                                     )
                                     if (bmp != null) {
                                         pageBitmaps[pageIdx] = bmp
@@ -517,7 +589,13 @@ fun PdfReaderScreen(
                                     .aspectRatio(aspectRatio)
                                     .shadow(if (glass.isDark) 2.dp else 5.dp, RoundedCornerShape(4.dp))
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(if (nightInvert) Color(0xFF1A1A1D) else Color.White)
+                                    .background(
+                                        when (colorMode) {
+                                            ReaderColorMode.LIGHT -> Color.White
+                                            ReaderColorMode.SEPIA -> Color(0xFFF3E6CE)
+                                            ReaderColorMode.SMART_DARK -> Color(0xFF1A1A1D)
+                                        }
+                                    )
                                     .then(
                                         if (isSearchHit) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
                                         else Modifier
@@ -573,6 +651,7 @@ fun PdfReaderScreen(
                                     committedStrokes = strokesByPage[pageIdx].orEmpty(),
                                     onCommitStroke = ::commitStroke,
                                     onEraseAt = ::eraseNear,
+                                    stylusOnlyInk = stylusOnlyInk,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -865,10 +944,17 @@ fun PdfReaderScreen(
                                 }
                             }
                             MonkSquircleIconButton(
-                                onClick = { onToggleNightInvert(!nightInvert) },
+                                onClick = {
+                                    val nextMode = when (colorMode) {
+                                        ReaderColorMode.LIGHT -> ReaderColorMode.SEPIA
+                                        ReaderColorMode.SEPIA -> ReaderColorMode.SMART_DARK
+                                        ReaderColorMode.SMART_DARK -> ReaderColorMode.LIGHT
+                                    }
+                                    onChangeColorMode(nextMode)
+                                },
                                 icon = Icons.Rounded.Brightness4,
-                                contentDescription = "Night Reading Invert",
-                                active = nightInvert,
+                                contentDescription = "Cycle Reading Mode (${colorMode.label})",
+                                active = colorMode != ReaderColorMode.LIGHT,
                                 modifier = Modifier.testTag("reader_night_invert")
                             )
                             Box(modifier = Modifier.padding(end = 6.dp)) {
@@ -888,6 +974,19 @@ fun PdfReaderScreen(
                                         onClick = {
                                             overflowOpen = false
                                             saveToFolderOpen = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Print Vector PDF") },
+                                        leadingIcon = { Icon(Icons.Rounded.Print, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            overflowOpen = false
+                                            val pm = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                                            pm?.print(
+                                                activeDoc.fileName,
+                                                MonkPdfPrintAdapter(file, activeDoc.fileName),
+                                                PrintAttributes.Builder().build()
+                                            )
                                         }
                                     )
                                     DropdownMenuItem(
@@ -1016,6 +1115,18 @@ fun PdfReaderScreen(
                             ),
                             modifier = Modifier.testTag("reader_sticky_note_chip")
                         )
+                        FilterChip(
+                            selected = reflowMode,
+                            onClick = { reflowMode = !reflowMode },
+                            leadingIcon = { Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("Reflow") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White,
+                                selectedLeadingIconColor = Color.White
+                            ),
+                            modifier = Modifier.testTag("reader_reflow_chip")
+                        )
                     }
                 }
             }
@@ -1107,6 +1218,8 @@ fun PdfReaderScreen(
             onSelectTool = { doodleTool = it },
             onSelectColor = { doodleColor = it },
             onSelectWidth = { doodleWidthFrac = it },
+            stylusOnlyInk = stylusOnlyInk,
+            onToggleStylusOnly = onToggleStylusOnly,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
             }

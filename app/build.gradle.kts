@@ -131,10 +131,12 @@ dependencies {
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
 
-  // Offline PDF & Document Engines (Permissive Apache-2.0 / MIT-compatible)
+  // 100% Free-Forever Permissive Offline Engines (Apache 2.0 / BSD-3 / MIT-compatible)
   implementation(libs.pdfbox.android)
   implementation(libs.zxing.core)
-  implementation(libs.mlkit.text.recognition)
+  implementation(libs.tesseract4android)
+  implementation(libs.androidx.work.runtime.ktx)
+  // implementation(libs.androidx.input.motionprediction)
 
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

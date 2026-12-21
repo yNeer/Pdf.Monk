@@ -7,6 +7,7 @@ import com.example.data.repository.PdfVaultRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -139,7 +140,7 @@ object MonkVaultArchiveManager {
                 entries = manifestEntries
             )
             zos.putNextEntry(ZipEntry("manifest.json"))
-            zos.write(json.encodeToString(MonkArchiveManifest.serializer(), manifest).toByteArray(Charsets.UTF_8))
+            zos.write(json.encodeToString(manifest).toByteArray(Charsets.UTF_8))
             zos.closeEntry()
         }
 
@@ -179,7 +180,7 @@ object MonkVaultArchiveManager {
 
         val manifestBytes = entriesPayload["manifest.json"]
             ?: throw IllegalStateException("Corrupt archive: manifest missing.")
-        val manifest = json.decodeFromString(MonkArchiveManifest.serializer(), manifestBytes.toString(Charsets.UTF_8))
+        val manifest = json.decodeFromString<MonkArchiveManifest>(manifestBytes.toString(Charsets.UTF_8))
 
         val protectedSet = manifest.protectedFolders.toSet()
         var restoredDocs = 0

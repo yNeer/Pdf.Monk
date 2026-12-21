@@ -20,7 +20,12 @@ enum class MonkRole {
     LOCK_GUARDIAN,
     SIGN_SCRIBE,
     OCR_DETECTIVE,
-    PACKS_CARRIER
+    PACKS_CARRIER,
+    CAMERA_SCANNER,
+    STUDIO_DESIGNER,
+    REDACT_CENSOR,
+    COMPARE_DIFF,
+    QR_CREATOR
 }
 
 enum class PdfToolType(
@@ -79,7 +84,7 @@ enum class PdfToolType(
         shortTitle = "Redact",
         subtitle = "Burn permanent black or white redaction boxes over sensitive areas",
         category = ToolCategory.EDIT_REDACT,
-        monkRole = MonkRole.LOCK_GUARDIAN,
+        monkRole = MonkRole.REDACT_CENSOR,
         badge = "Permanent"
     ),
     WATERMARK(
@@ -173,7 +178,7 @@ enum class PdfToolType(
         shortTitle = "Camera Scan",
         subtitle = "CameraX viewfinder with automatic document edge crop to PDF",
         category = ToolCategory.CREATE_DESIGN,
-        monkRole = MonkRole.OCR_DETECTIVE,
+        monkRole = MonkRole.CAMERA_SCANNER,
         badge = "CameraX"
     ),
     LETTER_STUDIO(
@@ -181,7 +186,7 @@ enum class PdfToolType(
         shortTitle = "Write & Design",
         subtitle = "Create letters, applications & flyers with Word text, photos & signatures",
         category = ToolCategory.CREATE_DESIGN,
-        monkRole = MonkRole.SIGN_SCRIBE,
+        monkRole = MonkRole.STUDIO_DESIGNER,
         badge = "Rich Studio"
     ),
     CREATE_PDF(
@@ -205,7 +210,7 @@ enum class PdfToolType(
         shortTitle = "QR Stamp",
         subtitle = "Create UPI payment or URL QR codes and embed onto any PDF",
         category = ToolCategory.CREATE_DESIGN,
-        monkRole = MonkRole.PACKS_CARRIER,
+        monkRole = MonkRole.QR_CREATOR,
         badge = "UPI + QR"
     ),
 
@@ -221,10 +226,10 @@ enum class PdfToolType(
     OCR_SCAN(
         title = "Offline OCR & Searchable",
         shortTitle = "OCR Scan",
-        subtitle = "Recognize text in scans via ML Kit and build searchable PDFs",
+        subtitle = "Recognize text via Apache-2.0 Tesseract and build 3 Tr searchable PDFs",
         category = ToolCategory.OCR_OPTIMIZE,
         monkRole = MonkRole.OCR_DETECTIVE,
-        badge = "ML Kit"
+        badge = "Tesseract"
     ),
     FLATTEN(
         title = "Color Modes & Flatten",
@@ -265,7 +270,7 @@ enum class PdfToolType(
         shortTitle = "Compare",
         subtitle = "Visual side-by-side page diff & line-by-line text comparison",
         category = ToolCategory.SECURITY_COMPARE,
-        monkRole = MonkRole.OCR_DETECTIVE,
+        monkRole = MonkRole.COMPARE_DIFF,
         badge = "Visual Diff"
     )
 }

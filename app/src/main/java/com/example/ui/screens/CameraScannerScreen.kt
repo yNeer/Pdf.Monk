@@ -153,6 +153,7 @@ fun CameraScannerScreen(
     // Pending edge-crop stage after snapping a frame
     var pendingRawBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var pendingCropRect by remember { mutableStateOf(NormalizedCropRect()) }
+    var pendingBlurScore by remember { mutableFloatStateOf(100f) }
 
     val scannedPages = remember { mutableStateListOf<ScannedPageItem>() }
     var outName by remember { mutableStateOf("Camera_Scan_${System.currentTimeMillis() % 10000}") }
@@ -182,13 +183,20 @@ fun CameraScannerScreen(
                         val result = withContext(Dispatchers.IO) {
                             val bmp = DocumentEdgeDetector.loadBitmapOriented(scanTmp)
                             scanTmp.delete()
-                            bmp?.let { it to DocumentEdgeDetector.detectDocumentBounds(it) }
+                            bmp?.let {
+                                Triple(
+                                    it,
+                                    DocumentEdgeDetector.detectDocumentBounds(it),
+                                    DocumentEdgeDetector.estimateBlurScore(it)
+                                )
+                            }
                         }
                         capturing = false
                         if (result != null) {
                             pendingRawBitmap?.recycle()
                             pendingRawBitmap = result.first
                             pendingCropRect = result.second
+                            pendingBlurScore = result.third
                         } else {
                             viewModel.postMessage("Could not decode camera frame.")
                         }
@@ -257,7 +265,7 @@ fun CameraScannerScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            PlayfulBabyMonkVector(role = MonkRole.OCR_DETECTIVE, size = 86.dp)
+                            PlayfulBabyMonkVector(role = MonkRole.CAMERA_SCANNER, size = 86.dp)
                             Text("Camera Permission Needed", style = MaterialTheme.typography.titleLarge)
                             Text(
                                 "PDF Monk uses CameraX locally to capture documents and auto-detect page edges before building a clean offline PDF.",
@@ -296,6 +304,22 @@ fun CameraScannerScreen(
                                     Spacer(Modifier.width(4.dp))
                                     Text("Auto Fit")
                                 }
+                            }
+                            val isBlurry = pendingBlurScore < 18f
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isBlurry) Color(0x22E53935) else Color(0x1F2E7D32)
+                            ) {
+                                Text(
+                                    text = if (isBlurry) {
+                                        "Motion blur detected (score ${pendingBlurScore.roundToInt()}). Consider retaking for sharper OCR."
+                                    } else {
+                                        "Focus sharpness verified (score ${pendingBlurScore.roundToInt()})"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isBlurry) Color(0xFFD32F2F) else Color(0xFF2E7D32),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
                             }
 
                             Box(
@@ -559,6 +583,21 @@ fun CameraScannerScreen(
                                 Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text("Build ${scannedPages.size}-Page PDF Offline")
+                            }
+                            if (scannedPages.size == 2) {
+                                MonkGlassButton(
+                                    onClick = {
+                                        viewModel.runIdCardTwoUpPdf(
+                                            frontUri = scannedPages[0].uri,
+                                            backUri = scannedPages[1].uri,
+                                            outputName = "${outName}_ID_2Up",
+                                            filterMode = filterMode
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth().testTag("build_id_card_twoup_btn")
+                                ) {
+                                    Text("Build 2-Up ID Card A4 (Front + Back)")
+                                }
                             }
                         }
                     }

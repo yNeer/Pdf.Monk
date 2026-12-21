@@ -11,20 +11,54 @@ import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import com.example.data.local.VaultDao
 import com.example.data.local.VaultEntity
+import com.example.data.local.VaultFtsDao
+import com.example.data.local.VaultFtsEntity
 import com.example.pdf.PdfMonkEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+@Serializable
+data class PlainZipBackupDocMeta(
+    val fileName: String,
+    val folderName: String,
+    val actionTag: String,
+    val isFavorite: Boolean,
+    val isEncrypted: Boolean,
+    val createdAt: Long,
+    val entryName: String
+)
+
+@Serializable
+data class PlainZipBackupManifest(
+    val formatVersion: Int = 1,
+    val exportedAt: Long = System.currentTimeMillis(),
+    val documents: List<PlainZipBackupDocMeta> = emptyList()
+)
 
 class PdfVaultRepository(
     private val context: Context,
     private val vaultDao: VaultDao,
-    val engine: PdfMonkEngine
+    val engine: PdfMonkEngine,
+    private val vaultFtsDao: VaultFtsDao? = null
 ) {
     companion object {
         val BUILTIN_FOLDERS = listOf("Quick Access", "General", "Work", "Study", "Receipts", "Personal")
+        private val backupJson = Json {
+            prettyPrint = true
+            ignoreUnknownKeys = true
+        }
     }
 
     val vaultDir: File = File(context.filesDir, "vault").apply { mkdirs() }
@@ -55,6 +89,160 @@ class PdfVaultRepository(
         return File(dir, "${clean}_${stamp}.$ext")
     }
 
+    fun computeSha256Hex(file: File): String {
+        if (!file.exists()) return ""
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(8192)
+            var read: Int
+            while (input.read(buf).also { read = it } != -1) {
+                digest.update(buf, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    suspend fun writeSafelyToUri(sourceFile: File, destUri: Uri): Long = withContext(Dispatchers.IO) {
+        require(sourceFile.exists() && sourceFile.length() > 0L) { "Source PDF is missing or empty." }
+        val tmpCopy = File(context.cacheDir, "saf_stage_${System.currentTimeMillis()}.pdf")
+        try {
+            sourceFile.copyTo(tmpCopy, overwrite = true)
+            val writtenBytes = tmpCopy.length()
+            context.contentResolver.openOutputStream(destUri, "rwt")?.use { out ->
+                tmpCopy.inputStream().use { input -> input.copyTo(out) }
+                out.flush()
+            } ?: throw IllegalStateException("Provider rejected write stream.")
+            writtenBytes
+        } finally {
+            tmpCopy.delete()
+        }
+    }
+
+    suspend fun indexDocumentForSearch(
+        doc: VaultEntity,
+        extractedTextOverride: String? = null
+    ) = withContext(Dispatchers.IO) {
+        val fts = vaultFtsDao ?: return@withContext
+        val text = extractedTextOverride ?: if (doc.isEncrypted) {
+            ""
+        } else {
+            runCatching { engine.extractText(File(doc.filePath)) }.getOrDefault("")
+        }
+        fts.deleteByDocId(doc.id)
+        fts.insert(
+            VaultFtsEntity(
+                vaultDocId = doc.id,
+                fileName = doc.fileName,
+                folderName = doc.folderName,
+                extractedText = text.take(120_000)
+            )
+        )
+    }
+
+    suspend fun searchVaultFullText(query: String): Set<Long> = withContext(Dispatchers.IO) {
+        val fts = vaultFtsDao ?: return@withContext emptySet()
+        val tokens = query.trim()
+            .split(Regex("\\s+"))
+            .map { it.replace(Regex("[^a-zA-Z0-9_-]"), "") }
+            .filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return@withContext emptySet()
+        val ftsExpr = tokens.joinToString(" ") { "$it*" }
+        runCatching { fts.searchDocIds(ftsExpr).toSet() }.getOrDefault(emptySet())
+    }
+
+    suspend fun exportPlainZipBackup(outputStream: OutputStream): Pair<Int, Long> = withContext(Dispatchers.IO) {
+        val docs = vaultDao.getAllOnce()
+        val metaList = mutableListOf<PlainZipBackupDocMeta>()
+        val usedNames = HashSet<String>()
+        var bytesEstimate = 0L
+
+        ZipOutputStream(outputStream).use { zos ->
+            docs.forEachIndexed { idx, doc ->
+                val f = File(doc.filePath)
+                if (!f.exists()) return@forEachIndexed
+                var entryName = "pdfs/${doc.folderName.replace('/', '_')}/${doc.fileName}"
+                if (!usedNames.add(entryName)) {
+                    entryName = "pdfs/${idx}_${doc.fileName}"
+                    usedNames.add(entryName)
+                }
+                zos.putNextEntry(ZipEntry(entryName))
+                f.inputStream().use { it.copyTo(zos) }
+                zos.closeEntry()
+                bytesEstimate += f.length()
+                metaList.add(
+                    PlainZipBackupDocMeta(
+                        fileName = doc.fileName,
+                        folderName = doc.folderName,
+                        actionTag = doc.actionTag,
+                        isFavorite = doc.isFavorite,
+                        isEncrypted = doc.isEncrypted,
+                        createdAt = doc.createdAt,
+                        entryName = entryName
+                    )
+                )
+            }
+            val manifestBytes = backupJson
+                .encodeToString(PlainZipBackupManifest(documents = metaList))
+                .toByteArray(Charsets.UTF_8)
+            zos.putNextEntry(ZipEntry("monk_backup_manifest.json"))
+            zos.write(manifestBytes)
+            zos.closeEntry()
+        }
+        metaList.size to bytesEstimate
+    }
+
+    suspend fun importPlainZipBackup(inputStream: InputStream): Int = withContext(Dispatchers.IO) {
+        val stagedFiles = mutableMapOf<String, ByteArray>()
+        var manifest: PlainZipBackupManifest? = null
+
+        ZipInputStream(inputStream).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                if (!entry.isDirectory) {
+                    val data = zis.readBytes()
+                    if (entry.name == "monk_backup_manifest.json") {
+                        manifest = runCatching {
+                            Json.decodeFromString<PlainZipBackupManifest>(data.toString(Charsets.UTF_8))
+                        }.getOrNull()
+                    } else if (entry.name.endsWith(".pdf", ignoreCase = true)) {
+                        stagedFiles[entry.name] = data
+                    }
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+
+        var restored = 0
+        val entriesToRestore = manifest?.documents ?: stagedFiles.keys.map { path ->
+            PlainZipBackupDocMeta(
+                fileName = path.substringAfterLast('/'),
+                folderName = "General",
+                actionTag = "Restored",
+                isFavorite = false,
+                isEncrypted = false,
+                createdAt = System.currentTimeMillis(),
+                entryName = path
+            )
+        }
+
+        entriesToRestore.forEach { meta ->
+            val bytes = stagedFiles[meta.entryName] ?: return@forEach
+            val base = meta.fileName.substringBeforeLast('.')
+            val dest = createVaultFile(base, "pdf", meta.folderName)
+            dest.writeBytes(bytes)
+            registerOutputPdf(
+                file = dest,
+                actionTag = meta.actionTag.ifBlank { "Restored" },
+                isEncrypted = meta.isEncrypted,
+                folderName = meta.folderName,
+                isFavorite = meta.isFavorite
+            )
+            restored++
+        }
+        restored
+    }
+
     suspend fun registerOutputPdf(
         file: File,
         actionTag: String,
@@ -75,7 +263,9 @@ class PdfVaultRepository(
             isFavorite = isFavorite || normFolder.equals("Quick Access", ignoreCase = true)
         )
         val id = vaultDao.insert(entity)
-        entity.copy(id = id)
+        val saved = entity.copy(id = id)
+        runCatching { indexDocumentForSearch(saved) }
+        saved
     }
 
     suspend fun importPdfFromUri(
@@ -114,6 +304,7 @@ class PdfVaultRepository(
         val newFile = File(parentDir, finalName)
         if (oldFile.exists() && oldFile.renameTo(newFile)) {
             vaultDao.rename(doc.id, finalName, newFile.absolutePath)
+            runCatching { indexDocumentForSearch(doc.copy(fileName = finalName, filePath = newFile.absolutePath)) }
             true
         } else {
             false
@@ -139,11 +330,13 @@ class PdfVaultRepository(
         if (normFolder.equals("Quick Access", ignoreCase = true) && !doc.isFavorite) {
             vaultDao.setFavorite(doc.id, true)
         }
-        doc.copy(
+        val moved = doc.copy(
             folderName = normFolder,
             filePath = destFile.absolutePath,
             isFavorite = doc.isFavorite || normFolder.equals("Quick Access", ignoreCase = true)
         )
+        runCatching { indexDocumentForSearch(moved) }
+        moved
     }
 
     suspend fun saveCopyToAppFolder(doc: VaultEntity, targetFolder: String): VaultEntity = withContext(Dispatchers.IO) {
@@ -164,6 +357,7 @@ class PdfVaultRepository(
 
     suspend fun deleteDocument(doc: VaultEntity) = withContext(Dispatchers.IO) {
         runCatching { File(doc.filePath).delete() }
+        vaultFtsDao?.deleteByDocId(doc.id)
         vaultDao.deleteById(doc.id)
     }
 
@@ -172,7 +366,9 @@ class PdfVaultRepository(
         val size = file.length()
         val pages = if (doc.isEncrypted) doc.pageCount else engine.getPageCount(file).coerceAtLeast(1)
         vaultDao.updateFileStats(doc.id, size, pages)
-        doc.copy(sizeBytes = size, pageCount = pages)
+        val updated = doc.copy(sizeBytes = size, pageCount = pages)
+        runCatching { indexDocumentForSearch(updated) }
+        updated
     }
 
     suspend fun saveToDownloads(file: File, mimeType: String = "application/pdf"): String = withContext(Dispatchers.IO) {

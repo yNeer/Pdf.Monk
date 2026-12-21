@@ -152,6 +152,27 @@ fun VaultScreen(
         }
     }
 
+    val exportPlainZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri: Uri? ->
+        if (uri != null) viewModel.exportPlainZipBackup(uri)
+    }
+
+    val importPlainZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) viewModel.importPlainZipBackup(uri)
+    }
+
+    var ftsMatchedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    LaunchedEffect(search, documents.size) {
+        ftsMatchedIds = if (search.trim().length >= 2) {
+            viewModel.searchVaultWithFullText(search)
+        } else {
+            emptySet()
+        }
+    }
+
     fun isFolderProtected(folder: String): Boolean =
         prefs.protectedFolders.any { it.equals(folder, ignoreCase = true) }
 
@@ -191,7 +212,7 @@ fun VaultScreen(
     val tags = listOf("All", "Favorites", "Merged", "Split", "Converted", "Doodled", "Protected", "Designed")
     val selectedFolderLocked = selectedFolder != "All" && !isFolderUnlocked(selectedFolder)
 
-    val visibleDocs = remember(documents, search, selectedFolder, filterTag, prefs.protectedFolders, unlockedFolders) {
+    val visibleDocs = remember(documents, search, ftsMatchedIds, selectedFolder, filterTag, prefs.protectedFolders, unlockedFolders) {
         documents.filter { doc ->
             if (!isFolderUnlocked(doc.folderName)) return@filter false
             val matchesFolder = when (selectedFolder) {
@@ -208,7 +229,8 @@ fun VaultScreen(
             val matchesSearch = q.isEmpty() ||
                 doc.fileName.lowercase().contains(q) ||
                 doc.folderName.lowercase().contains(q) ||
-                doc.actionTag.lowercase().contains(q)
+                doc.actionTag.lowercase().contains(q) ||
+                ftsMatchedIds.contains(doc.id)
             matchesFolder && matchesFilter && matchesSearch
         }
     }
@@ -275,6 +297,20 @@ fun VaultScreen(
                                 leadingIcon = { Icon(Icons.Rounded.RestorePage, contentDescription = null, modifier = Modifier.size(16.dp)) },
                                 label = { Text("Restore .monkvault") },
                                 modifier = Modifier.testTag("vault_import_archive_btn")
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = { exportPlainZipLauncher.launch("PDFMonk_Vault_${System.currentTimeMillis() / 1000}.zip") },
+                                leadingIcon = { Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("Export ZIP") },
+                                modifier = Modifier.testTag("vault_export_zip_btn")
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = { importPlainZipLauncher.launch(arrayOf("application/zip", "*/*")) },
+                                leadingIcon = { Icon(Icons.Rounded.RestorePage, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("Restore ZIP") },
+                                modifier = Modifier.testTag("vault_import_zip_btn")
                             )
                             if (unlockedFolders.isNotEmpty() && prefs.protectedFolders.isNotEmpty()) {
                                 FilterChip(
@@ -626,8 +662,15 @@ fun VaultScreen(
                             engine = viewModel.engine,
                             annotations = annots,
                             nightInvert = prefs.readerNightInvert,
+                            colorMode = prefs.readerColorMode,
+                            stylusOnlyInk = prefs.stylusOnlyInk,
                             embeddedTwoPane = true,
                             onToggleNightInvert = { viewModel.setReaderNightInvert(it) },
+                            onChangeColorMode = { viewModel.setReaderColorMode(it) },
+                            onToggleStylusOnly = { viewModel.setStylusOnlyInk(it) },
+                            onSaveReaderState = { page, zoom, cMode, reflow ->
+                                viewModel.saveReaderState(previewDoc, page, zoom, cMode, reflow)
+                            },
                             onBack = {},
                             onExpandFullScreen = { onOpenReader(previewDoc.id) },
                             onShare = onShare,

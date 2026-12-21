@@ -112,6 +112,82 @@ object DocumentEdgeDetector {
         return NormalizedCropRect(left = l, top = t, right = r, bottom = b)
     }
 
+    /**
+     * Estimates focus sharpness using a fast downscaled 3x3 Laplacian variance score.
+     * Scores below ~18f typically indicate motion blur or out-of-focus captures.
+     */
+    fun estimateBlurScore(bitmap: Bitmap): Float {
+        val sampleW = 96
+        val ratio = bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)
+        val sampleH = (sampleW * ratio).toInt().coerceIn(64, 144)
+        val small = Bitmap.createScaledBitmap(bitmap, sampleW, sampleH, true)
+        val luma = FloatArray(sampleW * sampleH)
+        for (y in 0 until sampleH) {
+            for (x in 0 until sampleW) {
+                val px = small.getPixel(x, y)
+                val r = (px shr 16) and 0xFF
+                val g = (px shr 8) and 0xFF
+                val b = px and 0xFF
+                luma[y * sampleW + x] = 0.299f * r + 0.587f * g + 0.114f * b
+            }
+        }
+        small.recycle()
+
+        val responses = FloatArray((sampleW - 2) * (sampleH - 2))
+        var idx = 0
+        var sum = 0.0
+        for (y in 1 until sampleH - 1) {
+            for (x in 1 until sampleW - 1) {
+                val center = luma[y * sampleW + x] * 4f
+                val lap = center -
+                    luma[y * sampleW + (x - 1)] -
+                    luma[y * sampleW + (x + 1)] -
+                    luma[(y - 1) * sampleW + x] -
+                    luma[(y + 1) * sampleW + x]
+                responses[idx++] = lap
+                sum += lap
+            }
+        }
+        if (idx == 0) return 0f
+        val mean = sum / idx
+        var varianceSum = 0.0
+        for (i in 0 until idx) {
+            val diff = responses[i] - mean
+            varianceSum += diff * diff
+        }
+        return (varianceSum / idx).toFloat()
+    }
+
+    /**
+     * Detects the vertical book-binding spine/gutter in the middle band [0.35, 0.65]
+     * by locating the minimum average column brightness.
+     */
+    fun detectSpineGutterFraction(bitmap: Bitmap): Float {
+        val sampleW = 100
+        val sampleH = 80
+        val small = Bitmap.createScaledBitmap(bitmap, sampleW, sampleH, true)
+        val startX = (sampleW * 0.35f).toInt()
+        val endX = (sampleW * 0.65f).toInt()
+        var darkestX = sampleW / 2
+        var minColSum = Float.MAX_VALUE
+        for (x in startX..endX) {
+            var colSum = 0f
+            for (y in 0 until sampleH) {
+                val px = small.getPixel(x, y)
+                val r = (px shr 16) and 0xFF
+                val g = (px shr 8) and 0xFF
+                val b = px and 0xFF
+                colSum += 0.299f * r + 0.587f * g + 0.114f * b
+            }
+            if (colSum < minColSum) {
+                minColSum = colSum
+                darkestX = x
+            }
+        }
+        small.recycle()
+        return (darkestX.toFloat() / sampleW).coerceIn(0.35f, 0.65f)
+    }
+
     fun cropBitmap(bitmap: Bitmap, crop: NormalizedCropRect): Bitmap {
         val w = bitmap.width.coerceAtLeast(1)
         val h = bitmap.height.coerceAtLeast(1)

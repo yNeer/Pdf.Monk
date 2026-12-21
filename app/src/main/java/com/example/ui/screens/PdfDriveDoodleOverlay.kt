@@ -12,6 +12,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -70,6 +72,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -205,7 +210,8 @@ fun PageDoodleCanvasOverlay(
     committedStrokes: List<DoodleStroke>,
     onCommitStroke: (DoodleStroke) -> Unit,
     onEraseAt: (pageIndex: Int, normX: Float, normY: Float) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    stylusOnlyInk: Boolean = false
 ) {
     val activePoints = remember(pageIndex) { mutableStateListOf<Pair<Float, Float>>() }
     val drawInputEnabled = doodleActive && activeTool != DriveDoodleTool.PAN
@@ -216,82 +222,69 @@ fun PageDoodleCanvasOverlay(
             .then(
                 if (drawInputEnabled) {
                     Modifier
-                        .pointerInput(pageIndex, activeTool, penColor, strokeWidthFraction) {
-                            if (activeTool == DriveDoodleTool.ERASER) {
-                                detectDragGestures(
-                                    onDragStart = { pos ->
-                                        val w = size.width.coerceAtLeast(1).toFloat()
-                                        val h = size.height.coerceAtLeast(1).toFloat()
-                                        onEraseAt(pageIndex, pos.x / w, pos.y / h)
-                                    },
-                                    onDrag = { change, _ ->
+                        .pointerInput(pageIndex, activeTool, penColor, strokeWidthFraction, stylusOnlyInk) {
+                            awaitEachGesture {
+                                val firstDown = awaitFirstDown(requireUnconsumed = false)
+                                val isStylus = firstDown.type == PointerType.Stylus || firstDown.type == PointerType.Eraser
+                                if (stylusOnlyInk && !isStylus) {
+                                    // Palm/finger rejection: ignore non-stylus down so page pan/scroll remains smooth
+                                    return@awaitEachGesture
+                                }
+                                val w = size.width.coerceAtLeast(1).toFloat()
+                                val h = size.height.coerceAtLeast(1).toFloat()
+                                val startNx = (firstDown.position.x / w).coerceIn(0f, 1f)
+                                val startNy = (firstDown.position.y / h).coerceIn(0f, 1f)
+                                val useEraser = activeTool == DriveDoodleTool.ERASER || firstDown.type == PointerType.Eraser
+
+                                if (useEraser) {
+                                    firstDown.consume()
+                                    onEraseAt(pageIndex, startNx, startNy)
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == firstDown.id } ?: break
+                                        if (!change.pressed) break
                                         change.consume()
-                                        val w = size.width.coerceAtLeast(1).toFloat()
-                                        val h = size.height.coerceAtLeast(1).toFloat()
-                                        onEraseAt(pageIndex, change.position.x / w, change.position.y / h)
+                                        onEraseAt(pageIndex, (change.position.x / w).coerceIn(0f, 1f), (change.position.y / h).coerceIn(0f, 1f))
                                     }
-                                )
-                            } else {
-                                detectDragGestures(
-                                    onDragStart = { start ->
-                                        activePoints.clear()
-                                        val w = size.width.coerceAtLeast(1).toFloat()
-                                        val h = size.height.coerceAtLeast(1).toFloat()
-                                        activePoints.add((start.x / w).coerceIn(0f, 1f) to (start.y / h).coerceIn(0f, 1f))
-                                    },
-                                    onDrag = { change, _ ->
+                                } else {
+                                    firstDown.consume()
+                                    activePoints.clear()
+                                    activePoints.add(startNx to startNy)
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == firstDown.id } ?: break
+                                        if (!change.pressed) break
                                         change.consume()
-                                        val w = size.width.coerceAtLeast(1).toFloat()
-                                        val h = size.height.coerceAtLeast(1).toFloat()
+                                        @Suppress("DEPRECATION")
+                                        change.historical.forEach { hPt ->
+                                            val hnx = (hPt.position.x / w).coerceIn(0f, 1f)
+                                            val hny = (hPt.position.y / h).coerceIn(0f, 1f)
+                                            val prev = activePoints.lastOrNull()
+                                            if (prev == null || hypot(hnx - prev.first, hny - prev.second) > 0.002f) {
+                                                activePoints.add(hnx to hny)
+                                            }
+                                        }
                                         val nx = (change.position.x / w).coerceIn(0f, 1f)
                                         val ny = (change.position.y / h).coerceIn(0f, 1f)
                                         val last = activePoints.lastOrNull()
                                         if (last == null || hypot(nx - last.first, ny - last.second) > 0.0025f) {
                                             activePoints.add(nx to ny)
                                         }
-                                    },
-                                    onDragEnd = {
-                                        if (activePoints.isNotEmpty()) {
-                                            val isHl = activeTool == DriveDoodleTool.HIGHLIGHTER
-                                            val effectiveWidth = if (isHl) strokeWidthFraction * 2.4f else strokeWidthFraction
-                                            onCommitStroke(
-                                                DoodleStroke(
-                                                    pageIndex = pageIndex,
-                                                    points = activePoints.toList(),
-                                                    colorArgb = penColor.toArgb(),
-                                                    strokeWidthFraction = effectiveWidth,
-                                                    isHighlighter = isHl
-                                                )
+                                    }
+                                    if (activePoints.isNotEmpty()) {
+                                        val isHl = activeTool == DriveDoodleTool.HIGHLIGHTER
+                                        val effectiveWidth = if (isHl) strokeWidthFraction * 2.4f else strokeWidthFraction
+                                        onCommitStroke(
+                                            DoodleStroke(
+                                                pageIndex = pageIndex,
+                                                points = activePoints.toList(),
+                                                colorArgb = penColor.toArgb(),
+                                                strokeWidthFraction = effectiveWidth,
+                                                isHighlighter = isHl
                                             )
-                                            activePoints.clear()
-                                        }
-                                    },
-                                    onDragCancel = {
+                                        )
                                         activePoints.clear()
                                     }
-                                )
-                            }
-                        }
-                        .pointerInput(pageIndex, activeTool, penColor, strokeWidthFraction) {
-                            detectTapGestures { offset ->
-                                val w = size.width.coerceAtLeast(1).toFloat()
-                                val h = size.height.coerceAtLeast(1).toFloat()
-                                val nx = (offset.x / w).coerceIn(0f, 1f)
-                                val ny = (offset.y / h).coerceIn(0f, 1f)
-                                if (activeTool == DriveDoodleTool.ERASER) {
-                                    onEraseAt(pageIndex, nx, ny)
-                                } else {
-                                    val isHl = activeTool == DriveDoodleTool.HIGHLIGHTER
-                                    val effectiveWidth = if (isHl) strokeWidthFraction * 2.4f else strokeWidthFraction
-                                    onCommitStroke(
-                                        DoodleStroke(
-                                            pageIndex = pageIndex,
-                                            points = listOf(nx to ny),
-                                            colorArgb = penColor.toArgb(),
-                                            strokeWidthFraction = effectiveWidth,
-                                            isHighlighter = isHl
-                                        )
-                                    )
                                 }
                             }
                         }
@@ -368,7 +361,9 @@ fun DriveDoodleBottomDock(
     onSelectTool: (DriveDoodleTool) -> Unit,
     onSelectColor: (Color) -> Unit,
     onSelectWidth: (Float) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    stylusOnlyInk: Boolean = false,
+    onToggleStylusOnly: (Boolean) -> Unit = {}
 ) {
     val glass = LocalMonkGlass.current
     val widthPresets = remember { listOf(0.0045f to 5.dp, 0.009f to 9.dp, 0.016f to 14.dp) }
@@ -493,6 +488,13 @@ fun DriveDoodleBottomDock(
                         selected = activeTool == DriveDoodleTool.ERASER,
                         onClick = { onSelectTool(DriveDoodleTool.ERASER) },
                         testTag = "doodle_tool_eraser"
+                    )
+                    FilterChip(
+                        selected = stylusOnlyInk,
+                        onClick = { onToggleStylusOnly(!stylusOnlyInk) },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        label = { Text("Stylus") },
+                        modifier = Modifier.testTag("doodle_stylus_only_chip")
                     )
                 }
             }

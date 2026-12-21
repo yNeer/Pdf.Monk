@@ -48,7 +48,7 @@
       cat: "edit",
       catLabel: "Edit & Redact",
       badge: "Permanent",
-      monk: "images/companions/monk_vec_lock.png",
+      monk: "images/companions/monk_vec_redact.png",
       desc: "Draw permanent black or white redaction boxes and rasterize pages so censored content cannot be extracted."
     },
     {
@@ -142,7 +142,7 @@
       cat: "create",
       catLabel: "Create & Design",
       badge: "CameraX",
-      monk: "images/companions/monk_vec_ocr.png",
+      monk: "images/companions/monk_vec_scanner.png",
       desc: "CameraX viewfinder with torch toggle, Sobel document boundary auto-crop, and trim controls before PDF assembly."
     },
     {
@@ -150,7 +150,7 @@
       cat: "create",
       catLabel: "Create & Design",
       badge: "Rich Studio",
-      monk: "images/companions/monk_vec_sign.png",
+      monk: "images/companions/monk_vec_studio.png",
       desc: "Drag-and-drop letter, application & flyer designer with styled text boxes, photos, signatures & DOCX/PDF export."
     },
     {
@@ -174,7 +174,7 @@
       cat: "create",
       catLabel: "Create & Design",
       badge: "UPI + PNG",
-      monk: "images/companions/monk_vec_packs.png",
+      monk: "images/companions/monk_vec_qr.png",
       desc: "Create standard text/URL QR codes or UPI payment links, export standalone PNGs, or stamp onto any PDF."
     },
 
@@ -191,9 +191,9 @@
       name: "Offline OCR & Searchable",
       cat: "ocr",
       catLabel: "OCR & Optimize",
-      badge: "ML Kit",
+      badge: "Tesseract 4",
       monk: "images/companions/monk_vec_ocr.png",
-      desc: "Recognize text from scans via ML Kit and optionally embed an invisible searchable text layer."
+      desc: "Recognize text from scans via Apache-2.0 Tesseract4Android and embed a standard invisible searchable text layer."
     },
     {
       name: "Color Modes & Flatten",
@@ -234,7 +234,7 @@
       cat: "security",
       catLabel: "Security & Compare",
       badge: "Visual Diff",
-      monk: "images/companions/monk_vec_ocr.png",
+      monk: "images/companions/monk_vec_compare.png",
       desc: "Compare two PDFs side by side with pixel-level visual diff overlay and line-by-line text comparison."
     }
   ];

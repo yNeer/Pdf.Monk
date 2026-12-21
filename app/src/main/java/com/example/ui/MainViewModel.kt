@@ -5,11 +5,15 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.example.data.local.AnnotationKind
 import com.example.data.local.MonkDatabase
 import com.example.data.local.MonkPreferences
 import com.example.data.local.PagePreset
 import com.example.data.local.PdfAnnotationEntity
+import com.example.data.local.ReaderStateEntity
 import com.example.data.local.UserPreferences
 import com.example.data.local.VaultEntity
 import com.example.data.repository.PdfVaultRepository
@@ -41,6 +45,7 @@ import com.example.pdf.PdfMonkAdvancedEngine
 import com.example.pdf.PdfMonkEngine
 import com.example.pdf.PdfTargetSize
 import com.example.pdf.PdfToolType
+import com.example.pdf.ReaderColorMode
 import com.example.pdf.RedactionBoxSpec
 import com.example.pdf.ScanFilterMode
 import com.example.pdf.StudioElement
@@ -50,6 +55,7 @@ import com.example.security.FolderSanctuaryHelper
 import com.example.security.MonkVaultArchiveManager
 import com.example.ui.components.formatBytes
 import com.example.ui.theme.ThemeMode
+import com.example.work.PdfBatchWorker
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -102,8 +108,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val prefs = MonkPreferences(application)
     val engine = PdfMonkEngine(application)
     val advancedEngine = PdfMonkAdvancedEngine(application, engine)
-    val repository = PdfVaultRepository(application, db.vaultDao(), engine)
+    val repository = PdfVaultRepository(application, db.vaultDao(), engine, db.vaultFtsDao())
     val annotationDao = db.annotationDao()
+    val readerStateDao = db.readerStateDao()
     val supportPackManager = SupportPackManager(application)
 
     private val _unlockedFolders = MutableStateFlow<Set<String>>(emptySet())
@@ -178,7 +185,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setPagePreset(preset: PagePreset) = viewModelScope.launch { prefs.setDefaultPagePreset(preset) }
     fun setCompressionQuality(q: Int) = viewModelScope.launch { prefs.setCompressionQuality(q) }
     fun setReaderNightInvert(enabled: Boolean) = viewModelScope.launch { prefs.setReaderNightInvert(enabled) }
+    fun setReaderColorMode(mode: ReaderColorMode) = viewModelScope.launch { prefs.setReaderColorMode(mode) }
+    fun setStylusOnlyInk(enabled: Boolean) = viewModelScope.launch { prefs.setStylusOnlyInk(enabled) }
     fun setBiometricUnlockEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setBiometricUnlockEnabled(enabled) }
+
+    suspend fun loadReaderState(doc: VaultEntity): ReaderStateEntity? {
+        readerStateDao.getForDoc(doc.id)?.let { return it }
+        val sha = runCatching { repository.computeSha256Hex(File(doc.filePath)) }.getOrDefault("")
+        return if (sha.isNotBlank()) readerStateDao.getBySha256(sha) else null
+    }
+
+    fun saveReaderState(
+        doc: VaultEntity,
+        page: Int,
+        zoom: Float,
+        colorMode: ReaderColorMode,
+        reflow: Boolean
+    ) = viewModelScope.launch {
+        val sha = runCatching { repository.computeSha256Hex(File(doc.filePath)) }.getOrDefault("")
+        readerStateDao.upsert(
+            ReaderStateEntity(
+                docId = doc.id,
+                contentSha256 = sha,
+                lastPage = page.coerceAtLeast(0),
+                zoomScale = zoom.coerceIn(1f, 3.6f),
+                colorMode = colorMode.name,
+                reflowMode = reflow,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun searchVaultWithFullText(query: String): Set<Long> =
+        repository.searchVaultFullText(query)
 
     // --- BIOMETRIC FOLDER SANCTUARY ---
 
@@ -412,6 +451,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _batchProgress.value = BatchWorkflowProgress(busy = false)
     }
 
+    fun enqueueBackgroundBatchWork(
+        folderName: String,
+        action: BatchFolderAction,
+        compressQuality: Int = 72,
+        watermarkText: String = "CONFIDENTIAL",
+        encryptPassword: String = ""
+    ) {
+        val req = OneTimeWorkRequestBuilder<PdfBatchWorker>()
+            .setInputData(
+                workDataOf(
+                    PdfBatchWorker.KEY_FOLDER to folderName,
+                    PdfBatchWorker.KEY_ACTION to action.name,
+                    PdfBatchWorker.KEY_QUALITY to compressQuality,
+                    PdfBatchWorker.KEY_WATERMARK to watermarkText,
+                    PdfBatchWorker.KEY_PASSWORD to encryptPassword
+                )
+            )
+            .build()
+        WorkManager.getInstance(getApplication()).enqueue(req)
+        _snackbarMessage.value = "Queued ${action.label} in WorkManager for $folderName"
+    }
+
+    fun exportPlainZipBackup(destUri: Uri) = viewModelScope.launch {
+        _batchProgress.value = BatchWorkflowProgress(busy = true, label = "Creating standard ZIP backup...", current = 1, total = 1)
+        runCatching {
+            getApplication<Application>().contentResolver.openOutputStream(destUri, "rwt")?.use { out ->
+                repository.exportPlainZipBackup(out)
+            } ?: throw IllegalStateException("Cannot write selected ZIP destination.")
+        }.onSuccess { (count, bytes) ->
+            _snackbarMessage.value = "Exported plain ZIP backup: $count PDFs (${formatBytes(bytes)})"
+        }.onFailure { err ->
+            _snackbarMessage.value = err.message ?: "ZIP backup failed"
+        }
+        _batchProgress.value = BatchWorkflowProgress(busy = false)
+    }
+
+    fun importPlainZipBackup(srcUri: Uri) = viewModelScope.launch {
+        _batchProgress.value = BatchWorkflowProgress(busy = true, label = "Restoring plain ZIP backup...", current = 1, total = 1)
+        runCatching {
+            getApplication<Application>().contentResolver.openInputStream(srcUri)?.use { input ->
+                repository.importPlainZipBackup(input)
+            } ?: throw IllegalStateException("Cannot open selected ZIP archive.")
+        }.onSuccess { count ->
+            _snackbarMessage.value = "Restored $count PDF(s) from standard ZIP"
+        }.onFailure { err ->
+            _snackbarMessage.value = err.message ?: "ZIP restore failed"
+        }
+        _batchProgress.value = BatchWorkflowProgress(busy = false)
+    }
+
     fun importPdf(
         uri: Uri,
         folderName: String = "General",
@@ -621,6 +710,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 resultDoc = saved,
                 resultFile = outFile,
                 summaryText = "Created $pages-page PDF (${filterMode.label}, ${marginMode.label}, ${formatBytes(outFile.length())})."
+            )
+        }
+    }
+
+    fun runIdCardTwoUpPdf(
+        frontUri: Uri,
+        backUri: Uri,
+        outputName: String,
+        filterMode: ScanFilterMode
+    ) = viewModelScope.launch {
+        runToolJob("Composing 2-Up ID Card A4 sheet...") {
+            val outFile = repository.createVaultFile(outputName.ifBlank { "ID_Card_2Up" })
+            engine.buildIdCardTwoUpPdf(frontUri, backUri, outFile, filterMode)
+            val saved = repository.registerOutputPdf(outFile, "ID 2-Up")
+            _toolFeedback.value = ToolUiFeedback(
+                resultDoc = saved,
+                resultFile = outFile,
+                summaryText = "Composed Front & Back ID Card 2-up onto A4 (${formatBytes(outFile.length())})."
             )
         }
     }

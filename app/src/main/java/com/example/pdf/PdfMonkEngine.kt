@@ -10,12 +10,12 @@ import android.graphics.Paint
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.example.MonkBitmapCache
+import com.example.data.support.SupportPackManager
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import com.googlecode.tesseract.android.TessBaseAPI
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -28,10 +28,10 @@ import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
+import com.tom_roush.pdfbox.pdmodel.graphics.state.RenderingMode
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.util.Matrix
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -40,14 +40,20 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 enum class ScanFilterMode(val label: String) {
     ORIGINAL("Original Color"),
     MAGIC_CONTRAST("Scan Contrast"),
     GRAYSCALE("Crisp Grayscale"),
-    BLACK_WHITE("High-Contrast B&W")
+    BLACK_WHITE("High-Contrast B&W"),
+    WHITEBOARD("Whiteboard Glare-Free"),
+    RECEIPT("Receipt Tall B&W")
+}
+
+enum class ReaderColorMode(val label: String) {
+    LIGHT("Light"),
+    SEPIA("Sepia"),
+    SMART_DARK("Smart Dark")
 }
 
 enum class PdfColorTransformMode(val label: String, val subtitle: String) {
@@ -127,9 +133,15 @@ class PdfMonkEngine(private val context: Context) {
         file: File,
         pageIndex: Int,
         maxWidthPx: Int = 1400,
-        nightInvert: Boolean = false
+        nightInvert: Boolean = false,
+        colorMode: ReaderColorMode? = null
     ): Bitmap? = withContext(Dispatchers.IO) {
+        val effectiveMode = colorMode ?: if (nightInvert) ReaderColorMode.SMART_DARK else ReaderColorMode.LIGHT
+        val cacheKey = "${file.absolutePath}_${file.lastModified()}_${pageIndex}_${maxWidthPx}_${effectiveMode.name}"
+        MonkBitmapCache.get(cacheKey)?.let { return@withContext it }
+
         renderMutex.withLock {
+            MonkBitmapCache.get(cacheKey)?.let { return@withLock it }
             runCatching {
                 ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                     PdfRenderer(pfd).use { renderer ->
@@ -142,7 +154,13 @@ class PdfMonkEngine(private val context: Context) {
                             val canvas = Canvas(bmp)
                             canvas.drawColor(android.graphics.Color.WHITE)
                             page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            if (nightInvert) invertBitmap(bmp) else bmp
+                            val styled = when (effectiveMode) {
+                                ReaderColorMode.LIGHT -> bmp
+                                ReaderColorMode.SEPIA -> applySepiaFilter(bmp)
+                                ReaderColorMode.SMART_DARK -> invertBitmap(bmp)
+                            }
+                            MonkBitmapCache.put(cacheKey, styled)
+                            styled
                         }
                     }
                 }
@@ -322,6 +340,70 @@ class PdfMonkEngine(private val context: Context) {
         doc.save(outputFile)
         doc.close()
         count
+    }
+
+    suspend fun buildIdCardTwoUpPdf(
+        frontUri: Uri,
+        backUri: Uri,
+        outputFile: File,
+        filterMode: ScanFilterMode = ScanFilterMode.MAGIC_CONTRAST
+    ): Int = withContext(Dispatchers.IO) {
+        val frontRaw = context.contentResolver.openInputStream(frontUri)?.use { BitmapFactory.decodeStream(it) }
+            ?: throw IllegalStateException("Could not decode Front ID image.")
+        val backRaw = context.contentResolver.openInputStream(backUri)?.use { BitmapFactory.decodeStream(it) }
+            ?: run {
+                frontRaw.recycle()
+                throw IllegalStateException("Could not decode Back ID image.")
+            }
+
+        val frontBmp = applyScanFilter(frontRaw, filterMode)
+        val backBmp = applyScanFilter(backRaw, filterMode)
+
+        val doc = PDDocument()
+        val page = PDPage(PDRectangle.A4)
+        doc.addPage(page)
+
+        val pageW = PDRectangle.A4.width
+        val pageH = PDRectangle.A4.height
+        val cardMaxW = pageW * 0.72f
+        val cardMaxH = pageH * 0.34f
+
+        val frontImg = JPEGFactory.createFromImage(doc, frontBmp, 0.90f)
+        val backImg = JPEGFactory.createFromImage(doc, backBmp, 0.90f)
+
+        PDPageContentStream(doc, page).use { cs ->
+            val fScale = minOf(cardMaxW / frontBmp.width, cardMaxH / frontBmp.height)
+            val fw = frontBmp.width * fScale
+            val fh = frontBmp.height * fScale
+            val fx = (pageW - fw) / 2f
+            val fy = pageH * 0.56f + (cardMaxH - fh) / 2f
+            cs.drawImage(frontImg, fx, fy, fw, fh)
+
+            val bScale = minOf(cardMaxW / backBmp.width, cardMaxH / backBmp.height)
+            val bw = backBmp.width * bScale
+            val bh = backBmp.height * bScale
+            val bx = (pageW - bw) / 2f
+            val by = pageH * 0.12f + (cardMaxH - bh) / 2f
+            cs.drawImage(backImg, bx, by, bw, bh)
+
+            // Center dashed cut-line between front & back ID card
+            cs.setStrokingColor(0.55f, 0.55f, 0.55f)
+            cs.setLineWidth(0.75f)
+            cs.setLineDashPattern(floatArrayOf(6f, 4f), 0f)
+            val midY = pageH / 2f
+            cs.moveTo(42f, midY)
+            cs.lineTo(pageW - 42f, midY)
+            cs.stroke()
+        }
+
+        if (frontBmp !== frontRaw) frontBmp.recycle()
+        if (backBmp !== backRaw) backBmp.recycle()
+        frontRaw.recycle()
+        backRaw.recycle()
+
+        doc.save(outputFile)
+        doc.close()
+        1
     }
 
     suspend fun pdfToImagesZip(
@@ -724,84 +806,111 @@ class PdfMonkEngine(private val context: Context) {
 
     suspend fun runOfflineOcr(
         sourceFile: File,
+        lang: String = "eng",
         onProgress: (Float) -> Unit = {}
     ): String = withContext(Dispatchers.IO) {
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val tessParentDir = SupportPackManager(context).ensureTesseractLanguageReady(lang)
+        val tess = TessBaseAPI()
+        val initialized = tess.init(tessParentDir.absolutePath, lang)
+        if (!initialized) {
+            tess.recycle()
+            throw IllegalStateException("Failed to initialize Tesseract4Android ($lang) engine.")
+        }
         val sb = StringBuilder()
-        ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-            PdfRenderer(pfd).use { renderer ->
-                val total = renderer.pageCount
-                for (i in 0 until total) {
-                    renderer.openPage(i).use { page ->
-                        val scale = 1400f / page.width.coerceAtLeast(1)
-                        val w = (page.width * scale).toInt().coerceIn(400, 2000)
-                        val h = (page.height * scale).toInt().coerceIn(400, 2800)
-                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                        Canvas(bmp).drawColor(android.graphics.Color.WHITE)
-                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        try {
+            ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    val total = renderer.pageCount
+                    for (i in 0 until total) {
+                        renderer.openPage(i).use { page ->
+                            val scale = 1400f / page.width.coerceAtLeast(1)
+                            val w = (page.width * scale).toInt().coerceIn(400, 2000)
+                            val h = (page.height * scale).toInt().coerceIn(400, 2800)
+                            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            Canvas(bmp).drawColor(android.graphics.Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
 
-                        val recognized = suspendCancellableCoroutine<String> { cont ->
-                            val inputImage = InputImage.fromBitmap(bmp, 0)
-                            recognizer.process(inputImage)
-                                .addOnSuccessListener { result -> cont.resume(result.text) }
-                                .addOnFailureListener { err -> cont.resumeWithException(err) }
+                            tess.setImage(bmp)
+                            val recognized = tess.utF8Text.orEmpty().trim()
+                            tess.clear()
+                            bmp.recycle()
+
+                            sb.appendLine("=== Page ${i + 1} ===")
+                            sb.appendLine(recognized.ifBlank { "(No text detected on this page)" })
+                            sb.appendLine()
+                            onProgress((i + 1).toFloat() / total.coerceAtLeast(1))
                         }
-                        bmp.recycle()
-                        sb.appendLine("=== Page ${i + 1} ===")
-                        sb.appendLine(recognized.ifBlank { "(No text detected on this page)" })
-                        sb.appendLine()
-                        onProgress((i + 1).toFloat() / total)
                     }
                 }
             }
+        } finally {
+            tess.recycle()
         }
-        recognizer.close()
         sb.toString().trim()
     }
 
     suspend fun createSearchableOcrPdf(
         sourceFile: File,
         outputFile: File,
+        lang: String = "eng",
         onProgress: (Float) -> Unit = {}
     ): String = withContext(Dispatchers.IO) {
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val tessParentDir = SupportPackManager(context).ensureTesseractLanguageReady(lang)
+        val tess = TessBaseAPI()
+        val initialized = tess.init(tessParentDir.absolutePath, lang)
+        if (!initialized) {
+            tess.recycle()
+            throw IllegalStateException("Failed to initialize Tesseract4Android ($lang) engine.")
+        }
         val sb = StringBuilder()
         val outDoc = PDDocument()
         val font = PDType1Font.HELVETICA
-        ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-            PdfRenderer(pfd).use { renderer ->
-                val total = renderer.pageCount
-                for (i in 0 until total) {
-                    renderer.openPage(i).use { page ->
-                        val scale = 1400f / page.width.coerceAtLeast(1)
-                        val w = (page.width * scale).toInt().coerceIn(400, 2000)
-                        val h = (page.height * scale).toInt().coerceIn(400, 2800)
-                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                        Canvas(bmp).drawColor(android.graphics.Color.WHITE)
-                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        try {
+            ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    val total = renderer.pageCount
+                    for (i in 0 until total) {
+                        renderer.openPage(i).use { page ->
+                            val scale = 1400f / page.width.coerceAtLeast(1)
+                            val w = (page.width * scale).toInt().coerceIn(400, 2000)
+                            val h = (page.height * scale).toInt().coerceIn(400, 2800)
+                            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            Canvas(bmp).drawColor(android.graphics.Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
 
-                        val visionResult = suspendCancellableCoroutine<com.google.mlkit.vision.text.Text> { cont ->
-                            recognizer.process(InputImage.fromBitmap(bmp, 0))
-                                .addOnSuccessListener { result -> cont.resume(result) }
-                                .addOnFailureListener { err -> cont.resumeWithException(err) }
-                        }
+                            tess.setImage(bmp)
+                            val pageText = tess.utF8Text.orEmpty().trim()
+                            val words = mutableListOf<Pair<String, android.graphics.Rect>>()
+                            val iter = tess.resultIterator
+                            if (iter != null) {
+                                iter.begin()
+                                do {
+                                    val word = iter.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD)
+                                    val box = iter.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD)
+                                    if (!word.isNullOrBlank() && box != null) {
+                                        words.add(word to box)
+                                    }
+                                } while (iter.next(TessBaseAPI.PageIteratorLevel.RIL_WORD))
+                                iter.delete()
+                            }
+                            tess.clear()
 
-                        val ptW = page.width.toFloat()
-                        val ptH = page.height.toFloat()
-                        val outPage = PDPage(PDRectangle(ptW, ptH))
-                        outDoc.addPage(outPage)
-                        val pdImg = JPEGFactory.createFromImage(outDoc, bmp, 0.88f)
+                            val ptW = page.width.toFloat()
+                            val ptH = page.height.toFloat()
+                            val outPage = PDPage(PDRectangle(ptW, ptH))
+                            outDoc.addPage(outPage)
+                            val pdImg = JPEGFactory.createFromImage(outDoc, bmp, 0.88f)
 
-                        PDPageContentStream(outDoc, outPage).use { cs ->
-                            // Draw OCR searchable text layer aligned under scan image
-                            visionResult.textBlocks.forEach { block ->
-                                block.lines.forEach { line ->
-                                    val box = line.boundingBox ?: return@forEach
-                                    val clean = line.text.replace(Regex("[^\\x20-\\x7E]"), " ").trim()
+                            PDPageContentStream(outDoc, outPage).use { cs ->
+                                cs.drawImage(pdImg, 0f, 0f, ptW, ptH)
+                                // Standard PDF 3 Tr invisible text rendering mode so OCR words remain searchable/selectable
+                                cs.setRenderingMode(RenderingMode.NEITHER)
+                                words.forEach { (rawWord, box) ->
+                                    val clean = rawWord.replace(Regex("[^\\x20-\\x7E]"), " ").trim()
                                     if (clean.isNotEmpty()) {
                                         val pdfX = (box.left.toFloat() / w) * ptW
                                         val pdfY = ptH - ((box.bottom.toFloat() / h) * ptH)
-                                        val fontSize = ((box.height().toFloat() / h) * ptH * 0.72f).coerceIn(6f, 28f)
+                                        val fontSize = ((box.height().toFloat() / h) * ptH * 0.78f).coerceIn(6f, 28f)
                                         cs.beginText()
                                         cs.setFont(font, fontSize)
                                         cs.newLineAtOffset(pdfX.coerceIn(4f, ptW - 20f), pdfY.coerceIn(6f, ptH - 12f))
@@ -809,22 +918,22 @@ class PdfMonkEngine(private val context: Context) {
                                         cs.endText()
                                     }
                                 }
+                                cs.setRenderingMode(RenderingMode.FILL)
                             }
-                            // Visual scan page renders cleanly on top while embedded text stays extractable/searchable
-                            cs.drawImage(pdImg, 0f, 0f, ptW, ptH)
+                            bmp.recycle()
+                            sb.appendLine("=== Page ${i + 1} ===")
+                            sb.appendLine(pageText.ifBlank { "(No text detected on this page)" })
+                            sb.appendLine()
+                            onProgress((i + 1).toFloat() / total.coerceAtLeast(1))
                         }
-                        bmp.recycle()
-                        sb.appendLine("=== Page ${i + 1} ===")
-                        sb.appendLine(visionResult.text.ifBlank { "(No text detected on this page)" })
-                        sb.appendLine()
-                        onProgress((i + 1).toFloat() / total.coerceAtLeast(1))
                     }
                 }
             }
+            outDoc.save(outputFile)
+        } finally {
+            outDoc.close()
+            tess.recycle()
         }
-        outDoc.save(outputFile)
-        outDoc.close()
-        recognizer.close()
         sb.toString().trim()
     }
 
@@ -926,7 +1035,7 @@ class PdfMonkEngine(private val context: Context) {
         return groups
     }
 
-    private fun applyScanFilter(src: Bitmap, mode: ScanFilterMode): Bitmap {
+    fun applyScanFilter(src: Bitmap, mode: ScanFilterMode): Bitmap {
         if (mode == ScanFilterMode.ORIGINAL) return src
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -961,10 +1070,61 @@ class PdfMonkEngine(private val context: Context) {
                 matrix.postConcat(gray)
                 matrix.postConcat(boost)
             }
+            ScanFilterMode.WHITEBOARD -> {
+                // Boost paper/board brightness while preserving colored dry-erase marker strokes
+                val sat = ColorMatrix().apply { setSaturation(1.22f) }
+                val c = 1.48f
+                val lift = 28f
+                val t = (-0.5f * c + 0.5f) * 255f + lift
+                val boost = ColorMatrix(
+                    floatArrayOf(
+                        c, 0f, 0f, 0f, t,
+                        0f, c, 0f, 0f, t,
+                        0f, 0f, c, 0f, t,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+                matrix.postConcat(sat)
+                matrix.postConcat(boost)
+            }
+            ScanFilterMode.RECEIPT -> {
+                // High-contrast monochrome lift tuned for faint thermal receipt ink
+                val gray = ColorMatrix().apply { setSaturation(0f) }
+                val c = 2.75f
+                val t = (-0.5f * c + 0.5f) * 255f + 16f
+                val boost = ColorMatrix(
+                    floatArrayOf(
+                        c, 0f, 0f, 0f, t,
+                        0f, c, 0f, 0f, t,
+                        0f, 0f, c, 0f, t,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+                matrix.postConcat(gray)
+                matrix.postConcat(boost)
+            }
             ScanFilterMode.ORIGINAL -> Unit
         }
         paint.colorFilter = ColorMatrixColorFilter(matrix)
         canvas.drawBitmap(src, 0f, 0f, paint)
+        return out
+    }
+
+    private fun applySepiaFilter(src: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint()
+        val sepia = ColorMatrix(
+            floatArrayOf(
+                0.96f, 0.04f, 0.02f, 0f, -4f,
+                0.03f, 0.90f, 0.02f, 0f, -10f,
+                0.02f, 0.02f, 0.76f, 0f, -18f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        paint.colorFilter = ColorMatrixColorFilter(sepia)
+        canvas.drawBitmap(src, 0f, 0f, paint)
+        src.recycle()
         return out
     }
 

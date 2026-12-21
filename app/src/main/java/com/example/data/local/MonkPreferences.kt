@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.pdf.ReaderColorMode
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -25,6 +26,8 @@ data class UserPreferences(
     val compressionQuality: Int = 78,
     val keepOriginalOnEdit: Boolean = true,
     val readerNightInvert: Boolean = false,
+    val readerColorMode: ReaderColorMode = ReaderColorMode.LIGHT,
+    val stylusOnlyInk: Boolean = false,
     val customFolders: Set<String> = emptySet(),
     val protectedFolders: Set<String> = emptySet(),
     val folderPinHash: String = "",
@@ -38,6 +41,8 @@ class MonkPreferences(private val context: Context) {
         val COMPRESSION_QUALITY = intPreferencesKey("compression_quality")
         val KEEP_ORIGINAL = booleanPreferencesKey("keep_original")
         val READER_INVERT = booleanPreferencesKey("reader_invert")
+        val READER_COLOR_MODE = stringPreferencesKey("reader_color_mode")
+        val STYLUS_ONLY_INK = booleanPreferencesKey("stylus_only_ink")
         val CUSTOM_FOLDERS = stringSetPreferencesKey("custom_folders")
         val PROTECTED_FOLDERS = stringSetPreferencesKey("protected_folders")
         val FOLDER_PIN_HASH = stringPreferencesKey("folder_pin_hash")
@@ -51,13 +56,21 @@ class MonkPreferences(private val context: Context) {
         val preset = runCatching {
             PagePreset.valueOf(prefs[Keys.PAGE_PRESET] ?: PagePreset.A4.name)
         }.getOrDefault(PagePreset.A4)
+        val legacyInvert = prefs[Keys.READER_INVERT] ?: false
+        val colorMode = runCatching {
+            val saved = prefs[Keys.READER_COLOR_MODE]
+            if (saved != null) ReaderColorMode.valueOf(saved)
+            else if (legacyInvert) ReaderColorMode.SMART_DARK else ReaderColorMode.LIGHT
+        }.getOrDefault(if (legacyInvert) ReaderColorMode.SMART_DARK else ReaderColorMode.LIGHT)
 
         UserPreferences(
             themeMode = theme,
             defaultPagePreset = preset,
             compressionQuality = prefs[Keys.COMPRESSION_QUALITY] ?: 78,
             keepOriginalOnEdit = prefs[Keys.KEEP_ORIGINAL] ?: true,
-            readerNightInvert = prefs[Keys.READER_INVERT] ?: false,
+            readerNightInvert = colorMode == ReaderColorMode.SMART_DARK,
+            readerColorMode = colorMode,
+            stylusOnlyInk = prefs[Keys.STYLUS_ONLY_INK] ?: false,
             customFolders = prefs[Keys.CUSTOM_FOLDERS] ?: emptySet(),
             protectedFolders = prefs[Keys.PROTECTED_FOLDERS] ?: emptySet(),
             folderPinHash = prefs[Keys.FOLDER_PIN_HASH] ?: "",
@@ -78,7 +91,22 @@ class MonkPreferences(private val context: Context) {
     }
 
     suspend fun setReaderNightInvert(enabled: Boolean) {
-        context.monkDataStore.edit { it[Keys.READER_INVERT] = enabled }
+        val nextMode = if (enabled) ReaderColorMode.SMART_DARK else ReaderColorMode.LIGHT
+        context.monkDataStore.edit {
+            it[Keys.READER_INVERT] = enabled
+            it[Keys.READER_COLOR_MODE] = nextMode.name
+        }
+    }
+
+    suspend fun setReaderColorMode(mode: ReaderColorMode) {
+        context.monkDataStore.edit {
+            it[Keys.READER_COLOR_MODE] = mode.name
+            it[Keys.READER_INVERT] = mode == ReaderColorMode.SMART_DARK
+        }
+    }
+
+    suspend fun setStylusOnlyInk(enabled: Boolean) {
+        context.monkDataStore.edit { it[Keys.STYLUS_ONLY_INK] = enabled }
     }
 
     suspend fun addCustomFolder(folderName: String) {

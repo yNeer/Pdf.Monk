@@ -1,0 +1,35 @@
+namespace pdf_monk_core {
+    [Error]
+    enum MonkCoreError {
+        "InvalidFd",
+        "PdfParseError",
+        "IoFailure"
+    };
+
+    dictionary TileImage {
+        u32 width;
+        u32 height;
+        bytes rgba_pixels;
+    };
+
+    dictionary DocumentSummary {
+        string content_sha256;
+        u32 page_count;
+    };
+
+    [Throws=MonkCoreError]
+    DocumentSummary inspect_pdf_fd(i32 raw_fd);
+
+    [Throws=MonkCoreError]
+    TileImage render_tile_fd(
+        i32 raw_fd,
+        u32 page_index,
+        u32 tile_x,
+        u32 tile_y,
+        u32 tile_size,
+        f32 scale
+    );
+
+    [Throws=MonkCoreError]
+    f32 compute_laplacian_blur_score(bytes rgb_or_jpeg);
+};
