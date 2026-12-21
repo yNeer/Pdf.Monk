@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 220" width="960" height="220" role="img" aria-label="PDF Monk 19 Offline Tools Grouped by Category">
+  <rect width="960" height="220" rx="26" fill="#FFFDFB" stroke="#F0D8C8" stroke-width="1.5"/>
+  <text x="32" y="38" fill="#231914" font-family="Inter, Segoe UI, sans-serif" font-size="16" font-weight="700">All 19 On-Device PDF Tools — Five Calm Workspaces</text>
+  <text x="32" y="57" fill="#6D5446" font-family="Inter, Segoe UI, sans-serif" font-size="12">Powered locally by PdfBox-Android, DocumentFormatConverter, ML Kit OCR, ZXing, and Android PdfRenderer</text>
+
+  <!-- Group 1 -->
+  <g transform="translate(28, 76)">
+    <rect width="172" height="122" rx="16" fill="#FFF3EA" stroke="#FFAE82" stroke-opacity="0.65"/>
+    <rect x="12" y="12" width="84" height="20" rx="10" fill="#FF6A1A"/>
+    <text x="54" y="25.5" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="10" font-weight="700">ORGANIZE (3)</text>
+    <text x="12" y="54" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• Merge PDFs</text>
+    <text x="12" y="75" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• Split &amp; Extract</text>
+    <text x="12" y="96" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• Page Organizer</text>
+    <text x="12" y="112" fill="#6D5446" font-family="Inter, sans-serif" font-size="10">Rotate, copy, reorder</text>
+  </g>
+
+  <!-- Group 2 -->
+  <g transform="translate(212, 76)">
+    <rect width="172" height="122" rx="16" fill="#FFF7EB" stroke="#E88B00" stroke-opacity="0.45"/>
+    <rect x="12" y="12" width="102" height="20" rx="10" fill="#E88B00"/>
+    <text x="63" y="25.5" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="10" font-weight="700">CONVERT TO (3)</text>
+    <text x="12" y="54" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• Images &amp; Scan</text>
+    <text x="12" y="75" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• 8 Docs to PDF</text>
+    <text x="12" y="96" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• Create Markdown</text>
+    <text x="12" y="112" fill="#6D5446" font-family="Inter, sans-serif" font-size="10">DOCX, ODT, EPUB, CSV</text>
+  </g>
+
+  <!-- Group 3 -->
+  <g transform="translate(396, 76)">
+    <rect width="172" height="122" rx="16" fill="#F2F7FF" stroke="#2A7DE1" stroke-opacity="0.40"/>
+    <rect x="12" y="12" width="114" height="20" rx="10" fill="#2A7DE1"/>
+    <text x="69" y="25.5" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="10" font-weight="700">CONVERT FROM (3)</text>
+    <text x="12" y="54" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• PDF to PNG / ZIP</text>
+    <text x="12" y="75" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• PDF to DOCX / MD</text>
+    <text x="12" y="96" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• Offline OCR Scan</text>
+    <text x="12" y="112" fill="#6D5446" font-family="Inter, sans-serif" font-size="10">On-device ML Kit text</text>
+  </g>
+
+  <!-- Group 4 -->
+  <g transform="translate(580, 76)">
+    <rect width="172" height="122" rx="16" fill="#F1FBF6" stroke="#1E9E63" stroke-opacity="0.42"/>
+    <rect x="12" y="12" width="96" height="20" rx="10" fill="#1E9E63"/>
+    <text x="60" y="25.5" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="10" font-weight="700">SECURITY (4)</text>
+    <text x="12" y="54" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• Compress PDF</text>
+    <text x="12" y="75" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• AES-128 Lock</text>
+    <text x="12" y="96" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• Unlock / Decrypt</text>
+    <text x="12" y="112" fill="#6D5446" font-family="Inter, sans-serif" font-size="10">+ Flatten &amp; Grayscale</text>
+  </g>
+
+  <!-- Group 5 -->
+  <g transform="translate(764, 76)">
+    <rect width="168" height="122" rx="16" fill="#FFF3F1" stroke="#D93829" stroke-opacity="0.38"/>
+    <rect x="12" y="12" width="112" height="20" rx="10" fill="#D93829"/>
+    <text x="68" y="25.5" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="10" font-weight="700">SIGN &amp; STAMP (6)</text>
+    <text x="12" y="54" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• Sign &amp; Watermark</text>
+    <text x="12" y="75" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• Page Numbers</text>
+    <text x="12" y="96" fill="#231914" font-family="Inter, sans-serif" font-size="12" font-weight="700">• QR Stamp &amp; Diff</text>
+    <text x="12" y="112" fill="#6D5446" font-family="Inter, sans-serif" font-size="10">+ Metadata Inspector</text>
+  </g>
+</svg>
