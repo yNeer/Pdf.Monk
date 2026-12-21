@@ -2,6 +2,9 @@ name: Release APK
 
 on:
   push:
+    branches:
+      - main
+      - master
     tags:
       - "v*"
   workflow_dispatch:
@@ -13,6 +16,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release_apk:
@@ -94,7 +101,7 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build Signed Release APK
+      - name: Build Signed Release APK & Play Store AAB
         if: steps.signing.outputs.enabled == 'true'
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/my-upload-key.jks
@@ -102,20 +109,25 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > "$KEYSTORE_PATH"
-          ./gradlew :app:assembleRelease --stacktrace
+          ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
           rm -f "$KEYSTORE_PATH"
 
-      - name: Stage versioned APK assets & checksums
+      - name: Stage versioned APK/AAB assets & checksums
         run: |
           mkdir -p release-assets
           VER="${{ steps.meta.outputs.version_name }}"
           cp app/build/outputs/apk/debug/app-debug.apk "release-assets/PDF-Monk-v${VER}-debug.apk"
 
-          if [ "${{ steps.signing.outputs.enabled }}" = "true" ] && [ -f app/build/outputs/apk/release/app-release.apk ]; then
-            cp app/build/outputs/apk/release/app-release.apk "release-assets/PDF-Monk-v${VER}-release.apk"
+          if [ "${{ steps.signing.outputs.enabled }}" = "true" ]; then
+            if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+              cp app/build/outputs/apk/release/app-release.apk "release-assets/PDF-Monk-v${VER}-release.apk"
+            fi
+            if [ -f app/build/outputs/bundle/release/app-release.aab ]; then
+              cp app/build/outputs/bundle/release/app-release.aab "release-assets/PDF-Monk-v${VER}-release.aab"
+            fi
           fi
 
-          (cd release-assets && sha256sum *.apk > "PDF-Monk-v${VER}-sha256.txt")
+          (cd release-assets && sha256sum *.apk *.aab 2>/dev/null > "PDF-Monk-v${VER}-sha256.txt" || sha256sum *.apk > "PDF-Monk-v${VER}-sha256.txt")
 
       - name: Upload workflow release artifacts
         uses: actions/upload-artifact@v4
@@ -130,15 +142,19 @@ jobs:
           name: PDF Monk v${{ steps.meta.outputs.version_name }}
           draft: false
           prerelease: false
+          make_latest: true
+          overwrite_files: true
           generate_release_notes: true
           body: |
             ### PDF Monk v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }})
 
             A quiet, offline-first Android PDF Sanctuary (`it.applabs.pdf.monk`).
 
-            - **Signed Release APK** (`PDF-Monk-v${{ steps.meta.outputs.version_name }}-release.apk`): included automatically when repository signing secrets (`RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`) are configured.
+            - **Play Store Bundle (`.aab`)** (`PDF-Monk-v${{ steps.meta.outputs.version_name }}-release.aab`): signed Android App Bundle for Google Play Console upload (included when signing secrets are set).
+            - **Signed Release APK** (`PDF-Monk-v${{ steps.meta.outputs.version_name }}-release.apk`): signed APK for direct Android install (included when signing secrets are set).
             - **Debug APK** (`PDF-Monk-v${{ steps.meta.outputs.version_name }}-debug.apk`): always attached for verification and testing.
             - **Checksums**: verify integrity with `PDF-Monk-v${{ steps.meta.outputs.version_name }}-sha256.txt`.
           files: |
             release-assets/*.apk
+            release-assets/*.aab
             release-assets/*.txt

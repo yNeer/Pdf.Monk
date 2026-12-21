@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 270" width="960" height="270" role="img" aria-label="PDF Monk Light Sanctuary vs Dark Obsidian Theme System">
+  <defs>
+    <linearGradient id="btnLight" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FF8A47"/>
+      <stop offset="100%" stop-color="#FF6A1A"/>
+    </linearGradient>
+    <linearGradient id="btnDark" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FF8F4C"/>
+      <stop offset="100%" stop-color="#E54D00"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Left Panel: Light Sanctuary -->
+  <rect x="0" y="0" width="468" height="270" rx="24" fill="#FFFDFB" stroke="#F0D8C8" stroke-width="1.5"/>
+  <circle cx="410" cy="48" r="78" fill="#FF8F4C" opacity="0.16"/>
+  <text x="28" y="40" fill="#231914" font-family="Inter, Segoe UI, sans-serif" font-size="17" font-weight="700">Light Sanctuary</text>
+  <text x="28" y="60" fill="#6D5446" font-family="Inter, Segoe UI, sans-serif" font-size="12">Warm Rice Paper Ivory • Saffron Glass Surfaces</text>
+
+  <!-- Light Bento Card -->
+  <rect x="28" y="80" width="412" height="108" rx="18" fill="#FFF5EE" stroke="#FFAE82" stroke-opacity="0.55" stroke-width="1.2"/>
+  <text x="46" y="108" fill="#231914" font-family="Inter, Segoe UI, sans-serif" font-size="14" font-weight="700">Bento Frosted Surface</text>
+  <text x="46" y="128" fill="#6D5446" font-family="Inter, Segoe UI, sans-serif" font-size="12">100% local PdfBox + ML Kit + pure-Kotlin MCP</text>
+  <rect x="46" y="142" width="118" height="30" rx="15" fill="url(#btnLight)"/>
+  <text x="105" y="161" text-anchor="middle" fill="#FFFFFF" font-family="Inter, Segoe UI, sans-serif" font-size="12" font-weight="700">Open Studio</text>
+  <rect x="174" y="142" width="84" height="30" rx="15" fill="#1E9E63" fill-opacity="0.14" stroke="#1E9E63" stroke-opacity="0.45"/>
+  <text x="216" y="161" text-anchor="middle" fill="#1E9E63" font-family="Inter, Segoe UI, sans-serif" font-size="11" font-weight="700">OFFLINE</text>
+
+  <!-- Light Swatches -->
+  <g transform="translate(28, 206)">
+    <rect width="94" height="44" rx="12" fill="#FFFDFB" stroke="#F0D8C8"/>
+    <text x="47" y="20" text-anchor="middle" fill="#231914" font-family="monospace" font-size="11" font-weight="700">#FFFDFB</text>
+    <text x="47" y="35" text-anchor="middle" fill="#6D5446" font-family="Inter, sans-serif" font-size="10">Background</text>
+  </g>
+  <g transform="translate(134, 206)">
+    <rect width="94" height="44" rx="12" fill="#FF6A1A"/>
+    <text x="47" y="20" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="11" font-weight="700">#FF6A1A</text>
+    <text x="47" y="35" text-anchor="middle" fill="#FFE7D9" font-family="Inter, sans-serif" font-size="10">Saffron</text>
+  </g>
+  <g transform="translate(240, 206)">
+    <rect width="94" height="44" rx="12" fill="#FFF5EE" stroke="#F0D8C8"/>
+    <text x="47" y="20" text-anchor="middle" fill="#231914" font-family="monospace" font-size="11" font-weight="700">#FFF5EE</text>
+    <text x="47" y="35" text-anchor="middle" fill="#6D5446" font-family="Inter, sans-serif" font-size="10">Surface</text>
+  </g>
+  <g transform="translate(346, 206)">
+    <rect width="94" height="44" rx="12" fill="#231914"/>
+    <text x="47" y="20" text-anchor="middle" fill="#FFFBF8" font-family="monospace" font-size="11" font-weight="700">#231914</text>
+    <text x="47" y="35" text-anchor="middle" fill="#E6D2C5" font-family="Inter, sans-serif" font-size="10">Ink Primary</text>
+  </g>
+
+  <!-- Right Panel: Dark Obsidian -->
+  <rect x="492" y="0" width="468" height="270" rx="24" fill="#16100D" stroke="#836350" stroke-opacity="0.55" stroke-width="1.5"/>
+  <circle cx="902" cy="48" r="78" fill="#FF8A47" opacity="0.16"/>
+  <text x="520" y="40" fill="#FFFBF8" font-family="Inter, Segoe UI, sans-serif" font-size="17" font-weight="700">Dark Obsidian</text>
+  <text x="520" y="60" fill="#E6D2C5" font-family="Inter, Segoe UI, sans-serif" font-size="12">High-Contrast Warm Obsidian • Luminous Accents</text>
+
+  <!-- Dark Bento Card -->
+  <rect x="520" y="80" width="412" height="108" rx="18" fill="#281D18" stroke="#FFAE82" stroke-opacity="0.34" stroke-width="1.2"/>
+  <text x="538" y="108" fill="#FFFBF8" font-family="Inter, Segoe UI, sans-serif" font-size="14" font-weight="700">Bento Frosted Surface</text>
+  <text x="538" y="128" fill="#E6D2C5" font-family="Inter, Segoe UI, sans-serif" font-size="12">Crisp legibility in low-light reading &amp; doodle sessions</text>
+  <rect x="538" y="142" width="118" height="30" rx="15" fill="url(#btnDark)"/>
+  <text x="597" y="161" text-anchor="middle" fill="#FFFFFF" font-family="Inter, Segoe UI, sans-serif" font-size="12" font-weight="700">Open Studio</text>
+  <rect x="666" y="142" width="84" height="30" rx="15" fill="#5AE6A2" fill-opacity="0.16" stroke="#5AE6A2" stroke-opacity="0.55"/>
+  <text x="708" y="161" text-anchor="middle" fill="#5AE6A2" font-family="Inter, Segoe UI, sans-serif" font-size="11" font-weight="700">VERIFIED</text>
+
+  <!-- Dark Swatches -->
+  <g transform="translate(520, 206)">
+    <rect width="94" height="44" rx="12" fill="#16100D" stroke="#836350"/>
+    <text x="47" y="20" text-anchor="middle" fill="#FFFBF8" font-family="monospace" font-size="11" font-weight="700">#16100D</text>
+    <text x="47" y="35" text-anchor="middle" fill="#E6D2C5" font-family="Inter, sans-serif" font-size="10">Obsidian</text>
+  </g>
+  <g transform="translate(626, 206)">
+    <rect width="94" height="44" rx="12" fill="#FF8A47"/>
+    <text x="47" y="20" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="11" font-weight="700">#FF8A47</text>
+    <text x="47" y="35" text-anchor="middle" fill="#FFE7D9" font-family="Inter, sans-serif" font-size="10">Vibrant</text>
+  </g>
+  <g transform="translate(732, 206)">
+    <rect width="94" height="44" rx="12" fill="#281D18" stroke="#836350"/>
+    <text x="47" y="20" text-anchor="middle" fill="#FFFBF8" font-family="monospace" font-size="11" font-weight="700">#281D18</text>
+    <text x="47" y="35" text-anchor="middle" fill="#E6D2C5" font-family="Inter, sans-serif" font-size="10">Card Surface</text>
+  </g>
+  <g transform="translate(838, 206)">
+    <rect width="94" height="44" rx="12" fill="#FFFBF8"/>
+    <text x="47" y="20" text-anchor="middle" fill="#16100D" font-family="monospace" font-size="11" font-weight="700">#FFFBF8</text>
+    <text x="47" y="35" text-anchor="middle" fill="#6D5446" font-family="Inter, sans-serif" font-size="10">Warm Ink</text>
+  </g>
+</svg>
