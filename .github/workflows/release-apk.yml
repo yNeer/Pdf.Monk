@@ -76,8 +76,13 @@ jobs:
           if ! command -v cargo-ndk >/dev/null 2>&1; then
             cargo install cargo-ndk --locked
           fi
-          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o app/src/main/jniLibs \
-            build --manifest-path rust/pdf_monk_core/Cargo.toml --release --features android-jni
+          mkdir -p app/src/main/jniLibs
+          (
+            cd rust/pdf_monk_core && \
+            cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
+              -o "$GITHUB_WORKSPACE/app/src/main/jniLibs" \
+              build -p pdf_monk_core --release --features android-jni
+          )
           ls -lh app/src/main/jniLibs/*/*.so
 
       - name: Prepare debug keystore for CI build
@@ -93,25 +98,33 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Resolve versionName and release tag
+      - name: Resolve versionName and unique release tag
         id: meta
         run: |
           VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
           VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
           VERSION_NAME="${VERSION_NAME:-1.0}"
           VERSION_CODE="${VERSION_CODE:-1}"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          RUN_NUM="${GITHUB_RUN_NUMBER}"
 
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.release_tag }}" ]; then
             TAG="${{ inputs.release_tag }}"
+            REL_TITLE="PDF Monk ${TAG}"
           elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
+            REL_TITLE="PDF Monk ${TAG}"
           else
-            TAG="v${VERSION_NAME}"
+            TAG="v${VERSION_NAME}-build.${RUN_NUM}-${SHORT_SHA}"
+            REL_TITLE="PDF Monk v${VERSION_NAME} (Build ${RUN_NUM} · ${SHORT_SHA})"
           fi
 
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "run_number=${RUN_NUM}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
           echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "release_title=${REL_TITLE}" >> "$GITHUB_OUTPUT"
 
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
@@ -148,39 +161,42 @@ jobs:
         id: stage
         run: |
           mkdir -p release-assets
-          VER="${{ steps.meta.outputs.version_name }}"
-          cp app/build/outputs/apk/debug/app-debug.apk "release-assets/PDF-Monk-v${VER}-debug.apk"
+          TAG="${{ steps.meta.outputs.release_tag }}"
+          cp app/build/outputs/apk/debug/app-debug.apk "release-assets/PDF-Monk-${TAG}-debug.apk"
 
           if [ "${{ steps.signing.outputs.enabled }}" = "true" ] && [ -f app/build/outputs/apk/release/app-release.apk ]; then
-            cp app/build/outputs/apk/release/app-release.apk "release-assets/PDF-Monk-v${VER}-release.apk"
+            cp app/build/outputs/apk/release/app-release.apk "release-assets/PDF-Monk-${TAG}-release.apk"
             if [ -f app/build/outputs/bundle/release/app-release.aab ]; then
-              cp app/build/outputs/bundle/release/app-release.aab "release-assets/PDF-Monk-v${VER}-release.aab"
+              cp app/build/outputs/bundle/release/app-release.aab "release-assets/PDF-Monk-${TAG}-release.aab"
             fi
             echo "has_signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_signed=false" >> "$GITHUB_OUTPUT"
           fi
 
-          (cd release-assets && sha256sum *.apk *.aab 2>/dev/null > "PDF-Monk-v${VER}-sha256.txt" || sha256sum *.apk > "PDF-Monk-v${VER}-sha256.txt")
+          (cd release-assets && sha256sum *.apk *.aab 2>/dev/null > "PDF-Monk-${TAG}-sha256.txt" || sha256sum *.apk > "PDF-Monk-${TAG}-sha256.txt")
           ls -lh release-assets
 
       - name: Build release notes
         run: |
+          TAG="${{ steps.meta.outputs.release_tag }}"
           VER="${{ steps.meta.outputs.version_name }}"
           CODE="${{ steps.meta.outputs.version_code }}"
+          RUN_NUM="${{ steps.meta.outputs.run_number }}"
+          SHA="${{ steps.meta.outputs.short_sha }}"
           {
-            echo "### PDF Monk v${VER} (Build ${CODE})"
+            echo "### PDF Monk v${VER} — Build ${RUN_NUM} (\`${SHA}\`, versionCode ${CODE})"
             echo ""
-            echo "Offline-first Android PDF app (\`it.applabs.pdf.monk\`)."
+            echo "Offline-first Android PDF app (\`it.applabs.pdf.monk\`) with native Rust core (\`libpdf_monk_core.so\` for \`arm64-v8a\`, \`armeabi-v7a\`, \`x86_64\`)."
             echo ""
             if [ "${{ steps.stage.outputs.has_signed }}" = "true" ]; then
-              echo "- **Signed Release APK**: \`PDF-Monk-v${VER}-release.apk\` (recommended for direct install)"
-              echo "- **Play Store Bundle (AAB)**: \`PDF-Monk-v${VER}-release.aab\`"
+              echo "- **Signed Release APK**: \`PDF-Monk-${TAG}-release.apk\` (recommended for direct install)"
+              echo "- **Play Store Bundle (AAB)**: \`PDF-Monk-${TAG}-release.aab\`"
             else
               echo "> **Note:** Signed release APK/AAB was skipped because \`RELEASE_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, and \`KEY_PASSWORD\` repository secrets are not configured yet."
             fi
-            echo "- **Installable APK (Debug-signed)**: \`PDF-Monk-v${VER}-debug.apk\`"
-            echo "- **SHA-256 Checksums**: \`PDF-Monk-v${VER}-sha256.txt\`"
+            echo "- **Installable APK (Debug-signed)**: \`PDF-Monk-${TAG}-debug.apk\`"
+            echo "- **SHA-256 Checksums**: \`PDF-Monk-${TAG}-sha256.txt\`"
           } > release-notes.md
 
       - name: Publish GitHub Release
@@ -188,7 +204,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.release_tag }}
-          name: PDF Monk v${{ steps.meta.outputs.version_name }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.meta.outputs.release_title }}
           draft: false
           prerelease: false
           make_latest: "true"
