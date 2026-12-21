@@ -137,7 +137,7 @@ class PdfMonkEngine(private val context: Context) {
         colorMode: ReaderColorMode? = null
     ): Bitmap? = withContext(Dispatchers.IO) {
         val effectiveMode = colorMode ?: if (nightInvert) ReaderColorMode.SMART_DARK else ReaderColorMode.LIGHT
-        val cacheKey = "${file.absolutePath}_${file.lastModified()}_${pageIndex}_${maxWidthPx}_${effectiveMode.name}"
+        val cacheKey = "${file.absolutePath}_${file.lastModified()}_${file.length()}_${pageIndex}_${maxWidthPx}_${effectiveMode.name}"
         MonkBitmapCache.get(cacheKey)?.let { return@withContext it }
 
         renderMutex.withLock {

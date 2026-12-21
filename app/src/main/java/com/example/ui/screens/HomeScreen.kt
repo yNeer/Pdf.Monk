@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MergeType
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -72,6 +73,7 @@ import com.example.pdf.PdfToolRegistry
 import com.example.pdf.PdfToolType
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkIconBadge
+import com.example.ui.components.MonkOneLineStat
 import com.example.ui.components.MonkQuickActionTile
 import com.example.ui.components.MonkSearchPill
 import com.example.ui.components.MonkTagBadge
@@ -289,6 +291,25 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "home_quick_search_input"
             )
+        }
+
+        if (homeSearch.isBlank()) {
+            item {
+                val totalPages = documents.sumOf { it.pageCount }
+                val totalBytes = documents.sumOf { it.sizeBytes }
+                val statusText = if (documents.isEmpty()) {
+                    "Empty vault ready · ${PdfToolType.entries.size} offline tools · 0 bytes leave this device"
+                } else {
+                    "${documents.size} PDFs · $totalPages pages · ${formatBytes(totalBytes)} on-device · 0 bytes uploaded"
+                }
+                MonkOneLineStat(
+                    text = statusText,
+                    icon = Icons.Rounded.VerifiedUser,
+                    accent = SuccessEmerald,
+                    onClick = { onOpenVault(null) },
+                    testTag = "home_live_stat"
+                )
+            }
         }
 
         if (homeSearch.isNotBlank()) {

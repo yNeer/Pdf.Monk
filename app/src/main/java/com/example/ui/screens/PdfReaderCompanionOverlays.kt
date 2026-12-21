@@ -414,9 +414,13 @@ fun ReadAloudMiniPlayer(
                 })
                 ttsReady = true
                 ttsInstance = instance
-                speakPage(activePage, autoContinue = true)
+                scope.launch(Dispatchers.Main) {
+                    speakPage(activePage, autoContinue = true)
+                }
             } else {
-                statusText = "TTS initialization failed"
+                scope.launch(Dispatchers.Main) {
+                    statusText = "TTS initialization failed"
+                }
             }
         }
         onDispose {

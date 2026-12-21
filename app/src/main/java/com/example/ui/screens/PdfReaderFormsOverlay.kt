@@ -57,10 +57,13 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.Circle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.TextFields
@@ -82,9 +85,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -317,7 +322,8 @@ fun PageFormWidgetsOverlay(
 }
 
 /**
- * Renders placed Fill & Sign elements on a page, allowing tap-to-select and drag-to-reposition.
+ * Renders placed Fill & Sign elements on a page with live 60fps drag-to-move, draggable corner
+ * resize handle, double-tap text editing, and proper hit-routing to underlying AcroForm widgets.
  */
 @Composable
 fun PageFillSignElementsOverlay(
@@ -325,25 +331,50 @@ fun PageFillSignElementsOverlay(
     active: Boolean,
     selectedTool: FillSignElementKind,
     elements: List<FillSignPlacedElement>,
+    formWidgetsOnPage: List<PdfFormWidget> = emptyList(),
     selectedElementId: Long?,
+    onTapFormWidget: (PdfFormWidget) -> Unit = {},
     onTapPlace: (normX: Float, normY: Float) -> Unit,
     onSelectElement: (Long?) -> Unit,
-    onMoveElement: (id: Long, normX: Float, normY: Float) -> Unit,
+    onEditElement: (FillSignPlacedElement) -> Unit = {},
+    onMoveElementBy: (id: Long, deltaNormX: Float, deltaNormY: Float) -> Unit,
+    onResizeElement: (id: Long, newScale: Float) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    val pageElements = remember(elements, pageIndex) { elements.filter { it.pageIndex == pageIndex } }
+    val pageElements = elements.filter { it.pageIndex == pageIndex }
+    val latestWidgets by rememberUpdatedState(formWidgetsOnPage)
+    val latestSelectedId by rememberUpdatedState(selectedElementId)
+    val latestOnTapWidget by rememberUpdatedState(onTapFormWidget)
+    val latestOnTapPlace by rememberUpdatedState(onTapPlace)
+    val latestOnSelect by rememberUpdatedState(onSelectElement)
+    val latestOnEdit by rememberUpdatedState(onEditElement)
+    val latestOnMoveBy by rememberUpdatedState(onMoveElementBy)
+    val latestOnResize by rememberUpdatedState(onResizeElement)
 
     BoxWithConstraints(
         modifier = modifier.then(
             if (active) {
-                Modifier.pointerInput(pageIndex, selectedTool, selectedElementId) {
+                Modifier.pointerInput(pageIndex, selectedTool) {
                     detectTapGestures { offset ->
-                        if (selectedElementId != null) {
-                            onSelectElement(null)
+                        val nx = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0.01f, 0.99f)
+                        val ny = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0.01f, 0.99f)
+
+                        // Always give underlying AcroForm widgets priority so users can tap blue fields
+                        val hitWidget = latestWidgets.firstOrNull { w ->
+                            !w.isReadOnly &&
+                                nx in (w.normLeft - 0.012f)..(w.normRight + 0.012f) &&
+                                ny in (w.normTop - 0.012f)..(w.normBottom + 0.012f)
+                        }
+                        if (hitWidget != null) {
+                            latestOnSelect(null)
+                            latestOnTapWidget(hitWidget)
+                            return@detectTapGestures
+                        }
+
+                        if (latestSelectedId != null) {
+                            latestOnSelect(null)
                         } else {
-                            val nx = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0.03f, 0.97f)
-                            val ny = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0.03f, 0.97f)
-                            onTapPlace(nx, ny)
+                            latestOnTapPlace(nx.coerceIn(0.03f, 0.97f), ny.coerceIn(0.03f, 0.97f))
                         }
                     }
                 }
@@ -355,135 +386,179 @@ fun PageFillSignElementsOverlay(
         val wPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val hPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         val density = LocalDensity.current
+        val handlePx = with(density) { 26.dp.toPx() }
 
         for (elem in pageElements) {
-            val isSelected = elem.id == selectedElementId
-            val cx = elem.normX * wPx
-            val cy = elem.normY * hPx
-            val sc = elem.scale.coerceIn(0.5f, 2.8f)
+            androidx.compose.runtime.key(elem.id) {
+                val currentElem by rememberUpdatedState(elem)
+                val isSelected = elem.id == selectedElementId
+                val cx = elem.normX * wPx
+                val cy = elem.normY * hPx
+                val sc = elem.scale.coerceIn(0.45f, 3.2f)
 
-            val estW = when (elem.kind) {
-                FillSignElementKind.SIGNATURE -> (wPx * 0.28f * sc).coerceIn(48f, wPx * 0.72f)
-                FillSignElementKind.INITIALS -> (wPx * 0.14f * sc).coerceIn(36f, wPx * 0.45f)
-                FillSignElementKind.TEXT, FillSignElementKind.DATE -> (elem.text.length.coerceAtLeast(4) * 8.5f * sc).coerceIn(60f, wPx * 0.85f)
-                FillSignElementKind.BOX -> 108f * sc
-                FillSignElementKind.LINE -> 140f * sc
-                FillSignElementKind.CHECK, FillSignElementKind.CROSS, FillSignElementKind.DOT -> 36f * sc
-            }
-            val estH = when (elem.kind) {
-                FillSignElementKind.SIGNATURE -> estW * 0.34f
-                FillSignElementKind.INITIALS -> estW * 0.48f
-                FillSignElementKind.TEXT, FillSignElementKind.DATE -> 30f * sc
-                FillSignElementKind.BOX -> 40f * sc
-                FillSignElementKind.LINE -> 24f * sc
-                FillSignElementKind.CHECK, FillSignElementKind.CROSS, FillSignElementKind.DOT -> 36f * sc
-            }
+                val estW = when (elem.kind) {
+                    FillSignElementKind.SIGNATURE -> (wPx * 0.30f * sc).coerceIn(56f, wPx * 0.80f)
+                    FillSignElementKind.INITIALS -> (wPx * 0.16f * sc).coerceIn(44f, wPx * 0.52f)
+                    FillSignElementKind.TEXT, FillSignElementKind.DATE -> (elem.text.length.coerceAtLeast(4) * 9.5f * sc).coerceIn(68f, wPx * 0.88f)
+                    FillSignElementKind.BOX -> (112f * sc).coerceIn(44f, wPx * 0.82f)
+                    FillSignElementKind.LINE -> (148f * sc).coerceIn(48f, wPx * 0.90f)
+                    FillSignElementKind.CHECK, FillSignElementKind.CROSS, FillSignElementKind.DOT -> (38f * sc).coerceIn(24f, 120f)
+                }
+                val estH = when (elem.kind) {
+                    FillSignElementKind.SIGNATURE -> estW * 0.36f
+                    FillSignElementKind.INITIALS -> estW * 0.48f
+                    FillSignElementKind.TEXT, FillSignElementKind.DATE -> (32f * sc).coerceIn(24f, 96f)
+                    FillSignElementKind.BOX -> (44f * sc).coerceIn(24f, hPx * 0.40f)
+                    FillSignElementKind.LINE -> (28f * sc).coerceIn(20f, 64f)
+                    FillSignElementKind.CHECK, FillSignElementKind.CROSS, FillSignElementKind.DOT -> (38f * sc).coerceIn(24f, 120f)
+                }
 
-            Box(
-                modifier = Modifier
-                    .offset {
-                        IntOffset(
-                            (cx - estW / 2f).roundToInt().coerceIn(0, (wPx - estW).toInt().coerceAtLeast(0)),
-                            (cy - estH / 2f).roundToInt().coerceIn(0, (hPx - estH).toInt().coerceAtLeast(0))
+                val boxLeft = (cx - estW / 2f).coerceIn(0f, (wPx - estW).coerceAtLeast(0f))
+                val boxTop = (cy - estH / 2f).coerceIn(0f, (hPx - estH).coerceAtLeast(0f))
+
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(boxLeft.roundToInt(), boxTop.roundToInt()) }
+                        .size(with(density) { estW.toDp() }, with(density) { estH.toDp() })
+                        .then(
+                            if (isSelected) Modifier
+                                .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(5.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f), RoundedCornerShape(5.dp))
+                            else Modifier
                         )
-                    }
-                    .size(with(density) { estW.toDp() }, with(density) { estH.toDp() })
-                    .then(
-                        if (isSelected) Modifier
-                            .border(1.8.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f), RoundedCornerShape(4.dp))
-                        else Modifier
-                    )
-                    .then(
-                        if (active) {
-                            Modifier
-                                .pointerInput(elem.id) {
-                                    detectTapGestures { onSelectElement(elem.id) }
-                                }
-                                .pointerInput(elem.id, wPx, hPx) {
-                                    detectDragGestures(
-                                        onDragStart = { onSelectElement(elem.id) },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            val nx = (elem.normX + dragAmount.x / wPx).coerceIn(0.03f, 0.97f)
-                                            val ny = (elem.normY + dragAmount.y / hPx).coerceIn(0.03f, 0.97f)
-                                            onMoveElement(elem.id, nx, ny)
-                                        }
-                                    )
-                                }
-                        } else Modifier
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                val inkColor = Color(elem.colorArgb)
-                when (elem.kind) {
-                    FillSignElementKind.TEXT, FillSignElementKind.DATE -> {
-                        Text(
-                            text = elem.text,
-                            color = inkColor,
-                            fontSize = (13f * sc).coerceIn(8f, 34f).sp,
-                            fontWeight = if (elem.kind == FillSignElementKind.DATE) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                    FillSignElementKind.CHECK -> {
-                        Icon(
-                            Icons.Rounded.Check,
-                            contentDescription = "Checkmark",
-                            tint = inkColor,
-                            modifier = Modifier.fillMaxSize(0.88f)
-                        )
-                    }
-                    FillSignElementKind.CROSS -> {
-                        Icon(
-                            Icons.Rounded.Close,
-                            contentDescription = "Cross",
-                            tint = inkColor,
-                            modifier = Modifier.fillMaxSize(0.88f)
-                        )
-                    }
-                    FillSignElementKind.DOT -> {
-                        Box(
-                            modifier = Modifier
-                                .size((13f * sc).coerceIn(6f, 32f).dp)
-                                .clip(CircleShape)
-                                .background(inkColor)
-                        )
-                    }
-                    FillSignElementKind.BOX -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize(0.9f)
-                                .border((1.6f * sc.coerceAtMost(1.8f)).dp, inkColor, RoundedCornerShape(3.dp))
-                        )
-                    }
-                    FillSignElementKind.LINE -> {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawLine(
+                        .then(
+                            if (active) {
+                                Modifier
+                                    .pointerInput(elem.id) {
+                                        detectTapGestures(
+                                            onTap = { latestOnSelect(currentElem.id) },
+                                            onDoubleTap = {
+                                                latestOnSelect(currentElem.id)
+                                                if (currentElem.kind == FillSignElementKind.TEXT || currentElem.kind == FillSignElementKind.DATE) {
+                                                    latestOnEdit(currentElem)
+                                                }
+                                            }
+                                        )
+                                    }
+                                    .pointerInput(elem.id, wPx, hPx) {
+                                        detectDragGestures(
+                                            onDragStart = { latestOnSelect(currentElem.id) },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                latestOnMoveBy(
+                                                    currentElem.id,
+                                                    dragAmount.x / wPx,
+                                                    dragAmount.y / hPx
+                                                )
+                                            }
+                                        )
+                                    }
+                            } else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val inkColor = Color(elem.colorArgb)
+                    when (elem.kind) {
+                        FillSignElementKind.TEXT, FillSignElementKind.DATE -> {
+                            Text(
+                                text = elem.text,
                                 color = inkColor,
-                                start = Offset(4f, size.height / 2f),
-                                end = Offset(size.width - 4f, size.height / 2f),
-                                strokeWidth = (1.8f * sc.coerceAtMost(2f)).dp.toPx(),
-                                cap = StrokeCap.Round
+                                fontSize = (13.5f * sc).coerceIn(8f, 38f).sp,
+                                fontWeight = if (elem.kind == FillSignElementKind.DATE) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 4.dp)
                             )
                         }
-                    }
-                    FillSignElementKind.SIGNATURE, FillSignElementKind.INITIALS -> {
-                        val bmp = remember(elem.imageFilePath) {
-                            elem.imageFilePath?.let { path ->
-                                File(path).takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.absolutePath) }
+                        FillSignElementKind.CHECK -> {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = "Checkmark",
+                                tint = inkColor,
+                                modifier = Modifier.fillMaxSize(0.86f)
+                            )
+                        }
+                        FillSignElementKind.CROSS -> {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Cross",
+                                tint = inkColor,
+                                modifier = Modifier.fillMaxSize(0.86f)
+                            )
+                        }
+                        FillSignElementKind.DOT -> {
+                            Box(
+                                modifier = Modifier
+                                    .size((13f * sc).coerceIn(6f, 38f).dp)
+                                    .clip(CircleShape)
+                                    .background(inkColor)
+                            )
+                        }
+                        FillSignElementKind.BOX -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize(0.90f)
+                                    .border((1.7f * sc.coerceAtMost(2.2f)).dp, inkColor, RoundedCornerShape(3.dp))
+                            )
+                        }
+                        FillSignElementKind.LINE -> {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                drawLine(
+                                    color = inkColor,
+                                    start = Offset(4f, size.height / 2f),
+                                    end = Offset(size.width - 4f, size.height / 2f),
+                                    strokeWidth = (1.8f * sc.coerceAtMost(2.2f)).dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
                             }
                         }
-                        if (bmp != null) {
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = elem.kind.label,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                        FillSignElementKind.SIGNATURE, FillSignElementKind.INITIALS -> {
+                            val bmp = remember(elem.imageFilePath) {
+                                elem.imageFilePath?.let { path ->
+                                    File(path).takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.absolutePath) }
+                                }
+                            }
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = elem.kind.label,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         }
+                    }
+                }
+
+                // Draggable bottom-right corner resize handle when selected
+                if (active && isSelected) {
+                    val handleX = (boxLeft + estW - handlePx / 2f).coerceIn(0f, (wPx - handlePx).coerceAtLeast(0f))
+                    val handleY = (boxTop + estH - handlePx / 2f).coerceIn(0f, (hPx - handlePx).coerceAtLeast(0f))
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(handleX.roundToInt(), handleY.roundToInt()) }
+                            .size(26.dp)
+                            .shadow(4.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .border(2.dp, Color.White, CircleShape)
+                            .pointerInput(elem.id) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    val delta = (dragAmount.x + dragAmount.y) / 140f
+                                    val nextScale = (currentElem.scale + delta).coerceIn(0.45f, 3.2f)
+                                    latestOnResize(currentElem.id, nextScale)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInFull,
+                            contentDescription = "Drag to resize",
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
+                        )
                     }
                 }
             }
@@ -708,9 +783,12 @@ fun FillSignBottomDock(
     selectedTool: FillSignElementKind,
     selectedInkColor: Color,
     selectedElement: FillSignPlacedElement?,
+    formFieldCount: Int = 0,
     onSelectTool: (FillSignElementKind) -> Unit,
     onSelectInkColor: (Color) -> Unit,
     onOpenSignPanel: () -> Unit,
+    onEditSelectedElement: () -> Unit = {},
+    onDuplicateSelectedElement: () -> Unit = {},
     onScaleSelectedElement: (Float) -> Unit,
     onRecolorSelectedElement: (Color) -> Unit,
     onDeleteSelectedElement: () -> Unit,
@@ -731,16 +809,18 @@ fun FillSignBottomDock(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Element-specific floating menu when a placed Fill & Sign item is selected (pdfcraft FillElementMenu)
+            // Element-specific floating menu when a placed Fill & Sign item is selected (drag/resize/edit/duplicate/color/delete)
             selectedElement?.let { elem ->
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = glass.navIslandSurface.copy(alpha = 0.97f),
+                    color = glass.navIslandSurface.copy(alpha = 0.98f),
                     shadowElevation = 8.dp,
                     modifier = Modifier.border(1.dp, glass.glassBorder, RoundedCornerShape(16.dp))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -750,11 +830,19 @@ fun FillSignBottomDock(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 6.dp)
                         )
-                        IconButton(onClick = { onScaleSelectedElement(1f / 1.2f) }, modifier = Modifier.size(34.dp)) {
+                        if (elem.kind == FillSignElementKind.TEXT || elem.kind == FillSignElementKind.DATE) {
+                            IconButton(onClick = onEditSelectedElement, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.Edit, contentDescription = "Edit text", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        IconButton(onClick = { onScaleSelectedElement(1f / 1.18f) }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Rounded.Remove, contentDescription = "Smaller", modifier = Modifier.size(18.dp))
                         }
-                        IconButton(onClick = { onScaleSelectedElement(1.2f) }, modifier = Modifier.size(34.dp)) {
+                        IconButton(onClick = { onScaleSelectedElement(1.18f) }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Rounded.Add, contentDescription = "Bigger", modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = onDuplicateSelectedElement, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate", modifier = Modifier.size(17.dp))
                         }
                         if (elem.kind != FillSignElementKind.SIGNATURE && elem.kind != FillSignElementKind.INITIALS) {
                             FillSignInkPalette.forEach { col ->
@@ -856,7 +944,11 @@ fun FillSignBottomDock(
                         }
                         Spacer(Modifier.weight(1f))
                         Text(
-                            text = "Tap page to place ${selectedTool.label.lowercase()}",
+                            text = when {
+                                selectedElement != null -> "Drag to move · Corner dot to resize"
+                                formFieldCount > 0 -> "Tap blue field or place ${selectedTool.label.lowercase()}"
+                                else -> "Tap page to place ${selectedTool.label.lowercase()}"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -943,16 +1035,27 @@ fun FormChoicePickerDialog(
 @Composable
 fun FillSignTextPromptDialog(
     isDate: Boolean,
+    initialText: String? = null,
+    isEditing: Boolean = false,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val defaultVal = remember(isDate) {
-        if (isDate) SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) else ""
+    val defaultVal = remember(isDate, initialText) {
+        initialText ?: if (isDate) SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) else ""
     }
-    var value by remember { mutableStateOf(defaultVal) }
+    var value by remember(defaultVal) { mutableStateOf(defaultVal) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isDate) "Insert Date Stamp" else "Add Text to PDF") },
+        title = {
+            Text(
+                when {
+                    isEditing && isDate -> "Edit Date Stamp"
+                    isEditing -> "Edit Placed Text"
+                    isDate -> "Insert Date Stamp"
+                    else -> "Add Text to PDF"
+                }
+            )
+        },
         text = {
             OutlinedTextField(
                 value = value,
@@ -967,7 +1070,7 @@ fun FillSignTextPromptDialog(
                 onClick = { if (value.isNotBlank()) onConfirm(value.trim()) },
                 enabled = value.isNotBlank(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
-            ) { Text("Place") }
+            ) { Text(if (isEditing) "Update" else "Place") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

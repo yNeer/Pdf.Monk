@@ -1,24 +1,74 @@
+[Error]
+enum MonkCoreError {
+    "InvalidFd",
+    "PdfParseError",
+    "IoFailure"
+};
+
+dictionary TileImage {
+    u32 width;
+    u32 height;
+    bytes rgba_pixels;
+};
+
+dictionary DocumentSummary {
+    string content_sha256;
+    u32 page_count;
+};
+
+dictionary DocumentDetails {
+    string content_sha256;
+    u32 page_count;
+    string pdf_version;
+    boolean is_encrypted;
+    boolean is_tagged;
+    boolean has_outline;
+    u32 form_field_count;
+    u32 attachment_count;
+    string title;
+    string author;
+    string subject;
+    string keywords;
+    string creator;
+    string producer;
+};
+
+dictionary TextMatchSpan {
+    u32 start_char;
+    u32 end_char;
+};
+
+dictionary NormPoint {
+    f32 x;
+    f32 y;
+};
+
+dictionary SnappedStroke {
+    string kind;
+    sequence<NormPoint> points;
+};
+
 namespace pdf_monk_core {
-    [Error]
-    enum MonkCoreError {
-        "InvalidFd",
-        "PdfParseError",
-        "IoFailure"
-    };
-
-    dictionary TileImage {
-        u32 width;
-        u32 height;
-        bytes rgba_pixels;
-    };
-
-    dictionary DocumentSummary {
-        string content_sha256;
-        u32 page_count;
-    };
-
     [Throws=MonkCoreError]
     DocumentSummary inspect_pdf_fd(i32 raw_fd);
+
+    [Throws=MonkCoreError]
+    DocumentDetails inspect_pdf_bytes(bytes pdf_bytes);
+
+    [Throws=MonkCoreError]
+    DocumentDetails inspect_pdf_details_fd(i32 raw_fd);
+
+    [Throws=MonkCoreError]
+    void atomic_write_file(string target_path, bytes content);
+
+    sequence<TextMatchSpan> search_text_normalized(
+        string haystack,
+        string query,
+        boolean case_sensitive,
+        boolean whole_words
+    );
+
+    SnappedStroke? snap_stroke_points(sequence<NormPoint> points);
 
     [Throws=MonkCoreError]
     TileImage render_tile_fd(

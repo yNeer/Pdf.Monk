@@ -45,10 +45,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.pdf.PdfMonkCoreBridge
 import com.example.pdf.PdfToolRegistry
 import com.example.pdf.PdfToolType
 import com.example.pdf.ToolCategory
 import com.example.ui.components.GlassBentoCard
+import com.example.ui.components.MonkOneLineStat
 import com.example.ui.components.MonkSearchPill
 import com.example.ui.components.MonkSegmentedSwitch
 import com.example.ui.components.MonkTagBadge
@@ -127,6 +129,20 @@ fun ToolsHubScreen(
                     onSelect = { viewModeIndex = it },
                     modifier = Modifier.fillMaxWidth(),
                     testTagPrefix = "tools_view_mode"
+                )
+            }
+
+            item {
+                val engineNote = if (PdfMonkCoreBridge.isNativeRustAvailable) {
+                    "Rust native active"
+                } else {
+                    "Rust-ready offline engine"
+                }
+                MonkOneLineStat(
+                    text = "${ToolCategory.entries.size} categories · ${PdfToolType.entries.size} tools · $engineNote",
+                    icon = Icons.Rounded.VerifiedUser,
+                    accent = SuccessEmerald,
+                    testTag = "tools_live_stat"
                 )
             }
 

@@ -7,11 +7,17 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.pdf.FillSignElementKind
 import com.example.pdf.FillSignPlacedElement
 import com.example.pdf.FormFillUpdates
+import com.example.pdf.PdfDocumentInspector
 import com.example.pdf.PdfFormAndFillEngine
 import com.example.pdf.PdfFormWidgetKind
 import com.example.pdf.PdfMonkEngine
 import com.example.pdf.PdfTextOverlayExtractor
+import com.example.pdf.ShapeSnap
 import com.example.pdf.SignaturesStore
+import com.example.pdf.SnappedShape
+import com.example.pdf.UserBookmarksStore
+import com.example.ui.screens.OpenSourceCatalog
+import com.example.ui.screens.OpenSourceCategory
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -270,6 +276,131 @@ class PdfMonkSearchAndFormsTest {
         assertEquals(0, items[0].pageIndex)
         assertEquals("Chapter 2: Forms", items[1].title)
         assertEquals(1, items[1].pageIndex)
+    }
+
+    @Test
+    fun `shape snap recognises straight line rectangle and oval`() {
+        val linePts = (0..12).map { i ->
+            val t = i / 12f
+            (0.1f + 0.6f * t) to (0.2f + 0.25f * t + if (i % 2 == 0) 0.004f else -0.004f)
+        }
+        val line = ShapeSnap.recognise(linePts)
+        assertTrue("Expected Line but got $line", line is SnappedShape.Line)
+        assertTrue(line!!.toPoints().size >= 2)
+
+        val rectPts = mutableListOf<Pair<Float, Float>>()
+        for (i in 0..8) rectPts.add((0.2f + 0.4f * (i / 8f)) to 0.2f)
+        for (i in 1..8) rectPts.add(0.6f to (0.2f + 0.3f * (i / 8f)))
+        for (i in 1..8) rectPts.add((0.6f - 0.4f * (i / 8f)) to 0.5f)
+        for (i in 1..8) rectPts.add(0.2f to (0.5f - 0.3f * (i / 8f)))
+        val rect = ShapeSnap.recognise(rectPts)
+        assertTrue("Expected Rectangle but got $rect", rect is SnappedShape.Rectangle)
+        assertTrue(rect!!.toPoints().size > 20)
+
+        val ovalPts = (0..36).map { i ->
+            val a = (i / 36.0) * 2.0 * Math.PI
+            (0.5f + 0.2f * kotlin.math.cos(a).toFloat()) to (0.5f + 0.14f * kotlin.math.sin(a).toFloat())
+        }
+        val oval = ShapeSnap.recognise(ovalPts)
+        assertTrue("Expected Oval but got $oval", oval is SnappedShape.Oval)
+        assertEquals(49, oval!!.toPoints().size)
+    }
+
+    @Test
+    fun `document inspector reads metadata permissions sha256 and page size`() = runTest {
+        val pdfFile = File(workDir, "details.pdf")
+        PDDocument().use { doc ->
+            val page = PDPage(PDRectangle.A4)
+            doc.addPage(page)
+            doc.documentInformation.title = "Rust Powered Spec"
+            doc.documentInformation.author = "PdfMonk"
+            doc.documentInformation.subject = "Inspection"
+            doc.save(pdfFile)
+        }
+
+        val details = PdfDocumentInspector.inspectDetails(pdfFile)
+        assertNotNull(details)
+        details!!
+        assertEquals("details.pdf", details.fileName)
+        assertEquals(1, details.pageCount)
+        assertTrue(details.pdfVersion.startsWith("PDF "))
+        assertEquals("Rust Powered Spec", details.title)
+        assertEquals("PdfMonk", details.author)
+        assertEquals("Inspection", details.subject)
+        assertTrue(details.allowsPrint)
+        assertTrue(details.allowsFillForms)
+        assertTrue(details.sha256Short.length >= 8)
+        assertTrue(details.firstPageSizeLabel.contains("mm"))
+    }
+
+    @Test
+    fun `atomicReplaceFile replaces target cleanly with updated bytes`() {
+        val target = File(workDir, "target.pdf")
+        val temp = File(workDir, "target.tmp")
+        target.writeText("old-content")
+        temp.writeText("new-verified-content")
+
+        PdfDocumentInspector.atomicReplaceFile(temp, target)
+
+        assertTrue(target.exists())
+        assertEquals("new-verified-content", target.readText())
+        assertFalse(temp.exists())
+    }
+
+    @Test
+    fun `user bookmarks store toggles lists renames and removes bookmarks`() {
+        val storage = File(workDir, "bookmarks.json")
+        val store = UserBookmarksStore(storage)
+        val key = "doc-key-1"
+
+        assertFalse(store.isBookmarked(key, 2))
+        assertTrue(store.toggle(key, 2, "Summary"))
+        assertTrue(store.isBookmarked(key, 2))
+        assertEquals(1, store.listFor(key).size)
+        assertEquals("Summary", store.listFor(key).first().name)
+
+        val added = store.listFor(key).first()
+        store.rename(key, added, "Executive Summary")
+        assertEquals("Executive Summary", store.listFor(key).first().name)
+
+        val reloaded = UserBookmarksStore(storage)
+        assertEquals("Executive Summary", reloaded.listFor(key).first().name)
+
+        store.remove(key, store.listFor(key).first())
+        assertFalse(store.isBookmarked(key, 2))
+        assertTrue(store.listFor(key).isEmpty())
+    }
+
+    @Test
+    fun `open source catalog covers libraries rust crates inspirations and github urls`() {
+        assertEquals("https://github.com/yNeer/Pdf.Monk", OpenSourceCatalog.REPO_URL)
+        assertTrue(OpenSourceCatalog.RELEASES_URL.startsWith(OpenSourceCatalog.REPO_URL))
+        assertTrue(OpenSourceCatalog.ISSUES_URL.startsWith(OpenSourceCatalog.REPO_URL))
+
+        val libs = OpenSourceCatalog.libraries
+        assertTrue(libs.size >= 20)
+        assertEquals(libs.size, libs.map { it.name }.toSet().size)
+        assertTrue(libs.all {
+            it.name.isNotBlank() &&
+                it.version.isNotBlank() &&
+                it.license.isNotBlank() &&
+                it.purpose.isNotBlank() &&
+                it.url.startsWith("https://")
+        })
+        assertEquals(OpenSourceCategory.entries.toSet(), libs.map { it.category }.toSet())
+
+        val names = libs.map { it.name }
+        assertTrue(names.contains("PdfBox-Android"))
+        assertTrue(names.contains("Tesseract4Android"))
+        assertTrue(names.contains("ZXing Core"))
+        assertTrue(names.contains("UniFFI"))
+        assertTrue(names.contains("lopdf"))
+        assertFalse(names.any { it.contains("NanoHttpd", ignoreCase = true) })
+
+        val inspNames = OpenSourceCatalog.inspirations.map { it.name }
+        assertTrue(inspNames.contains("PdfCraft for Android"))
+        assertTrue(inspNames.contains("PdfCraft (Rust)"))
+        assertTrue(inspNames.contains("Google Drive PDF Viewer"))
     }
 
     private fun createTestTextPdf(name: String, pagesLines: List<List<String>>): File {

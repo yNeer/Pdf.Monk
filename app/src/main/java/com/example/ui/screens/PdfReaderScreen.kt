@@ -143,15 +143,19 @@ import com.example.pdf.FormFillUpdates
 import com.example.pdf.MonkPdfPrintAdapter
 import com.example.pdf.MonkRole
 import com.example.pdf.NormalizedTextRun
+import com.example.pdf.PdfDocumentDetails
+import com.example.pdf.PdfDocumentInspector
 import com.example.pdf.PdfFormAndFillEngine
 import com.example.pdf.PdfFormWidget
 import com.example.pdf.PdfFormWidgetKind
+import com.example.pdf.PdfMonkCoreBridge
 import com.example.pdf.PdfMonkEngine
 import com.example.pdf.PdfOutlineBookmark
 import com.example.pdf.PdfTextOverlayExtractor
 import com.example.pdf.PdfToolType
 import com.example.pdf.ReaderColorMode
 import com.example.pdf.SignaturesStore
+import com.example.pdf.UserBookmarksStore
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.MonkSquircleIconButton
@@ -251,12 +255,26 @@ fun PdfReaderScreen(
     var extractedTextDialog by remember { mutableStateOf<String?>(null) }
     var jumpToPageDialogOpen by remember { mutableStateOf(false) }
     var pagesGridOpen by remember { mutableStateOf(false) }
+    var moreToolsSheetOpen by remember { mutableStateOf(false) }
     var outlineDialogOpen by remember { mutableStateOf(false) }
     var outlineItems by remember(activeDoc.id, renderRevision) { mutableStateOf<List<PdfOutlineBookmark>>(emptyList()) }
     var outlineLoading by remember { mutableStateOf(false) }
+    var propertiesSheetOpen by remember { mutableStateOf(false) }
+    var docDetails by remember(activeDoc.id, renderRevision) { mutableStateOf<PdfDocumentDetails?>(null) }
+    var docDetailsLoading by remember { mutableStateOf(false) }
+    var pageLabels by remember(activeDoc.id, renderRevision) { mutableStateOf<List<String>>(emptyList()) }
+    val userBookmarksStore = remember(context) {
+        UserBookmarksStore(File(context.filesDir, "pdf_monk_user_bookmarks.json"))
+    }
     var readAloudActive by remember(activeDoc.id) { mutableStateOf(false) }
     var discardDoodlePrompt by remember { mutableStateOf(false) }
     var saveToFolderOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(activeDoc.id, pageCount, renderRevision) {
+        if (!activeDoc.isEncrypted) {
+            pageLabels = PdfDocumentInspector.readPageLabels(file, pageCount)
+        }
+    }
 
     // Google Drive-style In-PDF Search (case-insensitive by default + exact hit highlight rects)
     var searchActive by remember { mutableStateOf(false) }
@@ -279,6 +297,7 @@ fun PdfReaderScreen(
     var fillSignInkColor by remember { mutableStateOf(FillSignInkPalette[0]) }
     val fillSignElements = remember(activeDoc.id, renderRevision) { mutableStateListOf<FillSignPlacedElement>() }
     var selectedFillElementId by remember { mutableStateOf<Long?>(null) }
+    var editingFillElement by remember { mutableStateOf<FillSignPlacedElement?>(null) }
     val fillUndoStack = remember(activeDoc.id, renderRevision) { mutableStateListOf<FillSignActionRecord>() }
     val fillRedoStack = remember(activeDoc.id, renderRevision) { mutableStateListOf<FillSignActionRecord>() }
     var pendingFillTextPos by remember { mutableStateOf<Triple<Int, Float, Float>?>(null) }
@@ -319,6 +338,7 @@ fun PdfReaderScreen(
     var doodleTool by remember { mutableStateOf(DriveDoodleTool.PEN) }
     var doodleColor by remember { mutableStateOf(DriveDoodlePalette[1].color) } // Monk Saffron
     var doodleWidthFrac by remember { mutableFloatStateOf(0.009f) }
+    var shapeSnapEnabled by remember { mutableStateOf(true) }
     var savingDoodles by remember { mutableStateOf(false) }
 
     val strokesByPage = remember(activeDoc.id) { mutableStateMapOf<Int, List<DoodleStroke>>() }
@@ -411,9 +431,16 @@ fun PdfReaderScreen(
     }
 
     fun commitStroke(stroke: DoodleStroke) {
-        val current = strokesByPage[stroke.pageIndex].orEmpty()
-        strokesByPage[stroke.pageIndex] = current + stroke
-        undoStack.add(DoodleActionRecord(stroke.pageIndex, stroke, added = true))
+        val finalStroke = if (shapeSnapEnabled && !stroke.isHighlighter) {
+            PdfMonkCoreBridge.snapStroke(stroke.points)?.let { snappedPts ->
+                stroke.copy(points = snappedPts)
+            } ?: stroke
+        } else {
+            stroke
+        }
+        val current = strokesByPage[finalStroke.pageIndex].orEmpty()
+        strokesByPage[finalStroke.pageIndex] = current + finalStroke
+        undoStack.add(DoodleActionRecord(finalStroke.pageIndex, finalStroke, added = true))
         redoStack.clear()
     }
 
@@ -769,8 +796,16 @@ fun PdfReaderScreen(
 
             else -> {
                 val canScrollAndZoom = !doodleMode || doodleTool == DriveDoodleTool.PAN
-                val topReserve = if (showChrome || doodleMode) 96.dp else 16.dp
-                val bottomReserve = if (doodleMode) 168.dp else 96.dp
+                val topReserve = when {
+                    searchActive -> 124.dp
+                    showChrome || doodleMode || fillSignMode -> 104.dp
+                    else -> 16.dp
+                }
+                val bottomReserve = when {
+                    doodleMode || fillSignMode -> 182.dp
+                    showChrome && !searchActive -> 158.dp
+                    else -> 96.dp
+                }
 
                 Box(
                     modifier = Modifier
@@ -857,18 +892,22 @@ fun PdfReaderScreen(
                     ) {
                         items(count = pageCount, key = { idx -> "${activeDoc.id}_${renderRevision}_$idx" }) { pageIdx ->
                             val bitmap = pageBitmaps[pageIdx]
-                            LaunchedEffect(activeDoc.id, pageIdx, colorMode, renderRevision) {
-                                if (pageBitmaps[pageIdx] == null) {
+                            val targetWidthPx = if (zoomScale >= 1.55f) 2200 else 1400
+                            LaunchedEffect(activeDoc.id, pageIdx, colorMode, renderRevision, targetWidthPx) {
+                                val existing = pageBitmaps[pageIdx]
+                                if (existing == null || (targetWidthPx > 1400 && existing.width < 1900)) {
                                     val bmp = engine.renderPageBitmap(
                                         file = file,
                                         pageIndex = pageIdx,
-                                        maxWidthPx = 1400,
+                                        maxWidthPx = targetWidthPx,
                                         colorMode = colorMode
                                     )
                                     if (bmp != null) {
                                         pageBitmaps[pageIdx] = bmp
                                     }
                                 }
+                            }
+                            LaunchedEffect(activeDoc.id, pageIdx, interactionMode, renderRevision) {
                                 if (interactionMode == ReaderInteractionMode.SELECT_TEXT && pageTextRuns[pageIdx] == null) {
                                     pageTextRuns[pageIdx] = PdfTextOverlayExtractor.extractPageTextRuns(file, pageIdx)
                                 }
@@ -881,9 +920,7 @@ fun PdfReaderScreen(
                                     1f / 1.414f
                                 }
                             }
-                            val pageSearchHits = remember(pageIdx, searchState.hits.size, searchState.query) {
-                                searchState.hitsOnPage(pageIdx)
-                            }
+                            val pageSearchHits = searchState.hitsOnPage(pageIdx)
 
                             Box(
                                 modifier = Modifier
@@ -966,14 +1003,19 @@ fun PdfReaderScreen(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
-                                // PdfCraft Fill & Sign placed elements (text, check, cross, dot, box, line, date, signature)
+                                // PdfCraft Fill & Sign placed elements (live drag, resize handle, edit, AcroForm hit routing)
                                 if (fillSignMode || fillSignElements.isNotEmpty()) {
+                                    val pageFormWidgets = remember(formWidgets, pageIdx) {
+                                        formWidgets.filter { it.pageIndex == pageIdx }
+                                    }
                                     PageFillSignElementsOverlay(
                                         pageIndex = pageIdx,
                                         active = fillSignMode && activeTextWidget == null,
                                         selectedTool = fillSignTool,
                                         elements = fillSignElements,
+                                        formWidgetsOnPage = pageFormWidgets,
                                         selectedElementId = if (fillSignMode) selectedFillElementId else null,
+                                        onTapFormWidget = { w -> handleTapFormWidget(w) },
                                         onTapPlace = { nx, ny ->
                                             when (fillSignTool) {
                                                 FillSignElementKind.TEXT -> pendingFillTextPos = Triple(pageIdx, nx, ny)
@@ -1010,10 +1052,21 @@ fun PdfReaderScreen(
                                             }
                                         },
                                         onSelectElement = { id -> selectedFillElementId = id },
-                                        onMoveElement = { id, nx, ny ->
+                                        onEditElement = { elem -> editingFillElement = elem },
+                                        onMoveElementBy = { id, dx, dy ->
                                             val idx = fillSignElements.indexOfFirst { it.id == id }
                                             if (idx >= 0) {
-                                                fillSignElements[idx] = fillSignElements[idx].copy(normX = nx, normY = ny)
+                                                val cur = fillSignElements[idx]
+                                                fillSignElements[idx] = cur.copy(
+                                                    normX = (cur.normX + dx).coerceIn(0.03f, 0.97f),
+                                                    normY = (cur.normY + dy).coerceIn(0.03f, 0.97f)
+                                                )
+                                            }
+                                        },
+                                        onResizeElement = { id, newScale ->
+                                            val idx = fillSignElements.indexOfFirst { it.id == id }
+                                            if (idx >= 0) {
+                                                fillSignElements[idx] = fillSignElements[idx].copy(scale = newScale)
                                             }
                                         },
                                         modifier = Modifier.fillMaxSize()
@@ -1078,8 +1131,9 @@ fun PdfReaderScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
+                        val displayPageLabel = pageLabels.getOrNull(currentVisiblePage) ?: "${currentVisiblePage + 1}"
                         Text(
-                            text = "${currentVisiblePage + 1} / $pageCount",
+                            text = "$displayPageLabel / $pageCount",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
@@ -1231,319 +1285,209 @@ fun PdfReaderScreen(
                 }
 
                 else -> {
-                    TopAppBar(
-                        title = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    PdfCraftReaderTopBar(
+                        embeddedTwoPane = embeddedTwoPane,
+                        hasExpandFullScreen = onExpandFullScreen != null,
+                        isEncrypted = activeDoc.isEncrypted,
+                        readAloudActive = readAloudActive,
+                        readingProgress = if (pageCount > 0) (currentVisiblePage + 1).toFloat() / pageCount.toFloat() else 0f,
+                        onBack = onBack,
+                        onExpandFullScreen = onExpandFullScreen,
+                        onToggleReadAloud = { readAloudActive = !readAloudActive },
+                        onOpenSearch = { searchActive = true },
+                        onShare = { onShare(activeDoc) },
+                        onOpenMoreMenu = { overflowOpen = true },
+                        moreMenuContent = {
+                            DropdownMenu(
+                                expanded = overflowOpen,
+                                onDismissRequest = { overflowOpen = false }
                             ) {
-                                Icon(
-                                    imageVector = MonkUiIcons.PdfScroll,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = activeDoc.fileName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        },
-                        navigationIcon = {
-                            if (!embeddedTwoPane) {
-                                MonkSquircleIconButton(
-                                    onClick = onBack,
-                                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "Back",
-                                    modifier = Modifier
-                                        .padding(start = 6.dp)
-                                        .testTag("reader_back")
-                                )
-                            } else if (onExpandFullScreen != null) {
-                                MonkSquircleIconButton(
-                                    onClick = onExpandFullScreen,
-                                    icon = Icons.Rounded.OpenInFull,
-                                    contentDescription = "Open full screen reader",
-                                    modifier = Modifier
-                                        .padding(start = 6.dp)
-                                        .testTag("reader_expand_fullscreen")
-                                )
-                            }
-                        },
-                        actions = {
-                            if (!activeDoc.isEncrypted) {
-                                MonkSquircleIconButton(
-                                    onClick = { readAloudActive = !readAloudActive },
-                                    icon = Icons.Rounded.VolumeUp,
-                                    contentDescription = "Read aloud",
-                                    active = readAloudActive,
-                                    modifier = Modifier.testTag("reader_read_aloud")
-                                )
-                                MonkSquircleIconButton(
-                                    onClick = { searchActive = true },
-                                    icon = Icons.Rounded.Search,
-                                    contentDescription = "Find in PDF",
-                                    modifier = Modifier.testTag("reader_find")
-                                )
-                                if (isWideTablet || annotations.isNotEmpty()) {
-                                    MonkSquircleIconButton(
-                                        onClick = { sideNotesOpen = !sideNotesOpen },
-                                        icon = Icons.Rounded.StickyNote2,
-                                        contentDescription = "Notes & Highlights Panel",
-                                        active = sideNotesOpen,
-                                        modifier = Modifier.testTag("reader_toggle_notes_pane")
+                                if (!activeDoc.isEncrypted) {
+                                    DropdownMenuItem(
+                                        text = { Text("Pages Grid") },
+                                        leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = { overflowOpen = false; pagesGridOpen = true }
                                     )
-                                }
-                            }
-                            MonkSquircleIconButton(
-                                onClick = {
-                                    val nextMode = when (colorMode) {
-                                        ReaderColorMode.LIGHT -> ReaderColorMode.SEPIA
-                                        ReaderColorMode.SEPIA -> ReaderColorMode.SMART_DARK
-                                        ReaderColorMode.SMART_DARK -> ReaderColorMode.LIGHT
-                                    }
-                                    onChangeColorMode(nextMode)
-                                },
-                                icon = Icons.Rounded.Brightness4,
-                                contentDescription = "Cycle Reading Mode (${colorMode.label})",
-                                active = colorMode != ReaderColorMode.LIGHT,
-                                modifier = Modifier.testTag("reader_night_invert")
-                            )
-                            Box(modifier = Modifier.padding(end = 6.dp)) {
-                                MonkSquircleIconButton(
-                                    onClick = { overflowOpen = true },
-                                    icon = Icons.Rounded.MoreVert,
-                                    contentDescription = "More options",
-                                    modifier = Modifier.testTag("reader_more_menu")
-                                )
-                                DropdownMenu(
-                                    expanded = overflowOpen,
-                                    onDismissRequest = { overflowOpen = false }
-                                ) {
-                                    if (!activeDoc.isEncrypted) {
-                                        DropdownMenuItem(
-                                            text = { Text("Pages Grid") },
-                                            leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                            onClick = {
-                                                overflowOpen = false
-                                                pagesGridOpen = true
+                                    DropdownMenuItem(
+                                        text = { Text("Contents & Bookmarks") },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            overflowOpen = false
+                                            outlineDialogOpen = true
+                                            outlineLoading = true
+                                            scope.launch {
+                                                outlineItems = PdfFormAndFillEngine.extractOutlineBookmarks(file)
+                                                outlineLoading = false
                                             }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Table of Contents") },
-                                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                            onClick = {
-                                                overflowOpen = false
-                                                outlineDialogOpen = true
-                                                outlineLoading = true
-                                                scope.launch {
-                                                    outlineItems = PdfFormAndFillEngine.extractOutlineBookmarks(file)
-                                                    outlineLoading = false
-                                                }
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    if (formWidgets.isNotEmpty()) "Fill & Sign (${formWidgets.size} fields)"
-                                                    else "Fill & Sign"
-                                                )
-                                            },
-                                            leadingIcon = { Icon(Icons.Rounded.Draw, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                            onClick = {
-                                                overflowOpen = false
-                                                doodleMode = false
-                                                interactionMode = ReaderInteractionMode.VIEW
-                                                fillSignMode = true
-                                            }
-                                        )
-                                        HorizontalDivider()
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text("Save to App Folder") },
-                                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                        onClick = {
-                                            overflowOpen = false
-                                            saveToFolderOpen = true
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Print Vector PDF") },
-                                        leadingIcon = { Icon(Icons.Rounded.Print, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                        onClick = {
-                                            overflowOpen = false
-                                            val pm = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-                                            pm?.print(
-                                                activeDoc.fileName,
-                                                MonkPdfPrintAdapter(file, activeDoc.fileName),
-                                                PrintAttributes.Builder().build()
-                                            )
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Share") },
-                                        leadingIcon = { Icon(MonkUiIcons.LotusShare, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                        onClick = {
-                                            overflowOpen = false
-                                            onShare(activeDoc)
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Save to Downloads") },
-                                        leadingIcon = { Icon(MonkUiIcons.ScrollDownload, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                        onClick = {
-                                            overflowOpen = false
-                                            onSaveToDownloads(activeDoc)
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Extract text") },
+                                        text = { Text("Properties & Attachments") },
                                         leadingIcon = { Icon(Icons.Rounded.TextSnippet, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                         onClick = {
                                             overflowOpen = false
+                                            propertiesSheetOpen = true
+                                            docDetailsLoading = true
                                             scope.launch {
-                                                val text = runCatching { engine.extractText(file) }
-                                                    .getOrElse { "Encrypted or scanned PDF. Try Unlock or Offline OCR." }
-                                                extractedTextDialog = text.ifBlank { "No embedded text found. Use Offline OCR tool." }
+                                                docDetails = PdfDocumentInspector.inspectDetails(file)
+                                                docDetailsLoading = false
                                             }
                                         }
                                     )
-                                    HorizontalDivider()
-                                    val quickTools = if (activeDoc.isEncrypted) {
-                                        listOf(PdfToolType.UNLOCK)
-                                    } else {
-                                        listOf(
-                                            PdfToolType.SPLIT,
-                                            PdfToolType.ORGANIZE,
-                                            PdfToolType.RESIZE_NUP,
-                                            PdfToolType.REDACT,
-                                            PdfToolType.SIGN,
-                                            PdfToolType.FORMS_STUDIO,
-                                            PdfToolType.WATERMARK,
-                                            PdfToolType.COMPRESS,
-                                            PdfToolType.OCR_SCAN,
-                                            PdfToolType.PROTECT,
-                                            PdfToolType.PDF_TO_DOCS
-                                        )
-                                    }
-                                    quickTools.forEach { t ->
-                                        DropdownMenuItem(
-                                            text = { Text("Open in ${t.title}") },
-                                            onClick = {
-                                                overflowOpen = false
-                                                onOpenToolWithDoc(t, activeDoc.id)
+                                    DropdownMenuItem(
+                                        text = { Text("Notes & Highlights (${annotations.size})") },
+                                        leadingIcon = { Icon(Icons.Rounded.StickyNote2, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = { overflowOpen = false; sideNotesOpen = !sideNotesOpen }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Theme: ${colorMode.label}") },
+                                        leadingIcon = { Icon(Icons.Rounded.Brightness4, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            overflowOpen = false
+                                            val nextMode = when (colorMode) {
+                                                ReaderColorMode.LIGHT -> ReaderColorMode.SEPIA
+                                                ReaderColorMode.SEPIA -> ReaderColorMode.SMART_DARK
+                                                ReaderColorMode.SMART_DARK -> ReaderColorMode.LIGHT
                                             }
+                                            onChangeColorMode(nextMode)
+                                        }
+                                    )
+                                    HorizontalDivider()
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Save to App Folder") },
+                                    leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                    onClick = { overflowOpen = false; saveToFolderOpen = true }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Print Vector PDF") },
+                                    leadingIcon = { Icon(Icons.Rounded.Print, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                    onClick = {
+                                        overflowOpen = false
+                                        val pm = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                                        pm?.print(
+                                            activeDoc.fileName,
+                                            MonkPdfPrintAdapter(file, activeDoc.fileName),
+                                            PrintAttributes.Builder().build()
                                         )
                                     }
-                                }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Save to Downloads") },
+                                    leadingIcon = { Icon(MonkUiIcons.ScrollDownload, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                    onClick = { overflowOpen = false; onSaveToDownloads(activeDoc) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Extract text") },
+                                    leadingIcon = { Icon(Icons.Rounded.TextSnippet, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                    onClick = {
+                                        overflowOpen = false
+                                        scope.launch {
+                                            val text = runCatching { engine.extractText(file) }
+                                                .getOrElse { "Encrypted or scanned PDF. Try Unlock or Offline OCR." }
+                                            extractedTextDialog = text.ifBlank { "No embedded text found. Use Offline OCR tool." }
+                                        }
+                                    }
+                                )
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("More Tools…") },
+                                    onClick = { overflowOpen = false; moreToolsSheetOpen = true }
+                                )
                             }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = glass.navIslandSurface.copy(alpha = 0.94f)
-                        )
+                        }
                     )
                 }
             }
         }
 
-        // Bottom-Left Quick Mode Pills (Fill & Sign, Select, Note, Reflow)
-        if (!activeDoc.isEncrypted && selectedTextRun == null && activeTextWidget == null && !readAloudActive) {
+        // PdfCraft-inspired Grouped 7-Slot Bottom Quick Bar (replaces cluttered floating pills & FAB)
+        if (!activeDoc.isEncrypted && selectedTextRun == null && activeTextWidget == null && !readAloudActive && !searchActive) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = showChrome && !doodleMode && !fillSignMode,
-                enter = fadeIn() + slideInVertically { it },
-                exit = fadeOut() + slideOutVertically { it },
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(start = 12.dp, end = 120.dp, bottom = 20.dp)
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = glass.navIslandSurface.copy(alpha = 0.94f),
-                    shadowElevation = 8.dp,
-                    modifier = Modifier.border(1.dp, glass.glassBorder, RoundedCornerShape(18.dp))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilterChip(
-                            selected = fillSignMode,
-                            onClick = {
-                                selectedTextRun = null
-                                doodleMode = false
-                                interactionMode = ReaderInteractionMode.VIEW
-                                fillSignMode = true
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.Draw, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = {
-                                Text(if (formWidgets.isNotEmpty()) "Fill (${formWidgets.size})" else "Fill")
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = Color.White,
-                                selectedLeadingIconColor = Color.White
-                            ),
-                            modifier = Modifier.testTag("reader_fill_sign_chip")
+                PdfCraftBottomQuickBar(
+                    interactionMode = interactionMode,
+                    reflowMode = reflowMode,
+                    readAloudActive = readAloudActive,
+                    colorMode = colorMode,
+                    formFieldCount = formWidgets.size,
+                    annotationCount = annotations.size,
+                    onOpenPagesGrid = { pagesGridOpen = true },
+                    onToggleStickyNote = {
+                        selectedTextRun = null
+                        interactionMode = if (interactionMode == ReaderInteractionMode.STICKY_NOTE) {
+                            ReaderInteractionMode.VIEW
+                        } else {
+                            ReaderInteractionMode.STICKY_NOTE
+                        }
+                    },
+                    onOpenNotesPane = { sideNotesOpen = !sideNotesOpen },
+                    onToggleHighlightSelect = {
+                        interactionMode = if (interactionMode == ReaderInteractionMode.SELECT_TEXT) {
+                            selectedTextRun = null
+                            ReaderInteractionMode.VIEW
+                        } else {
+                            ReaderInteractionMode.SELECT_TEXT
+                        }
+                    },
+                    onOpenDraw = {
+                        doodleMode = true
+                        fillSignMode = false
+                        interactionMode = ReaderInteractionMode.VIEW
+                        doodleTool = DriveDoodleTool.PEN
+                        zoomScale = 1f
+                        panOffset = Offset.Zero
+                    },
+                    onOpenFillSign = {
+                        selectedTextRun = null
+                        doodleMode = false
+                        interactionMode = ReaderInteractionMode.VIEW
+                        fillSignMode = true
+                    },
+                    onToggleReflow = { reflowMode = !reflowMode },
+                    onToggleReadAloud = { readAloudActive = !readAloudActive },
+                    onOpenContents = {
+                        outlineDialogOpen = true
+                        outlineLoading = true
+                        scope.launch {
+                            outlineItems = PdfFormAndFillEngine.extractOutlineBookmarks(file)
+                            outlineLoading = false
+                        }
+                    },
+                    onCycleColorMode = {
+                        val nextMode = when (colorMode) {
+                            ReaderColorMode.LIGHT -> ReaderColorMode.SEPIA
+                            ReaderColorMode.SEPIA -> ReaderColorMode.SMART_DARK
+                            ReaderColorMode.SMART_DARK -> ReaderColorMode.LIGHT
+                        }
+                        onChangeColorMode(nextMode)
+                    },
+                    onOpenCreatePdf = { onOpenToolWithDoc(PdfToolType.CREATE_PDF, activeDoc.id) },
+                    onOpenOrganize = { onOpenToolWithDoc(PdfToolType.ORGANIZE, activeDoc.id) },
+                    onSaveToFolder = { saveToFolderOpen = true },
+                    onSaveToDownloads = { onSaveToDownloads(activeDoc) },
+                    onPrint = {
+                        val pm = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                        pm?.print(
+                            activeDoc.fileName,
+                            MonkPdfPrintAdapter(file, activeDoc.fileName),
+                            PrintAttributes.Builder().build()
                         )
-                        FilterChip(
-                            selected = interactionMode == ReaderInteractionMode.SELECT_TEXT,
-                            onClick = {
-                                interactionMode = if (interactionMode == ReaderInteractionMode.SELECT_TEXT) {
-                                    selectedTextRun = null
-                                    ReaderInteractionMode.VIEW
-                                } else {
-                                    ReaderInteractionMode.SELECT_TEXT
-                                }
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.TextFields, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("Select") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = Color.White,
-                                selectedLeadingIconColor = Color.White
-                            ),
-                            modifier = Modifier.testTag("reader_select_text_chip")
-                        )
-                        FilterChip(
-                            selected = interactionMode == ReaderInteractionMode.STICKY_NOTE,
-                            onClick = {
-                                selectedTextRun = null
-                                interactionMode = if (interactionMode == ReaderInteractionMode.STICKY_NOTE) {
-                                    ReaderInteractionMode.VIEW
-                                } else {
-                                    ReaderInteractionMode.STICKY_NOTE
-                                }
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.StickyNote2, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("Note") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = Color.White,
-                                selectedLeadingIconColor = Color.White
-                            ),
-                            modifier = Modifier.testTag("reader_sticky_note_chip")
-                        )
-                        FilterChip(
-                            selected = reflowMode,
-                            onClick = { reflowMode = !reflowMode },
-                            leadingIcon = { Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("Reflow") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = Color.White,
-                                selectedLeadingIconColor = Color.White
-                            ),
-                            modifier = Modifier.testTag("reader_reflow_chip")
-                        )
-                    }
-                }
+                    },
+                    onExtractText = {
+                        scope.launch {
+                            val text = runCatching { engine.extractText(file) }
+                                .getOrElse { "Encrypted or scanned PDF. Try Unlock or Offline OCR." }
+                            extractedTextDialog = text.ifBlank { "No embedded text found. Use Offline OCR tool." }
+                        }
+                    },
+                    onShare = { onShare(activeDoc) },
+                    onOpenMoreTools = { moreToolsSheetOpen = true }
+                )
             }
         }
 
@@ -1571,60 +1515,6 @@ fun PdfReaderScreen(
             )
         }
 
-        // Google Drive Signature Bottom-Right Floating Doodle / Annotate Button
-        if (!activeDoc.isEncrypted && selectedTextRun == null && activeTextWidget == null && !readAloudActive) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = showChrome && !doodleMode && !fillSignMode,
-                enter = fadeIn() + slideInVertically { it },
-                exit = fadeOut() + slideOutVertically { it },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(end = 14.dp, bottom = 20.dp)
-            ) {
-                Surface(
-                    onClick = {
-                        doodleMode = true
-                        fillSignMode = false
-                        interactionMode = ReaderInteractionMode.VIEW
-                        doodleTool = DriveDoodleTool.PEN
-                        zoomScale = 1f
-                        panOffset = Offset.Zero
-                    },
-                    shape = RoundedCornerShape(18.dp),
-                    shadowElevation = 10.dp,
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .shadow(12.dp, RoundedCornerShape(18.dp), spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
-                        .testTag("drive_doodle_fab")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .background(
-                                Brush.linearGradient(listOf(Color(0xFFFF7A29), Color(0xFFE04900))),
-                                RoundedCornerShape(18.dp)
-                            )
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                    ) {
-                        Icon(
-                            imageVector = MonkUiIcons.CalligraphyNib,
-                            contentDescription = "Add doodle",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Doodle",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-                }
-            }
-        }
-
         // Google Drive Bottom Floating Doodle Toolbar (Pen / Highlight / Eraser / Scroll + Colors + Width)
         DriveDoodleBottomDock(
             visible = doodleMode,
@@ -1636,6 +1526,8 @@ fun PdfReaderScreen(
             onSelectWidth = { doodleWidthFrac = it },
             stylusOnlyInk = stylusOnlyInk,
             onToggleStylusOnly = onToggleStylusOnly,
+            shapeSnapEnabled = shapeSnapEnabled,
+            onToggleShapeSnap = { shapeSnapEnabled = it },
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 
@@ -1646,17 +1538,32 @@ fun PdfReaderScreen(
             selectedTool = fillSignTool,
             selectedInkColor = fillSignInkColor,
             selectedElement = selectedElem,
+            formFieldCount = formWidgets.size,
             onSelectTool = { fillSignTool = it },
             onSelectInkColor = { fillSignInkColor = it },
             onOpenSignPanel = {
                 pendingSigFieldWidget = null
                 signPickerOpen = true
             },
+            onEditSelectedElement = {
+                selectedElem?.let { editingFillElement = it }
+            },
+            onDuplicateSelectedElement = {
+                selectedElem?.let { src ->
+                    addFillElement(
+                        src.copy(
+                            id = nextFillElementId++,
+                            normX = (src.normX + 0.04f).coerceIn(0.05f, 0.95f),
+                            normY = (src.normY + 0.04f).coerceIn(0.05f, 0.95f)
+                        )
+                    )
+                }
+            },
             onScaleSelectedElement = { factor ->
                 val idx = fillSignElements.indexOfFirst { it.id == selectedFillElementId }
                 if (idx >= 0) {
                     val cur = fillSignElements[idx]
-                    fillSignElements[idx] = cur.copy(scale = (cur.scale * factor).coerceIn(0.5f, 2.8f))
+                    fillSignElements[idx] = cur.copy(scale = (cur.scale * factor).coerceIn(0.45f, 3.2f))
                 }
             },
             onRecolorSelectedElement = { color ->
@@ -1893,12 +1800,33 @@ fun PdfReaderScreen(
     }
 
     if (outlineDialogOpen) {
-        OutlineBookmarksDialog(
+        val docKey = activeDoc.filePath
+        PdfContentsBookmarksSheet(
             outline = outlineItems,
-            loading = outlineLoading,
+            outlineLoading = outlineLoading,
+            bookmarks = userBookmarksStore.listFor(docKey),
+            annotations = annotations,
+            currentPage = currentVisiblePage,
+            pageLabels = pageLabels,
+            isCurrentBookmarked = userBookmarksStore.isBookmarked(docKey, currentVisiblePage),
+            onToggleCurrentBookmark = { userBookmarksStore.toggle(docKey, currentVisiblePage) },
+            onRenameBookmark = { bm, name -> userBookmarksStore.rename(docKey, bm, name) },
+            onRemoveBookmark = { bm -> userBookmarksStore.remove(docKey, bm) },
             onJumpToPage = { target -> scope.launch { listState.animateScrollToItem(target) } },
+            onEditNote = { note -> editingNote = note },
+            onDeleteAnnotation = onDeleteAnnotation,
             onOpenBookmarksTool = { onOpenToolWithDoc(PdfToolType.BOOKMARKS_TOC, activeDoc.id) },
             onDismiss = { outlineDialogOpen = false }
+        )
+    }
+
+    if (propertiesSheetOpen) {
+        PdfPropertiesSheet(
+            sourceFile = file,
+            details = docDetails,
+            loading = docDetailsLoading,
+            isNativeRustCore = PdfMonkCoreBridge.isNativeRustAvailable,
+            onDismiss = { propertiesSheetOpen = false }
         )
     }
 
@@ -1954,6 +1882,62 @@ fun PdfReaderScreen(
                 pendingFillDatePos = null
             },
             onDismiss = { pendingFillDatePos = null }
+        )
+    }
+
+    editingFillElement?.let { elem ->
+        FillSignTextPromptDialog(
+            isDate = elem.kind == FillSignElementKind.DATE,
+            initialText = elem.text,
+            isEditing = true,
+            onConfirm = { updated ->
+                val idx = fillSignElements.indexOfFirst { it.id == elem.id }
+                if (idx >= 0) {
+                    fillSignElements[idx] = fillSignElements[idx].copy(text = updated)
+                }
+                editingFillElement = null
+            },
+            onDismiss = { editingFillElement = null }
+        )
+    }
+
+    if (moreToolsSheetOpen) {
+        PdfCraftMoreToolsSheet(
+            onOpenTool = { tool -> onOpenToolWithDoc(tool, activeDoc.id) },
+            onOpenPagesGrid = { pagesGridOpen = true },
+            onOpenContents = {
+                outlineDialogOpen = true
+                outlineLoading = true
+                scope.launch {
+                    outlineItems = PdfFormAndFillEngine.extractOutlineBookmarks(file)
+                    outlineLoading = false
+                }
+            },
+            onToggleReflow = { reflowMode = !reflowMode },
+            onToggleReadAloud = { readAloudActive = !readAloudActive },
+            onOpenFillSign = {
+                selectedTextRun = null
+                doodleMode = false
+                interactionMode = ReaderInteractionMode.VIEW
+                fillSignMode = true
+            },
+            onOpenPrint = {
+                val pm = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                pm?.print(
+                    activeDoc.fileName,
+                    MonkPdfPrintAdapter(file, activeDoc.fileName),
+                    PrintAttributes.Builder().build()
+                )
+            },
+            onCycleColorMode = {
+                val nextMode = when (colorMode) {
+                    ReaderColorMode.LIGHT -> ReaderColorMode.SEPIA
+                    ReaderColorMode.SEPIA -> ReaderColorMode.SMART_DARK
+                    ReaderColorMode.SMART_DARK -> ReaderColorMode.LIGHT
+                }
+                onChangeColorMode(nextMode)
+            },
+            onDismiss = { moreToolsSheetOpen = false }
         )
     }
 

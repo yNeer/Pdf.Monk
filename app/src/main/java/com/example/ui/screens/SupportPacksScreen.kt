@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +40,7 @@ import com.example.pdf.MonkRole
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkGlassButton
 import com.example.ui.components.MonkIconBadge
+import com.example.ui.components.MonkOneLineStat
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.MonkProgressBar
 import com.example.ui.components.MonkTagBadge
@@ -46,6 +48,7 @@ import com.example.ui.components.MonkUiIcons
 import com.example.ui.components.PlayfulBabyMonkVector
 import com.example.ui.components.formatBytes
 import com.example.ui.theme.LocalMonkGlass
+import com.example.ui.theme.SuccessEmerald
 
 @Composable
 fun SupportPacksScreen(
@@ -122,6 +125,15 @@ fun SupportPacksScreen(
                     }
                 }
             }
+        }
+
+        item {
+            MonkOneLineStat(
+                text = "$installedCount/${packs.size} packs cached offline · ${formatBytes(totalInstalledBytes)} used · Apache-2.0 & SIL OFL",
+                icon = Icons.Rounded.VerifiedUser,
+                accent = SuccessEmerald,
+                testTag = "packs_live_stat"
+            )
         }
 
         items(packs, key = { it.id }) { pack ->

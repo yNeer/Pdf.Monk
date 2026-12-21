@@ -92,6 +92,7 @@ import com.example.ui.components.formatBytes
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.McpConnectorScreen
+import com.example.ui.screens.OpenSourceCreditsScreen
 import com.example.ui.screens.PdfReaderScreen
 import com.example.ui.screens.SupportPacksScreen
 import com.example.ui.screens.ToolStudioScreen
@@ -110,6 +111,7 @@ import kotlin.math.roundToInt
 @Serializable data object RoutePacks
 @Serializable data object RouteMcpConnector
 @Serializable data object RouteAbout
+@Serializable data object RouteOpenSource
 @Serializable data class RouteReader(val docId: Long)
 @Serializable data class RouteToolStudio(val toolName: String, val docId: Long = -1L)
 
@@ -170,7 +172,8 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
     val showChrome = currentDest?.hasRoute<RouteReader>() != true &&
         currentDest?.hasRoute<RouteToolStudio>() != true &&
         currentDest?.hasRoute<RouteMcpConnector>() != true &&
-        currentDest?.hasRoute<RouteAbout>() != true
+        currentDest?.hasRoute<RouteAbout>() != true &&
+        currentDest?.hasRoute<RouteOpenSource>() != true
 
     val navItems = remember {
         listOf(
@@ -697,8 +700,19 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         composable<RouteAbout> {
                             AboutScreen(
                                 documentCount = documents.size,
+                                totalPages = documents.sumOf { it.pageCount },
+                                totalBytes = documents.sumOf { it.sizeBytes },
                                 folderCount = appFolders.size,
                                 installedPacksCount = supportPacks.count { it.state == com.example.data.support.PackInstallState.INSTALLED },
+                                onOpenOpenSource = {
+                                    navController.navigate(RouteOpenSource) { launchSingleTop = true }
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable<RouteOpenSource> {
+                            OpenSourceCreditsScreen(
                                 onBack = { navController.popBackStack() }
                             )
                         }

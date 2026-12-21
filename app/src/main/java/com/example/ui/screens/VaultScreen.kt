@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RestorePage
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -82,6 +83,7 @@ import com.example.ui.components.CreateAppFolderDialog
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkGlassButton
 import com.example.ui.components.MonkIconBadge
+import com.example.ui.components.MonkOneLineStat
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.MonkProgressBar
 import com.example.ui.components.MonkQuickActionTile
@@ -365,6 +367,19 @@ fun VaultScreen(
                     placeholder = "Search file name, folder, or tool...",
                     modifier = Modifier.fillMaxWidth(),
                     testTag = "vault_search_input"
+                )
+            }
+
+            item {
+                val visiblePages = visibleDocs.sumOf { it.pageCount }
+                val favCount = documents.count { it.isFavorite }
+                val lockedCount = prefs.protectedFolders.count { !isFolderUnlocked(it) }
+                val lockText = if (lockedCount > 0) " · $lockedCount locked" else ""
+                MonkOneLineStat(
+                    text = "Showing ${visibleDocs.size}/${documents.size} PDFs · ${visiblePages}p · $favCount starred$lockText",
+                    icon = Icons.Rounded.VerifiedUser,
+                    accent = SuccessEmerald,
+                    testTag = "vault_live_stat"
                 )
             }
 

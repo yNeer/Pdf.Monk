@@ -34,3 +34,4 @@ debug.keystore
 google-services.json
 firebase-applet-config.json
 .android-preview/
+rust/**/target/

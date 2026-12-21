@@ -1,7 +1,15 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,16 +30,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -46,22 +58,29 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.pdf.MonkRole
+import com.example.pdf.PdfMonkCoreBridge
 import com.example.pdf.PdfToolType
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkBackgroundAura
+import com.example.ui.components.MonkGlassButton
 import com.example.ui.components.MonkIconBadge
+import com.example.ui.components.MonkOneLineStat
+import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.MonkSectionHeader
 import com.example.ui.components.MonkSquircleIconButton
 import com.example.ui.components.MonkTagBadge
 import com.example.ui.components.PlayfulBabyMonkVector
+import com.example.ui.components.formatBytes
 import com.example.ui.theme.InfoCobalt
 import com.example.ui.theme.LocalMonkGlass
 import com.example.ui.theme.MonkAmberAccent
@@ -72,11 +91,32 @@ import com.example.ui.theme.SuccessEmerald
 @Composable
 fun AboutScreen(
     documentCount: Int,
+    totalPages: Int,
+    totalBytes: Long,
     folderCount: Int,
     installedPacksCount: Int,
+    onOpenOpenSource: () -> Unit,
     onBack: () -> Unit
 ) {
     val glass = LocalMonkGlass.current
+    val context = LocalContext.current
+    val rustNative = PdfMonkCoreBridge.isNativeRustAvailable
+    val engineLabel = if (rustNative) "Rust Native Active" else "Rust Ready • Kotlin Core"
+
+    fun openUrl(url: String) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            context.startActivity(intent)
+        }
+    }
+
+    fun copyRepoUrl() {
+        runCatching {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("PDF Monk GitHub", OpenSourceCatalog.REPO_URL))
+            Toast.makeText(context, "GitHub link copied", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     MonkBackgroundAura {
         Scaffold(
@@ -125,7 +165,7 @@ fun AboutScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Apple "About" Hardware/App Emblem Hero Card
+                    // Hero App Emblem Card
                     item {
                         GlassBentoCard(elevated = true, cornerRadius = 28.dp, modifier = Modifier.fillMaxWidth()) {
                             Column(
@@ -177,6 +217,16 @@ fun AboutScreen(
                         }
                     }
 
+                    // Subtle live one-line workspace stat
+                    item {
+                        MonkOneLineStat(
+                            text = "$documentCount PDFs · $totalPages pages · ${formatBytes(totalBytes)} local · $engineLabel",
+                            icon = Icons.Rounded.VerifiedUser,
+                            accent = SuccessEmerald,
+                            testTag = "about_live_stat"
+                        )
+                    }
+
                     // Local Workspace Snapshot
                     item {
                         Row(
@@ -189,7 +239,162 @@ fun AboutScreen(
                         }
                     }
 
-                    // Architecture & Privacy Guarantees (Inset Grouped Apple Settings Style)
+                    // GitHub Repository & Community Links
+                    item {
+                        MonkSectionHeader(
+                            title = "GitHub & Downloads",
+                            subtitle = "Source code, public APK releases, and issue tracker"
+                        )
+                    }
+
+                    item {
+                        GlassBentoCard(elevated = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    MonkIconBadge(
+                                        icon = Icons.Rounded.Code,
+                                        contentDescription = null,
+                                        size = 42.dp,
+                                        iconSize = 21.dp,
+                                        accent = MonkOrangePrimary
+                                    )
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "PDF Monk on GitHub",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = OpenSourceCatalog.REPO_URL,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = InfoCobalt,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    MonkSquircleIconButton(
+                                        onClick = { copyRepoUrl() },
+                                        icon = Icons.Rounded.ContentCopy,
+                                        contentDescription = "Copy GitHub link",
+                                        modifier = Modifier.testTag("about_copy_github_button")
+                                    )
+                                }
+
+                                MonkPrimaryButton(
+                                    onClick = { openUrl(OpenSourceCatalog.REPO_URL) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("about_github_button")
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("View yNeer/Pdf.Monk on GitHub")
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    MonkGlassButton(
+                                        onClick = { openUrl(OpenSourceCatalog.RELEASES_URL) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("about_releases_button")
+                                    ) {
+                                        Icon(Icons.Rounded.NewReleases, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Releases", maxLines = 1)
+                                    }
+                                    MonkGlassButton(
+                                        onClick = { openUrl(OpenSourceCatalog.ISSUES_URL) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("about_issues_button")
+                                    ) {
+                                        Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Issues", maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Dedicated button to separate Open-Source & Inspirations page
+                    item {
+                        GlassBentoCard(
+                            onClick = onOpenOpenSource,
+                            elevated = true,
+                            cornerRadius = 22.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "about_open_source_button"
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                MonkIconBadge(
+                                    icon = Icons.Rounded.Gavel,
+                                    contentDescription = null,
+                                    size = 44.dp,
+                                    iconSize = 22.dp,
+                                    accent = SuccessEmerald
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "Open-Source & Inspirations",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${OpenSourceCatalog.libraries.size} libraries, Rust crates & tools · ${OpenSourceCatalog.inspirations.size} inspired apps",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "Open licenses and inspirations",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    // App & Runtime Details
+                    item {
+                        MonkSectionHeader(
+                            title = "App Information",
+                            subtitle = "Build identity, runtime engine, and compatibility"
+                        )
+                    }
+
+                    item {
+                        GlassBentoCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                AboutInfoKeyValue("Package ID", BuildConfig.APPLICATION_ID, showDivider = true)
+                                AboutInfoKeyValue("Version", "${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})", showDivider = true)
+                                AboutInfoKeyValue("Engine Status", engineLabel, showDivider = true)
+                                AboutInfoKeyValue("Android Device", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", showDivider = true)
+                                AboutInfoKeyValue("Supported Range", "Android 7.0 – 16+ (API 24–37)", showDivider = true)
+                                AboutInfoKeyValue("License", "Apache-2.0 • Permissive Open Source", showDivider = false)
+                            }
+                        }
+                    }
+
+                    // Architecture & Privacy Guarantees
                     item {
                         MonkSectionHeader(
                             title = "Sanctuary Promises",
@@ -203,7 +408,7 @@ fun AboutScreen(
                                 AboutFeatureRow(
                                     icon = Icons.Rounded.Lock,
                                     title = "Zero-Cloud Architecture",
-                                    detail = "Every merge, split, scan, signature, and OCR pass runs inside local device memory.",
+                                    detail = "Every merge, split, scan, signature, form fill, and OCR pass runs inside local device memory.",
                                     accent = SuccessEmerald,
                                     showDivider = true
                                 )
@@ -223,8 +428,8 @@ fun AboutScreen(
                                 )
                                 AboutFeatureRow(
                                     icon = Icons.Rounded.Bolt,
-                                    title = "Native Kotlin + JNI Acceleration",
-                                    detail = "PdfRenderer hardware bitmaps paired with streaming PdfBox-Android and Room FTS4.",
+                                    title = "Rust-Ready Core + Native Android",
+                                    detail = "Atomic temp-file saves, PdfRenderer bitmaps, Room FTS4, pure-Kotlin ServerSocket MCP bridge, and pdf_monk_core (Rust).",
                                     accent = MonkAmberAccent,
                                     showDivider = false
                                 )
@@ -232,51 +437,58 @@ fun AboutScreen(
                         }
                     }
 
-                    // Permissive Open-Source Stack
+                    // Subtle bottom one-line signature
                     item {
-                        MonkSectionHeader(
-                            title = "Permissive Open-Source Stack",
-                            badgeText = "AUDIT CLEAN",
-                            subtitle = "Only Apache 2.0, BSD-3, MIT & SIL OFL engines"
+                        Text(
+                            text = "PDF Monk v${BuildConfig.VERSION_NAME} · Made for calm, offline document work",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                                .clickable { onOpenOpenSource() }
                         )
-                    }
-
-                    item {
-                        GlassBentoCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                AboutFeatureRow(
-                                    icon = Icons.Rounded.Code,
-                                    title = "Apache PdfBox-Android",
-                                    detail = "Apache 2.0 • Document merge, split, flatten, forms, metadata, AES-128 crypto",
-                                    accent = MonkOrangePrimary,
-                                    showDivider = true
-                                )
-                                AboutFeatureRow(
-                                    icon = Icons.Rounded.AutoAwesome,
-                                    title = "Tesseract4Android",
-                                    detail = "Apache 2.0 • On-device multi-language OCR & searchable PDF text layers",
-                                    accent = SuccessEmerald,
-                                    showDivider = true
-                                )
-                                AboutFeatureRow(
-                                    icon = Icons.Rounded.Memory,
-                                    title = "Android PdfRenderer & CameraX",
-                                    detail = "Apache 2.0 • Crisp hardware page tiles and real-time document edge capture",
-                                    accent = InfoCobalt,
-                                    showDivider = true
-                                )
-                                AboutFeatureRow(
-                                    icon = Icons.Rounded.Gavel,
-                                    title = "ZXing & NanoHttpd",
-                                    detail = "Apache 2.0 / BSD-3 • Offline QR/UPI stamping & loopback MCP connector",
-                                    accent = MonkAmberAccent,
-                                    showDivider = false
-                                )
-                            }
-                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AboutInfoKeyValue(
+    label: String,
+    value: String,
+    showDivider: Boolean
+) {
+    val glass = LocalMonkGlass.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 9.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+        }
+        if (showDivider) {
+            HorizontalDivider(thickness = 0.6.dp, color = glass.glassBorder.copy(alpha = 0.55f))
         }
     }
 }

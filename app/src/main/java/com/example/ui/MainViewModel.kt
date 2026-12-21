@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.example.MonkBitmapCache
 import com.example.data.local.AnnotationKind
 import com.example.data.local.MonkDatabase
 import com.example.data.local.MonkPreferences
@@ -1274,7 +1275,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _snackbarMessage.value = "Saved copy: ${saved.fileName}"
                     saved
                 } else {
-                    finalTemp.copyTo(srcFile, overwrite = true)
+                    com.example.pdf.PdfDocumentInspector.atomicReplaceFile(finalTemp, srcFile)
+                    MonkBitmapCache.clearAll()
                     val updated = repository.refreshDocumentStats(doc)
                     _snackbarMessage.value = "Saved form & signatures to ${doc.fileName}"
                     updated
@@ -1284,6 +1286,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { stage2.delete() }
             }
         }.onSuccess { resultDoc ->
+            MonkBitmapCache.clearAll()
             onComplete(resultDoc)
         }.onFailure { err ->
             _snackbarMessage.value = err.message ?: "Could not save form changes"
@@ -1381,13 +1384,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 val tmpFile = File(srcFile.parentFile, "${srcFile.nameWithoutExtension}_tmp_doodle.pdf")
                 engine.burnDoodlesToPdf(srcFile, tmpFile, strokesByPage)
-                tmpFile.copyTo(srcFile, overwrite = true)
-                tmpFile.delete()
+                com.example.pdf.PdfDocumentInspector.atomicReplaceFile(tmpFile, srcFile)
+                MonkBitmapCache.clearAll()
                 val updated = repository.refreshDocumentStats(doc)
                 _snackbarMessage.value = "Saved doodle annotations to ${doc.fileName}"
                 updated
             }
         }.onSuccess { resultDoc ->
+            MonkBitmapCache.clearAll()
             onComplete(resultDoc)
         }.onFailure { err ->
             _snackbarMessage.value = err.message ?: "Could not save doodles"

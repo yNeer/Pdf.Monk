@@ -363,7 +363,9 @@ fun DriveDoodleBottomDock(
     onSelectWidth: (Float) -> Unit,
     modifier: Modifier = Modifier,
     stylusOnlyInk: Boolean = false,
-    onToggleStylusOnly: (Boolean) -> Unit = {}
+    onToggleStylusOnly: (Boolean) -> Unit = {},
+    shapeSnapEnabled: Boolean = true,
+    onToggleShapeSnap: (Boolean) -> Unit = {}
 ) {
     val glass = LocalMonkGlass.current
     val widthPresets = remember { listOf(0.0045f to 5.dp, 0.009f to 9.dp, 0.016f to 14.dp) }
@@ -495,6 +497,12 @@ fun DriveDoodleBottomDock(
                         leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         label = { Text("Stylus") },
                         modifier = Modifier.testTag("doodle_stylus_only_chip")
+                    )
+                    FilterChip(
+                        selected = shapeSnapEnabled,
+                        onClick = { onToggleShapeSnap(!shapeSnapEnabled) },
+                        label = { Text("Snap") },
+                        modifier = Modifier.testTag("doodle_shape_snap_chip")
                     )
                 }
             }
