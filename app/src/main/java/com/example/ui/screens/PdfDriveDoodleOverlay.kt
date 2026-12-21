@@ -1,0 +1,550 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AutoFixNormal
+import androidx.compose.material.icons.rounded.BorderColor
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.PanToolAlt
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.pdf.DoodleStroke
+import com.example.ui.components.MonkPrimaryButton
+import com.example.ui.components.MonkSquircleIconButton
+import com.example.ui.components.MonkUiIcons
+import com.example.ui.theme.LocalMonkGlass
+import kotlin.math.hypot
+
+enum class DriveDoodleTool {
+    PAN,
+    PEN,
+    HIGHLIGHTER,
+    ERASER
+}
+
+data class DoodlePresetColor(
+    val name: String,
+    val color: Color
+)
+
+val DriveDoodlePalette = listOf(
+    DoodlePresetColor("Ink", Color(0xFF1F1F1F)),
+    DoodlePresetColor("Saffron", Color(0xFFF95B0E)),
+    DoodlePresetColor("Crimson", Color(0xFFE53935)),
+    DoodlePresetColor("Cobalt", Color(0xFF1E88E5)),
+    DoodlePresetColor("Emerald", Color(0xFF2E7D32)),
+    DoodlePresetColor("Highlight Yellow", Color(0xFFFBC02D)),
+    DoodlePresetColor("Violet", Color(0xFF8E24AA))
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DriveDoodleTopBar(
+    canUndo: Boolean,
+    canRedo: Boolean,
+    hasAnyStrokes: Boolean,
+    saving: Boolean,
+    onClose: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onClearCurrentPage: () -> Unit,
+    onSaveCopy: () -> Unit,
+    onSaveOverwrite: () -> Unit
+) {
+    var saveMenuExpanded by remember { mutableStateOf(false) }
+
+    TopAppBar(
+        title = {
+            Text(
+                text = "Annotate",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        navigationIcon = {
+            MonkSquircleIconButton(
+                onClick = onClose,
+                icon = Icons.Rounded.Close,
+                contentDescription = "Exit doodle mode",
+                modifier = Modifier
+                    .padding(start = 6.dp)
+                    .testTag("doodle_close")
+            )
+        },
+        actions = {
+            MonkSquircleIconButton(
+                onClick = onUndo,
+                icon = Icons.AutoMirrored.Rounded.Undo,
+                contentDescription = "Undo stroke",
+                enabled = canUndo && !saving,
+                modifier = Modifier.testTag("doodle_undo")
+            )
+            MonkSquircleIconButton(
+                onClick = onRedo,
+                icon = Icons.AutoMirrored.Rounded.Redo,
+                contentDescription = "Redo stroke",
+                enabled = canRedo && !saving,
+                modifier = Modifier.testTag("doodle_redo")
+            )
+            MonkSquircleIconButton(
+                onClick = onClearCurrentPage,
+                icon = Icons.Rounded.DeleteSweep,
+                contentDescription = "Clear doodles on current page",
+                enabled = hasAnyStrokes && !saving,
+                modifier = Modifier.testTag("doodle_clear_page")
+            )
+            Box(modifier = Modifier.padding(end = 8.dp, start = 2.dp)) {
+                MonkPrimaryButton(
+                    onClick = { saveMenuExpanded = true },
+                    enabled = hasAnyStrokes && !saving,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("doodle_save_button")
+                ) {
+                    Text(if (saving) "Saving..." else "Save", fontWeight = FontWeight.Bold)
+                }
+                DropdownMenu(
+                    expanded = saveMenuExpanded,
+                    onDismissRequest = { saveMenuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Save") },
+                        onClick = {
+                            saveMenuExpanded = false
+                            onSaveOverwrite()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Save as copy") },
+                        onClick = {
+                            saveMenuExpanded = false
+                            onSaveCopy()
+                        }
+                    )
+                }
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = LocalMonkGlass.current.navIslandSurface.copy(alpha = 0.96f)
+        )
+    )
+}
+
+@Composable
+fun PageDoodleCanvasOverlay(
+    pageIndex: Int,
+    doodleActive: Boolean,
+    activeTool: DriveDoodleTool,
+    penColor: Color,
+    strokeWidthFraction: Float,
+    committedStrokes: List<DoodleStroke>,
+    onCommitStroke: (DoodleStroke) -> Unit,
+    onEraseAt: (pageIndex: Int, normX: Float, normY: Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activePoints = remember(pageIndex) { mutableStateListOf<Pair<Float, Float>>() }
+    val drawInputEnabled = doodleActive && activeTool != DriveDoodleTool.PAN
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .then(
+                if (drawInputEnabled) {
+                    Modifier
+                        .pointerInput(pageIndex, activeTool, penColor, strokeWidthFraction) {
+                            if (activeTool == DriveDoodleTool.ERASER) {
+                                detectDragGestures(
+                                    onDragStart = { pos ->
+                                        val w = size.width.coerceAtLeast(1).toFloat()
+                                        val h = size.height.coerceAtLeast(1).toFloat()
+                                        onEraseAt(pageIndex, pos.x / w, pos.y / h)
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        val w = size.width.coerceAtLeast(1).toFloat()
+                                        val h = size.height.coerceAtLeast(1).toFloat()
+                                        onEraseAt(pageIndex, change.position.x / w, change.position.y / h)
+                                    }
+                                )
+                            } else {
+                                detectDragGestures(
+                                    onDragStart = { start ->
+                                        activePoints.clear()
+                                        val w = size.width.coerceAtLeast(1).toFloat()
+                                        val h = size.height.coerceAtLeast(1).toFloat()
+                                        activePoints.add((start.x / w).coerceIn(0f, 1f) to (start.y / h).coerceIn(0f, 1f))
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        val w = size.width.coerceAtLeast(1).toFloat()
+                                        val h = size.height.coerceAtLeast(1).toFloat()
+                                        val nx = (change.position.x / w).coerceIn(0f, 1f)
+                                        val ny = (change.position.y / h).coerceIn(0f, 1f)
+                                        val last = activePoints.lastOrNull()
+                                        if (last == null || hypot(nx - last.first, ny - last.second) > 0.0025f) {
+                                            activePoints.add(nx to ny)
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        if (activePoints.isNotEmpty()) {
+                                            val isHl = activeTool == DriveDoodleTool.HIGHLIGHTER
+                                            val effectiveWidth = if (isHl) strokeWidthFraction * 2.4f else strokeWidthFraction
+                                            onCommitStroke(
+                                                DoodleStroke(
+                                                    pageIndex = pageIndex,
+                                                    points = activePoints.toList(),
+                                                    colorArgb = penColor.toArgb(),
+                                                    strokeWidthFraction = effectiveWidth,
+                                                    isHighlighter = isHl
+                                                )
+                                            )
+                                            activePoints.clear()
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        activePoints.clear()
+                                    }
+                                )
+                            }
+                        }
+                        .pointerInput(pageIndex, activeTool, penColor, strokeWidthFraction) {
+                            detectTapGestures { offset ->
+                                val w = size.width.coerceAtLeast(1).toFloat()
+                                val h = size.height.coerceAtLeast(1).toFloat()
+                                val nx = (offset.x / w).coerceIn(0f, 1f)
+                                val ny = (offset.y / h).coerceIn(0f, 1f)
+                                if (activeTool == DriveDoodleTool.ERASER) {
+                                    onEraseAt(pageIndex, nx, ny)
+                                } else {
+                                    val isHl = activeTool == DriveDoodleTool.HIGHLIGHTER
+                                    val effectiveWidth = if (isHl) strokeWidthFraction * 2.4f else strokeWidthFraction
+                                    onCommitStroke(
+                                        DoodleStroke(
+                                            pageIndex = pageIndex,
+                                            points = listOf(nx to ny),
+                                            colorArgb = penColor.toArgb(),
+                                            strokeWidthFraction = effectiveWidth,
+                                            isHighlighter = isHl
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                } else {
+                    Modifier
+                }
+            )
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+
+            fun drawDoodleStroke(
+                pts: List<Pair<Float, Float>>,
+                color: Color,
+                widthFrac: Float,
+                highlighter: Boolean
+            ) {
+                if (pts.isEmpty()) return
+                val strokePx = (widthFrac * w).coerceAtLeast(2.5f)
+                val alphaColor = if (highlighter) color.copy(alpha = 0.36f) else color
+                if (pts.size == 1) {
+                    val c = Offset(pts[0].first * w, pts[0].second * h)
+                    drawCircle(color = alphaColor, radius = strokePx / 2f, center = c)
+                } else {
+                    val path = Path().apply {
+                        moveTo(pts[0].first * w, pts[0].second * h)
+                        for (i in 1 until pts.size) {
+                            val prev = pts[i - 1]
+                            val cur = pts[i]
+                            val midX = ((prev.first + cur.first) * 0.5f) * w
+                            val midY = ((prev.second + cur.second) * 0.5f) * h
+                            quadraticTo(prev.first * w, prev.second * h, midX, midY)
+                        }
+                        lineTo(pts.last().first * w, pts.last().second * h)
+                    }
+                    drawPath(
+                        path = path,
+                        color = alphaColor,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                }
+            }
+
+            committedStrokes.forEach { stroke ->
+                drawDoodleStroke(
+                    pts = stroke.points,
+                    color = Color(stroke.colorArgb),
+                    widthFrac = stroke.strokeWidthFraction,
+                    highlighter = stroke.isHighlighter
+                )
+            }
+
+            if (activePoints.isNotEmpty()) {
+                val isHl = activeTool == DriveDoodleTool.HIGHLIGHTER
+                val effectiveWidth = if (isHl) strokeWidthFraction * 2.4f else strokeWidthFraction
+                drawDoodleStroke(
+                    pts = activePoints,
+                    color = penColor,
+                    widthFrac = effectiveWidth,
+                    highlighter = isHl
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun DriveDoodleBottomDock(
+    visible: Boolean,
+    activeTool: DriveDoodleTool,
+    penColor: Color,
+    strokeWidthFraction: Float,
+    onSelectTool: (DriveDoodleTool) -> Unit,
+    onSelectColor: (Color) -> Unit,
+    onSelectWidth: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val glass = LocalMonkGlass.current
+    val widthPresets = remember { listOf(0.0045f to 5.dp, 0.009f to 9.dp, 0.016f to 14.dp) }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically { it } + fadeIn(),
+        exit = slideOutVertically { it } + fadeOut(),
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AnimatedVisibility(
+                visible = activeTool == DriveDoodleTool.PEN || activeTool == DriveDoodleTool.HIGHLIGHTER,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 }
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = glass.navIslandSurface,
+                    shadowElevation = 10.dp,
+                    modifier = Modifier
+                        .border(1.dp, glass.glassBorder, RoundedCornerShape(24.dp))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DriveDoodlePalette.forEach { swatch ->
+                            val selected = penColor == swatch.color
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(swatch.color)
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.2.dp,
+                                        color = if (selected) {
+                                            if (glass.isDark) Color.White else MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            if (glass.isDark) Color.White.copy(alpha = 0.42f) else glass.glassBorder
+                                        },
+                                        shape = CircleShape
+                                    )
+                                    .clickable { onSelectColor(swatch.color) }
+                                    .testTag("doodle_color_${swatch.name.lowercase().replace(' ', '_')}")
+                            ) {}
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        widthPresets.forEachIndexed { idx, (frac, dotDp) ->
+                            val activeSize = kotlin.math.abs(strokeWidthFraction - frac) < 0.002f
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (activeSize) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                                        else Color.Transparent
+                                    )
+                                    .clickable { onSelectWidth(frac) }
+                                    .testTag("doodle_size_$idx")
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(dotDp)
+                                        .clip(CircleShape)
+                                        .background(if (activeSize) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = glass.navIslandSurface,
+                shadowElevation = 14.dp,
+                modifier = Modifier
+                    .shadow(12.dp, RoundedCornerShape(28.dp), spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                    .border(1.dp, glass.glassBorder, RoundedCornerShape(28.dp))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DoodleToolChip(
+                        label = "Scroll",
+                        icon = Icons.Rounded.PanToolAlt,
+                        selected = activeTool == DriveDoodleTool.PAN,
+                        onClick = { onSelectTool(DriveDoodleTool.PAN) },
+                        testTag = "doodle_tool_pan"
+                    )
+                    DoodleToolChip(
+                        label = "Pen",
+                        icon = MonkUiIcons.CalligraphyNib,
+                        selected = activeTool == DriveDoodleTool.PEN,
+                        onClick = { onSelectTool(DriveDoodleTool.PEN) },
+                        testTag = "doodle_tool_pen"
+                    )
+                    DoodleToolChip(
+                        label = "Highlight",
+                        icon = Icons.Rounded.BorderColor,
+                        selected = activeTool == DriveDoodleTool.HIGHLIGHTER,
+                        onClick = { onSelectTool(DriveDoodleTool.HIGHLIGHTER) },
+                        testTag = "doodle_tool_highlighter"
+                    )
+                    DoodleToolChip(
+                        label = "Eraser",
+                        icon = Icons.Rounded.AutoFixNormal,
+                        selected = activeTool == DriveDoodleTool.ERASER,
+                        onClick = { onSelectTool(DriveDoodleTool.ERASER) },
+                        testTag = "doodle_tool_eraser"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DoodleToolChip(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "doodleToolScale"
+    )
+    val shape = RoundedCornerShape(20.dp)
+    val pillBrush = if (selected) {
+        Brush.horizontalGradient(listOf(Color(0xFFFF7A29), Color(0xFFE04900)))
+    } else {
+        Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(shape)
+            .background(pillBrush, shape)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag(testTag)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}

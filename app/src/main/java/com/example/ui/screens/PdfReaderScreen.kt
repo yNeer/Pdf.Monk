@@ -1,0 +1,1042 @@
+package com.example.ui.screens
+
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Brightness4
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.TextSnippet
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.example.data.local.VaultEntity
+import com.example.pdf.DoodleStroke
+import com.example.pdf.MonkRole
+import com.example.pdf.PdfMonkEngine
+import com.example.pdf.PdfToolType
+import com.example.ui.components.GlassBentoCard
+import com.example.ui.components.MonkPrimaryButton
+import com.example.ui.components.MonkSquircleIconButton
+import com.example.ui.components.MonkUiIcons
+import com.example.ui.components.PlayfulBabyMonkVector
+import com.example.ui.components.SaveToAppFolderDialog
+import com.example.ui.theme.LocalMonkGlass
+import kotlinx.coroutines.launch
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+
+private data class DoodleActionRecord(
+    val pageIndex: Int,
+    val stroke: DoodleStroke,
+    val added: Boolean
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PdfReaderScreen(
+    doc: VaultEntity?,
+    folders: List<String>,
+    engine: PdfMonkEngine,
+    nightInvert: Boolean,
+    onToggleNightInvert: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onShare: (VaultEntity) -> Unit,
+    onSaveToDownloads: (VaultEntity) -> Unit,
+    onSaveToAppFolder: (VaultEntity, String, Boolean) -> Unit,
+    onOpenToolWithDoc: (PdfToolType, Long) -> Unit,
+    onSaveDoodles: (VaultEntity, Map<Int, List<DoodleStroke>>, Boolean, (VaultEntity?) -> Unit) -> Unit
+) {
+    if (doc == null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PlayfulBabyMonkVector(role = MonkRole.MEDITATE_READER, size = 90.dp)
+                Text("Document not found in Vault")
+                MonkPrimaryButton(onClick = onBack) { Text("Return") }
+            }
+        }
+        return
+    }
+
+    val scope = rememberCoroutineScope()
+    val glass = LocalMonkGlass.current
+    val listState = rememberLazyListState()
+
+    var activeDoc by remember(doc.id) { mutableStateOf(doc) }
+    LaunchedEffect(doc) { activeDoc = doc }
+
+    var pageCount by remember(activeDoc.id) { mutableIntStateOf(activeDoc.pageCount.coerceAtLeast(1)) }
+    var renderRevision by remember(activeDoc.id) { mutableIntStateOf(0) }
+    val pageBitmaps = remember(activeDoc.id) { mutableStateMapOf<Int, Bitmap>() }
+    val file = remember(activeDoc.filePath, renderRevision) { File(activeDoc.filePath) }
+
+    // Viewer state
+    var showChrome by remember { mutableStateOf(true) }
+    var zoomScale by remember { mutableFloatStateOf(1f) }
+    var panOffset by remember { mutableStateOf(Offset.Zero) }
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+
+    // Menus & Dialogs
+    var overflowOpen by remember { mutableStateOf(false) }
+    var extractedTextDialog by remember { mutableStateOf<String?>(null) }
+    var jumpToPageDialogOpen by remember { mutableStateOf(false) }
+    var discardDoodlePrompt by remember { mutableStateOf(false) }
+    var saveToFolderOpen by remember { mutableStateOf(false) }
+
+    // In-PDF Search (Google Drive Find bar)
+    var searchActive by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchMatches by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var currentMatchCursor by remember { mutableIntStateOf(0) }
+
+    // Doodle Annotation state
+    var doodleMode by remember { mutableStateOf(false) }
+    var doodleTool by remember { mutableStateOf(DriveDoodleTool.PEN) }
+    var doodleColor by remember { mutableStateOf(DriveDoodlePalette[1].color) } // Monk Saffron
+    var doodleWidthFrac by remember { mutableFloatStateOf(0.009f) }
+    var savingDoodles by remember { mutableStateOf(false) }
+
+    val strokesByPage = remember(activeDoc.id) { mutableStateMapOf<Int, List<DoodleStroke>>() }
+    val undoStack = remember(activeDoc.id) { mutableStateListOf<DoodleActionRecord>() }
+    val redoStack = remember(activeDoc.id) { mutableStateListOf<DoodleActionRecord>() }
+
+    val hasAnyDoodles by remember {
+        derivedStateOf { strokesByPage.values.any { it.isNotEmpty() } }
+    }
+
+    val currentVisiblePage by remember {
+        derivedStateOf {
+            val layoutInfo = listState.layoutInfo
+            val center = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+            val centered = layoutInfo.visibleItemsInfo.minByOrNull { item ->
+                abs((item.offset + item.size / 2) - center)
+            }
+            (centered?.index ?: listState.firstVisibleItemIndex).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        }
+    }
+
+    LaunchedEffect(activeDoc.id, renderRevision) {
+        if (!activeDoc.isEncrypted) {
+            val realCount = engine.getPageCount(file)
+            if (realCount > 0) pageCount = realCount
+        }
+    }
+
+    LaunchedEffect(nightInvert, renderRevision) {
+        pageBitmaps.clear()
+    }
+
+    DisposableEffect(activeDoc.id) {
+        onDispose { pageBitmaps.clear() }
+    }
+
+    fun exitDoodleAttempt() {
+        if (hasAnyDoodles) {
+            discardDoodlePrompt = true
+        } else {
+            doodleMode = false
+        }
+    }
+
+    BackHandler(enabled = doodleMode || searchActive) {
+        when {
+            doodleMode -> exitDoodleAttempt()
+            searchActive -> {
+                searchActive = false
+                searchQuery = ""
+                searchMatches = emptyList()
+            }
+        }
+    }
+
+    fun commitStroke(stroke: DoodleStroke) {
+        val current = strokesByPage[stroke.pageIndex].orEmpty()
+        strokesByPage[stroke.pageIndex] = current + stroke
+        undoStack.add(DoodleActionRecord(stroke.pageIndex, stroke, added = true))
+        redoStack.clear()
+    }
+
+    fun eraseNear(pageIdx: Int, nx: Float, ny: Float) {
+        val existing = strokesByPage[pageIdx].orEmpty()
+        if (existing.isEmpty()) return
+        val hitThreshold = 0.045f
+        val hit = existing.lastOrNull { stroke ->
+            stroke.points.any { pt -> hypot(pt.first - nx, pt.second - ny) <= hitThreshold }
+        }
+        if (hit != null) {
+            strokesByPage[pageIdx] = existing - hit
+            undoStack.add(DoodleActionRecord(pageIdx, hit, added = false))
+            redoStack.clear()
+        }
+    }
+
+    fun performUndo() {
+        val record = undoStack.removeLastOrNull() ?: return
+        val list = strokesByPage[record.pageIndex].orEmpty()
+        strokesByPage[record.pageIndex] = if (record.added) {
+            list.dropLast(1)
+        } else {
+            list + record.stroke
+        }
+        redoStack.add(record)
+    }
+
+    fun performRedo() {
+        val record = redoStack.removeLastOrNull() ?: return
+        val list = strokesByPage[record.pageIndex].orEmpty()
+        strokesByPage[record.pageIndex] = if (record.added) {
+            list + record.stroke
+        } else {
+            list.filterNot { it == record.stroke }
+        }
+        undoStack.add(record)
+    }
+
+    fun clearPageDoodles(pageIdx: Int) {
+        val existing = strokesByPage[pageIdx].orEmpty()
+        existing.asReversed().forEach { s ->
+            undoStack.add(DoodleActionRecord(pageIdx, s, added = false))
+        }
+        strokesByPage[pageIdx] = emptyList()
+        redoStack.clear()
+    }
+
+    fun triggerSaveDoodles(saveAsCopy: Boolean) {
+        if (!hasAnyDoodles || savingDoodles) return
+        savingDoodles = true
+        val snapshot = strokesByPage.mapValues { it.value.toList() }
+        onSaveDoodles(activeDoc, snapshot, saveAsCopy) { updatedDoc ->
+            savingDoodles = false
+            if (updatedDoc != null) {
+                activeDoc = updatedDoc
+                strokesByPage.clear()
+                undoStack.clear()
+                redoStack.clear()
+                doodleMode = false
+                pageBitmaps.clear()
+                renderRevision++
+            }
+        }
+    }
+
+    val canvasBackdrop = if (glass.isDark) Color(0xFF141518) else Color(0xFFECEEF2)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(canvasBackdrop)
+    ) {
+        // Main PDF Reader Canvas (Full-bleed behind Drive-style translucent bars)
+        when {
+            activeDoc.isEncrypted -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    GlassBentoCard(modifier = Modifier.padding(24.dp)) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            PlayfulBabyMonkVector(role = MonkRole.LOCK_GUARDIAN, size = 86.dp)
+                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Password Protected PDF", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "Unlock this PDF locally to view pages or add doodles.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            MonkPrimaryButton(onClick = { onOpenToolWithDoc(PdfToolType.UNLOCK, activeDoc.id) }) {
+                                Text("Unlock PDF")
+                            }
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                val canScrollAndZoom = !doodleMode || doodleTool == DriveDoodleTool.PAN
+                val topReserve = if (showChrome || doodleMode) 96.dp else 16.dp
+                val bottomReserve = if (doodleMode) 168.dp else 96.dp
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onSizeChanged { viewportSize = it }
+                        .then(
+                            if (canScrollAndZoom) {
+                                Modifier
+                                    .pointerInput(doodleMode) {
+                                        detectTapGestures(
+                                            onTap = { if (!doodleMode) showChrome = !showChrome },
+                                            onDoubleTap = { tapOffset ->
+                                                if (zoomScale > 1.2f) {
+                                                    zoomScale = 1f
+                                                    panOffset = Offset.Zero
+                                                } else {
+                                                    val target = 2.15f
+                                                    val cx = viewportSize.width / 2f
+                                                    val cy = viewportSize.height / 2f
+                                                    zoomScale = target
+                                                    panOffset = Offset(
+                                                        x = (cx - tapOffset.x) * (target - 1f),
+                                                        y = (cy - tapOffset.y) * (target - 1f)
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    }
+                                    .pointerInput(Unit) {
+                                        awaitEachGesture {
+                                            awaitFirstDown(requireUnconsumed = false)
+                                            do {
+                                                val event = awaitPointerEvent()
+                                                val activePointers = event.changes.count { it.pressed }
+                                                if (activePointers >= 2 || zoomScale > 1.03f) {
+                                                    val zoomChange = event.calculateZoom()
+                                                    val panChange = event.calculatePan()
+                                                    val centroid = event.calculateCentroidSize(useCurrent = true)
+                                                    if (activePointers >= 2 || (zoomScale > 1.03f && panChange != Offset.Zero)) {
+                                                        val newScale = (zoomScale * zoomChange).coerceIn(1f, 3.6f)
+                                                        zoomScale = newScale
+                                                        if (newScale > 1.03f) {
+                                                            val maxPanX = (viewportSize.width * (newScale - 1f)) / 2f
+                                                            val maxPanY = (viewportSize.height * (newScale - 1f)) / 2f
+                                                            panOffset = Offset(
+                                                                x = (panOffset.x + panChange.x).coerceIn(-maxPanX, maxPanX),
+                                                                y = (panOffset.y + panChange.y).coerceIn(-maxPanY, maxPanY)
+                                                            )
+                                                        } else {
+                                                            panOffset = Offset.Zero
+                                                        }
+                                                        if (activePointers >= 2 || centroid > 0f) {
+                                                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                                        }
+                                                    }
+                                                }
+                                            } while (event.changes.any { it.pressed })
+                                        }
+                                    }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .graphicsLayer {
+                            scaleX = zoomScale
+                            scaleY = zoomScale
+                            translationX = panOffset.x
+                            translationY = panOffset.y
+                        }
+                ) {
+                    LazyColumn(
+                        state = listState,
+                        userScrollEnabled = canScrollAndZoom,
+                        contentPadding = PaddingValues(
+                            start = 12.dp,
+                            end = 12.dp,
+                            top = topReserve,
+                            bottom = bottomReserve
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("drive_pdf_page_list")
+                    ) {
+                        items(count = pageCount, key = { idx -> "${activeDoc.id}_${renderRevision}_$idx" }) { pageIdx ->
+                            val bitmap = pageBitmaps[pageIdx]
+                            LaunchedEffect(activeDoc.id, pageIdx, nightInvert, renderRevision) {
+                                if (pageBitmaps[pageIdx] == null) {
+                                    val bmp = engine.renderPageBitmap(
+                                        file = file,
+                                        pageIndex = pageIdx,
+                                        maxWidthPx = 1400,
+                                        nightInvert = nightInvert
+                                    )
+                                    if (bmp != null) {
+                                        pageBitmaps[pageIdx] = bmp
+                                    }
+                                }
+                            }
+
+                            val aspectRatio = remember(bitmap) {
+                                if (bitmap != null && bitmap.height > 0) {
+                                    bitmap.width.toFloat() / bitmap.height.toFloat()
+                                } else {
+                                    1f / 1.414f
+                                }
+                            }
+                            val isSearchHit = searchMatches.contains(pageIdx)
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(aspectRatio)
+                                    .shadow(if (glass.isDark) 2.dp else 5.dp, RoundedCornerShape(4.dp))
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(if (nightInvert) Color(0xFF1A1A1D) else Color.White)
+                                    .then(
+                                        if (isSearchHit) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
+                                        else Modifier
+                                    )
+                            ) {
+                                if (bitmap != null) {
+                                    Image(
+                                        bitmap = bitmap.asImageBitmap(),
+                                        contentDescription = "PDF Page ${pageIdx + 1}",
+                                        contentScale = ContentScale.FillBounds,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(28.dp)
+                                            )
+                                            Text(
+                                                "Page ${pageIdx + 1}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Transparent per-page Doodle Canvas overlay
+                                PageDoodleCanvasOverlay(
+                                    pageIndex = pageIdx,
+                                    doodleActive = doodleMode,
+                                    activeTool = doodleTool,
+                                    penColor = doodleColor,
+                                    strokeWidthFraction = doodleWidthFrac,
+                                    committedStrokes = strokesByPage[pageIdx].orEmpty(),
+                                    onCommitStroke = ::commitStroke,
+                                    onEraseAt = ::eraseNear,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Google Drive-style Floating Page Counter Pill ("1 / 12")
+        if (!activeDoc.isEncrypted && pageCount > 0) {
+            AnimatedVisibility(
+                visible = showChrome || doodleMode,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(start = 14.dp, top = 72.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = glass.navIslandSurface.copy(alpha = 0.92f),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .border(1.dp, glass.glassBorder, RoundedCornerShape(14.dp))
+                        .clickable { jumpToPageDialogOpen = true }
+                        .testTag("drive_page_counter_pill")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "${currentVisiblePage + 1} / $pageCount",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (zoomScale > 1.05f) {
+                            Text(
+                                text = "${(zoomScale * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Google Drive-style Right-Edge Draggable Fast-Scroll Thumb
+        if (!activeDoc.isEncrypted && pageCount > 2 && (!doodleMode || doodleTool == DriveDoodleTool.PAN)) {
+            DriveFastScrollThumb(
+                currentPage = currentVisiblePage,
+                pageCount = pageCount,
+                onScrubToPage = { targetPage ->
+                    scope.launch { listState.scrollToItem(targetPage) }
+                },
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight(0.65f)
+            )
+        }
+
+        // Top Bar (Switches cleanly between Drive Reader Bar, Find-in-PDF Bar, and Annotate/Doodle Bar)
+        AnimatedVisibility(
+            visible = showChrome || doodleMode || searchActive,
+            enter = slideInVertically { -it } + fadeIn(),
+            exit = slideOutVertically { -it } + fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            when {
+                doodleMode -> {
+                    DriveDoodleTopBar(
+                        canUndo = undoStack.isNotEmpty(),
+                        canRedo = redoStack.isNotEmpty(),
+                        hasAnyStrokes = hasAnyDoodles,
+                        saving = savingDoodles,
+                        onClose = ::exitDoodleAttempt,
+                        onUndo = ::performUndo,
+                        onRedo = ::performRedo,
+                        onClearCurrentPage = { clearPageDoodles(currentVisiblePage) },
+                        onSaveCopy = { triggerSaveDoodles(saveAsCopy = true) },
+                        onSaveOverwrite = { triggerSaveDoodles(saveAsCopy = false) }
+                    )
+                }
+
+                searchActive -> {
+                    TopAppBar(
+                        title = {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { q ->
+                                    searchQuery = q
+                                    scope.launch {
+                                        val hits = engine.searchPagesForText(file, q)
+                                        searchMatches = hits
+                                        currentMatchCursor = 0
+                                        hits.firstOrNull()?.let { listState.animateScrollToItem(it) }
+                                    }
+                                },
+                                placeholder = { Text("Find in PDF") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = {
+                                    scope.launch {
+                                        val hits = engine.searchPagesForText(file, searchQuery)
+                                        searchMatches = hits
+                                        currentMatchCursor = 0
+                                        hits.firstOrNull()?.let { listState.animateScrollToItem(it) }
+                                    }
+                                }),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = glass.glassSurfaceElevated,
+                                    unfocusedContainerColor = glass.glassSurface,
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = glass.glassBorder
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("drive_search_input")
+                            )
+                        },
+                        navigationIcon = {
+                            MonkSquircleIconButton(
+                                onClick = {
+                                    searchActive = false
+                                    searchQuery = ""
+                                    searchMatches = emptyList()
+                                },
+                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Close find",
+                                modifier = Modifier.padding(start = 6.dp)
+                            )
+                        },
+                        actions = {
+                            if (searchMatches.isNotEmpty()) {
+                                Text(
+                                    text = "${currentMatchCursor + 1}/${searchMatches.size}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        currentMatchCursor = if (currentMatchCursor > 0) currentMatchCursor - 1 else searchMatches.lastIndex
+                                        scope.launch { listState.animateScrollToItem(searchMatches[currentMatchCursor]) }
+                                    }
+                                ) {
+                                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Previous match")
+                                }
+                                IconButton(
+                                    onClick = {
+                                        currentMatchCursor = (currentMatchCursor + 1) % searchMatches.size
+                                        scope.launch { listState.animateScrollToItem(searchMatches[currentMatchCursor]) }
+                                    }
+                                ) {
+                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Next match")
+                                }
+                            } else if (searchQuery.isNotBlank()) {
+                                IconButton(onClick = { searchQuery = ""; searchMatches = emptyList() }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = glass.navIslandSurface.copy(alpha = 0.96f)
+                        )
+                    )
+                }
+
+                else -> {
+                    TopAppBar(
+                        title = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = MonkUiIcons.PdfScroll,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = activeDoc.fileName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        },
+                        navigationIcon = {
+                            MonkSquircleIconButton(
+                                onClick = onBack,
+                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                modifier = Modifier
+                                    .padding(start = 6.dp)
+                                    .testTag("reader_back")
+                            )
+                        },
+                        actions = {
+                            if (!activeDoc.isEncrypted) {
+                                MonkSquircleIconButton(
+                                    onClick = { searchActive = true },
+                                    icon = Icons.Rounded.Search,
+                                    contentDescription = "Find in PDF",
+                                    modifier = Modifier.testTag("reader_find")
+                                )
+                            }
+                            MonkSquircleIconButton(
+                                onClick = { onToggleNightInvert(!nightInvert) },
+                                icon = Icons.Rounded.Brightness4,
+                                contentDescription = "Night Reading Invert",
+                                active = nightInvert,
+                                modifier = Modifier.testTag("reader_night_invert")
+                            )
+                            Box(modifier = Modifier.padding(end = 6.dp)) {
+                                MonkSquircleIconButton(
+                                    onClick = { overflowOpen = true },
+                                    icon = Icons.Rounded.MoreVert,
+                                    contentDescription = "More options",
+                                    modifier = Modifier.testTag("reader_more_menu")
+                                )
+                                DropdownMenu(
+                                    expanded = overflowOpen,
+                                    onDismissRequest = { overflowOpen = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Save to App Folder") },
+                                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            overflowOpen = false
+                                            saveToFolderOpen = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Share") },
+                                        leadingIcon = { Icon(MonkUiIcons.LotusShare, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            overflowOpen = false
+                                            onShare(activeDoc)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Save to Downloads") },
+                                        leadingIcon = { Icon(MonkUiIcons.ScrollDownload, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            overflowOpen = false
+                                            onSaveToDownloads(activeDoc)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Extract text") },
+                                        leadingIcon = { Icon(Icons.Rounded.TextSnippet, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            overflowOpen = false
+                                            scope.launch {
+                                                val text = runCatching { engine.extractText(file) }
+                                                    .getOrElse { "Encrypted or scanned PDF. Try Unlock or Offline OCR." }
+                                                extractedTextDialog = text.ifBlank { "No embedded text found. Use Offline OCR tool." }
+                                            }
+                                        }
+                                    )
+                                    HorizontalDivider()
+                                    val quickTools = if (activeDoc.isEncrypted) {
+                                        listOf(PdfToolType.UNLOCK)
+                                    } else {
+                                        listOf(
+                                            PdfToolType.SPLIT,
+                                            PdfToolType.ORGANIZE,
+                                            PdfToolType.SIGN,
+                                            PdfToolType.WATERMARK,
+                                            PdfToolType.COMPRESS,
+                                            PdfToolType.OCR_SCAN,
+                                            PdfToolType.PROTECT,
+                                            PdfToolType.PDF_TO_DOCS
+                                        )
+                                    }
+                                    quickTools.forEach { t ->
+                                        DropdownMenuItem(
+                                            text = { Text("Open in ${t.title}") },
+                                            onClick = {
+                                                overflowOpen = false
+                                                onOpenToolWithDoc(t, activeDoc.id)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = glass.navIslandSurface.copy(alpha = 0.94f)
+                        )
+                    )
+                }
+            }
+        }
+
+        // Google Drive Signature Bottom-Right Floating Doodle / Annotate Button
+        if (!activeDoc.isEncrypted) {
+            AnimatedVisibility(
+                visible = showChrome && !doodleMode,
+                enter = fadeIn() + slideInVertically { it },
+                exit = fadeOut() + slideOutVertically { it },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(end = 18.dp, bottom = 20.dp)
+            ) {
+                Surface(
+                    onClick = {
+                        doodleMode = true
+                        doodleTool = DriveDoodleTool.PEN
+                        zoomScale = 1f
+                        panOffset = Offset.Zero
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    shadowElevation = 10.dp,
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .shadow(12.dp, RoundedCornerShape(18.dp), spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                        .testTag("drive_doodle_fab")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .background(
+                                Brush.linearGradient(listOf(Color(0xFFFF7A29), Color(0xFFE04900))),
+                                RoundedCornerShape(18.dp)
+                            )
+                            .padding(horizontal = 18.dp, vertical = 14.dp)
+                    ) {
+                        Icon(
+                            imageVector = MonkUiIcons.CalligraphyNib,
+                            contentDescription = "Add doodle",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = "Doodle",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+
+        // Google Drive Bottom Floating Doodle Toolbar (Pen / Highlight / Eraser / Scroll + Colors + Width)
+        DriveDoodleBottomDock(
+            visible = doodleMode,
+            activeTool = doodleTool,
+            penColor = doodleColor,
+            strokeWidthFraction = doodleWidthFrac,
+            onSelectTool = { doodleTool = it },
+            onSelectColor = { doodleColor = it },
+            onSelectWidth = { doodleWidthFrac = it },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+
+    if (jumpToPageDialogOpen) {
+        var pageInput by remember { mutableStateOf("${currentVisiblePage + 1}") }
+        AlertDialog(
+            onDismissRequest = { jumpToPageDialogOpen = false },
+            title = { Text("Go to page") },
+            text = {
+                OutlinedTextField(
+                    value = pageInput,
+                    onValueChange = { s -> pageInput = s.filter { it.isDigit() } },
+                    label = { Text("Page (1 - $pageCount)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                MonkPrimaryButton(
+                    onClick = {
+                        val target = (pageInput.toIntOrNull() ?: 1).coerceIn(1, pageCount) - 1
+                        jumpToPageDialogOpen = false
+                        scope.launch { listState.scrollToItem(target) }
+                    },
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                ) { Text("Jump") }
+            },
+            dismissButton = {
+                TextButton(onClick = { jumpToPageDialogOpen = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (discardDoodlePrompt) {
+        AlertDialog(
+            onDismissRequest = { discardDoodlePrompt = false },
+            title = { Text("Discard unsaved doodles?") },
+            text = { Text("Your handwritten doodles on this PDF haven't been saved yet.") },
+            confirmButton = {
+                MonkPrimaryButton(
+                    onClick = {
+                        discardDoodlePrompt = false
+                        strokesByPage.clear()
+                        undoStack.clear()
+                        redoStack.clear()
+                        doodleMode = false
+                    },
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                ) { Text("Discard") }
+            },
+            dismissButton = {
+                TextButton(onClick = { discardDoodlePrompt = false }) { Text("Keep Editing") }
+            }
+        )
+    }
+
+    if (saveToFolderOpen) {
+        SaveToAppFolderDialog(
+            title = "Save in App Folder",
+            fileNameHint = activeDoc.fileName,
+            folders = folders,
+            currentFolder = activeDoc.folderName,
+            allowCopyVsMove = true,
+            onDismiss = { saveToFolderOpen = false },
+            onConfirm = { targetFolder, saveAsCopy ->
+                saveToFolderOpen = false
+                onSaveToAppFolder(activeDoc, targetFolder, saveAsCopy)
+            }
+        )
+    }
+
+    extractedTextDialog?.let { content ->
+        AlertDialog(
+            onDismissRequest = { extractedTextDialog = null },
+            title = { Text("Extracted PDF Text") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(content, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                MonkPrimaryButton(
+                    onClick = { extractedTextDialog = null },
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                ) { Text("Close") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun DriveFastScrollThumb(
+    currentPage: Int,
+    pageCount: Int,
+    onScrubToPage: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var dragging by remember { mutableStateOf(false) }
+    var trackHeightPx by remember { mutableFloatStateOf(1f) }
+    val density = LocalDensity.current
+    val fraction = if (pageCount > 1) currentPage.toFloat() / (pageCount - 1).toFloat() else 0f
+    val glass = LocalMonkGlass.current
+
+    Box(
+        modifier = modifier
+            .width(48.dp)
+            .onSizeChanged { trackHeightPx = it.height.coerceAtLeast(1).toFloat() }
+            .pointerInput(pageCount) {
+                detectVerticalDragGestures(
+                    onDragStart = { dragging = true },
+                    onDragEnd = { dragging = false },
+                    onDragCancel = { dragging = false },
+                    onVerticalDrag = { change, _ ->
+                        change.consume()
+                        val frac = (change.position.y / trackHeightPx).coerceIn(0f, 1f)
+                        val target = (frac * (pageCount - 1)).roundToInt().coerceIn(0, pageCount - 1)
+                        onScrubToPage(target)
+                    }
+                )
+            }
+    ) {
+        val thumbHeightPx = with(density) { 42.dp.toPx() }
+        val offsetY = ((trackHeightPx - thumbHeightPx) * fraction).roundToInt().coerceAtLeast(0)
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset { IntOffset(0, offsetY) }
+                .padding(end = 6.dp)
+        ) {
+            if (dragging) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.padding(end = 6.dp)
+                ) {
+                    Text(
+                        text = "${currentPage + 1} / $pageCount",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            Surface(
+                shape = CircleShape,
+                color = if (dragging) MaterialTheme.colorScheme.primary else glass.navIslandSurface.copy(alpha = 0.92f),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .size(width = 16.dp, height = 42.dp)
+                    .border(1.dp, glass.glassBorder, CircleShape)
+            ) {}
+        }
+    }
+}

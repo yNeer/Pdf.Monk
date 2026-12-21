@@ -1,0 +1,728 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.local.VaultEntity
+import com.example.data.support.PackInstallState
+import com.example.data.support.SupportPackItem
+import com.example.pdf.MonkRole
+import com.example.pdf.PdfToolType
+import com.example.ui.components.GlassBentoCard
+import com.example.ui.components.MonkIconBadge
+import com.example.ui.components.MonkSearchPill
+import com.example.ui.components.MonkTagBadge
+import com.example.ui.components.MonkUiIcons
+import com.example.ui.components.PlayfulBabyMonkVector
+import com.example.ui.components.formatBytes
+import com.example.ui.theme.InfoCobalt
+import com.example.ui.theme.LocalMonkGlass
+import com.example.ui.theme.MonkAmberAccent
+import com.example.ui.theme.MonkOrangeDeep
+import com.example.ui.theme.MonkOrangePrimary
+import com.example.ui.theme.MonkOrangeVibrant
+import com.example.ui.theme.SuccessEmerald
+
+@Composable
+fun HomeScreen(
+    documents: List<VaultEntity>,
+    folders: List<String>,
+    supportPacks: List<SupportPackItem>,
+    onOpenTool: (PdfToolType) -> Unit,
+    onOpenReader: (Long) -> Unit,
+    onImportPdf: () -> Unit,
+    onOpenAllTools: () -> Unit,
+    onOpenSupportPacks: () -> Unit,
+    onOpenVault: (String?) -> Unit,
+    onOpenMcpConnector: () -> Unit = {},
+    contentPadding: PaddingValues
+) {
+    val installedPacks = supportPacks.count { it.state == PackInstallState.INSTALLED }
+    val pagerState = rememberPagerState(pageCount = { 3 })
+    var homeSearch by remember { mutableStateOf("") }
+    val glass = LocalMonkGlass.current
+
+    val quickMatches = remember(documents, homeSearch) {
+        val q = homeSearch.trim().lowercase()
+        if (q.isEmpty()) emptyList()
+        else documents.filter {
+            it.fileName.lowercase().contains(q) ||
+                it.folderName.lowercase().contains(q) ||
+                it.actionTag.lowercase().contains(q)
+        }
+    }
+
+    val quickAccessDocs = remember(documents) {
+        documents.filter { it.isFavorite || it.folderName.equals("Quick Access", ignoreCase = true) }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = contentPadding.calculateTopPadding() + 8.dp,
+            bottom = contentPadding.calculateBottomPadding() + 100.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(204.dp)
+                    .shadow(
+                        elevation = 18.dp,
+                        shape = RoundedCornerShape(30.dp),
+                        ambientColor = MonkOrangePrimary.copy(alpha = 0.34f),
+                        spotColor = MonkOrangePrimary.copy(alpha = 0.38f)
+                    )
+                    .clip(RoundedCornerShape(30.dp))
+                    .border(
+                        width = 1.2.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.60f),
+                                Color.White.copy(alpha = 0.16f)
+                            )
+                        ),
+                        shape = RoundedCornerShape(30.dp)
+                    )
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_hero_monk_banner),
+                    contentDescription = "PDF Monk Studio Banner",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    MonkOrangeDeep.copy(alpha = 0.92f),
+                                    MonkOrangePrimary.copy(alpha = 0.66f),
+                                    Color.Black.copy(alpha = 0.18f)
+                                )
+                            )
+                        )
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.22f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.40f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "19 TOOLS  •  100% OFFLINE",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White
+                            )
+                        }
+                        Text(
+                            text = "Every PDF tool,\nin one calm vault.",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = Color.White
+                        )
+                        Row(
+                            modifier = Modifier
+                                .shadow(8.dp, RoundedCornerShape(22.dp))
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(Color.White)
+                                .border(1.dp, Color.White, RoundedCornerShape(22.dp))
+                                .clickable(onClick = onImportPdf)
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .testTag("home_import_pdf_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Icon(
+                                imageVector = MonkUiIcons.PdfScroll,
+                                contentDescription = "Save or Open PDF",
+                                tint = MonkOrangeDeep,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                "Save & Open PDF",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MonkOrangeDeep,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .size(106.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(Color.White.copy(alpha = 0.34f), Color.Transparent)
+                                    )
+                                )
+                        )
+                        PlayfulBabyMonkVector(
+                            role = MonkRole.MEDITATE_READER,
+                            size = 116.dp
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            MonkSearchPill(
+                value = homeSearch,
+                onValueChange = { homeSearch = it },
+                placeholder = "Quick search saved PDFs & app folders...",
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "home_quick_search_input"
+            )
+        }
+
+        if (homeSearch.isNotBlank()) {
+            if (quickMatches.isEmpty()) {
+                item {
+                    GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                        Text(
+                            text = "No saved app files match \"$homeSearch\".",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            } else {
+                items(quickMatches.take(6), key = { "search_${it.id}" }) { doc ->
+                    GlassBentoCard(
+                        onClick = { onOpenReader(doc.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 18.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MonkIconBadge(
+                                icon = if (doc.isEncrypted) MonkUiIcons.TempleLock else MonkUiIcons.PdfScroll,
+                                contentDescription = null,
+                                size = 40.dp,
+                                iconSize = 19.dp
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(doc.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${doc.folderName}  |  ${doc.pageCount}p  |  ${formatBytes(doc.sizeBytes)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            MonkTagBadge(text = doc.folderName)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Quick Access & App Folders", style = MaterialTheme.typography.titleLarge)
+                    TextButton(
+                        onClick = { onOpenVault(null) },
+                        modifier = Modifier.testTag("home_folders_all_button")
+                    ) {
+                        Text("Manage")
+                    }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(folders) { folder ->
+                        val isQuick = folder.equals("Quick Access", ignoreCase = true)
+                        val count = if (isQuick) quickAccessDocs.size else documents.count { it.folderName.equals(folder, ignoreCase = true) }
+                        FilterChip(
+                            selected = isQuick,
+                            onClick = { onOpenVault(folder) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isQuick) Icons.Rounded.Star else Icons.Rounded.Folder,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("$folder ($count)") },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White,
+                                selectedLeadingIconColor = Color.White
+                            ),
+                            modifier = Modifier.testTag("home_folder_chip_${folder.lowercase().replace(' ', '_')}")
+                        )
+                    }
+                }
+                if (quickAccessDocs.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(quickAccessDocs.take(6), key = { "qa_${it.id}" }) { qaDoc ->
+                            GlassBentoCard(
+                                onClick = { onOpenReader(qaDoc.id) },
+                                cornerRadius = 16.dp,
+                                modifier = Modifier.width(196.dp),
+                                testTag = "home_quick_access_doc_${qaDoc.id}"
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    MonkIconBadge(
+                                        icon = MonkUiIcons.PdfScroll,
+                                        contentDescription = null,
+                                        size = 36.dp,
+                                        iconSize = 18.dp
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(qaDoc.fileName, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${qaDoc.folderName} • ${qaDoc.pageCount}p", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HorizontalPager(
+                    state = pagerState,
+                    pageSpacing = 12.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) { page ->
+                    when (page) {
+                        0 -> GlassBentoCard(
+                            onClick = onOpenSupportPacks,
+                            elevated = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "carousel_support_packs"
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                PlayfulBabyMonkVector(role = MonkRole.PACKS_CARRIER, size = 64.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    MonkTagBadge(text = "$installedPacks/${supportPacks.size} PACKS READY")
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("One-Click Support Packs", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = "Download MIT fonts, templates & sample PDFs offline.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                MonkIconBadge(
+                                    icon = MonkUiIcons.ScrollDownload,
+                                    contentDescription = "Open Support Packs",
+                                    size = 42.dp,
+                                    iconSize = 20.dp
+                                )
+                            }
+                        }
+
+                        1 -> {
+                            val latest = documents.firstOrNull()
+                            GlassBentoCard(
+                                onClick = {
+                                    if (latest != null) onOpenReader(latest.id) else onOpenVault(null)
+                                },
+                                elevated = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "carousel_resume_pdf"
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    PlayfulBabyMonkVector(role = MonkRole.OCR_DETECTIVE, size = 64.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        MonkTagBadge(text = "QUICK RESUME")
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = latest?.fileName ?: "Your Offline Vault",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (latest != null) {
+                                                "${latest.pageCount} pages - ${formatBytes(latest.sizeBytes)} - Tap to read"
+                                            } else {
+                                                "Import or create your first PDF document"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    MonkIconBadge(
+                                        icon = Icons.AutoMirrored.Rounded.ArrowForward,
+                                        contentDescription = "Resume",
+                                        size = 42.dp,
+                                        iconSize = 20.dp
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> GlassBentoCard(
+                            onClick = { onOpenTool(PdfToolType.SIGN) },
+                            elevated = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "carousel_sign_pdf"
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                PlayfulBabyMonkVector(role = MonkRole.SIGN_SCRIBE, size = 64.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    MonkTagBadge(text = "INK & SECURITY")
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("Sign, Watermark & AES-128 Lock", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = "Sketch crisp signatures or lock files with zero cloud upload.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2
+                                    )
+                                }
+                                MonkIconBadge(
+                                    icon = MonkUiIcons.CalligraphyNib,
+                                    contentDescription = "Sign & Security Tools",
+                                    size = 42.dp,
+                                    iconSize = 20.dp
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(3) { idx ->
+                        val active = pagerState.currentPage == idx
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 3.dp)
+                                .size(width = if (active) 22.dp else 7.dp, height = 7.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outline
+                                )
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Core Studio Tools", style = MaterialTheme.typography.titleLarge)
+                TextButton(
+                    onClick = onOpenAllTools,
+                    modifier = Modifier.testTag("home_all_tools_button")
+                ) {
+                    Text("All 19 Tools")
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+
+        item {
+            val topTools = listOf(
+                PdfToolType.MERGE,
+                PdfToolType.SPLIT,
+                PdfToolType.IMAGES_TO_PDF,
+                PdfToolType.DOC_TO_PDF
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                topTools.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { tool ->
+                            GlassBentoCard(
+                                onClick = { onOpenTool(tool) },
+                                modifier = Modifier.weight(1f),
+                                testTag = "home_bento_${tool.name.lowercase()}"
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    horizontalAlignment = Alignment.Start
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        PlayfulBabyMonkVector(role = tool.monkRole, size = 62.dp)
+                                        MonkTagBadge(text = tool.badge)
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = tool.shortTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = tool.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            val moreTools = listOf(
+                PdfToolType.COMPRESS,
+                PdfToolType.PDF_TO_DOCS,
+                PdfToolType.OCR_SCAN,
+                PdfToolType.PROTECT
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                moreTools.forEach { tool ->
+                    GlassBentoCard(
+                        onClick = { onOpenTool(tool) },
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = 18.dp,
+                        testTag = "home_mini_${tool.name.lowercase()}"
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp, horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            PlayfulBabyMonkVector(role = tool.monkRole, size = 46.dp, animate = false)
+                            Text(
+                                text = tool.shortTitle,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            GlassBentoCard(
+                onClick = onOpenMcpConnector,
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 20.dp,
+                elevated = true,
+                testTag = "home_open_mcp_connector_card"
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MonkIconBadge(
+                        icon = MonkUiIcons.BridgeLink,
+                        contentDescription = "MCP Connector",
+                        size = 42.dp,
+                        iconSize = 20.dp
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Local MCP Connector", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Zero-dependency JSON-RPC 2.0 server & client (no domain needed)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    MonkTagBadge(text = "MCP", accent = InfoCobalt)
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Recent in Vault", style = MaterialTheme.typography.titleLarge)
+                TextButton(
+                    onClick = { onOpenVault(null) },
+                    modifier = Modifier.testTag("home_open_vault_button")
+                ) {
+                    Text("View All (${documents.size})")
+                }
+            }
+        }
+
+        if (documents.isEmpty()) {
+            item {
+                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        PlayfulBabyMonkVector(role = MonkRole.MEDITATE_READER, size = 56.dp)
+                        Text(
+                            text = "No documents yet. Tap Save & Open PDF above or create one in Tools.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            items(documents.take(3).size) { index ->
+                val doc = documents[index]
+                GlassBentoCard(
+                    onClick = { onOpenReader(doc.id) },
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 20.dp,
+                    testTag = "home_recent_doc_${doc.id}"
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        MonkIconBadge(
+                            icon = if (doc.isEncrypted) MonkUiIcons.TempleLock else MonkUiIcons.PdfScroll,
+                            contentDescription = null
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = doc.fileName,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${doc.folderName}  |  ${doc.pageCount} pages  |  ${formatBytes(doc.sizeBytes)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        MonkTagBadge(text = doc.actionTag)
+                    }
+                }
+            }
+        }
+    }
+}

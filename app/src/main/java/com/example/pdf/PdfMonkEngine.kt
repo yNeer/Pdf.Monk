@@ -1,0 +1,829 @@
+package com.example.pdf
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
+import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
+import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
+import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
+import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.util.Matrix
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+enum class ScanFilterMode(val label: String) {
+    ORIGINAL("Original Color"),
+    MAGIC_CONTRAST("Scan Contrast"),
+    GRAYSCALE("Crisp Grayscale"),
+    BLACK_WHITE("High-Contrast B&W")
+}
+
+enum class PageNumberPosition(val label: String) {
+    BOTTOM_CENTER("Bottom Center"),
+    BOTTOM_RIGHT("Bottom Right"),
+    TOP_RIGHT("Top Right")
+}
+
+data class PdfMetadataInfo(
+    val pageCount: Int,
+    val isEncrypted: Boolean,
+    val pdfVersion: Float,
+    val title: String,
+    val author: String,
+    val subject: String,
+    val keywords: String,
+    val creator: String,
+    val fileSizeBytes: Long,
+    val pageWidthPt: Float,
+    val pageHeightPt: Float
+)
+
+data class PdfComparisonResult(
+    val leftName: String,
+    val rightName: String,
+    val leftPages: Int,
+    val rightPages: Int,
+    val addedLines: List<String>,
+    val removedLines: List<String>,
+    val unchangedCount: Int
+)
+
+data class DoodleStroke(
+    val pageIndex: Int,
+    val points: List<Pair<Float, Float>>,
+    val colorArgb: Int,
+    val strokeWidthFraction: Float,
+    val isHighlighter: Boolean = false
+)
+
+class PdfMonkEngine(private val context: Context) {
+
+    private val renderMutex = Mutex()
+
+    suspend fun getPageCount(file: File): Int = withContext(Dispatchers.IO) {
+        runCatching {
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer -> renderer.pageCount }
+            }
+        }.getOrElse {
+            runCatching {
+                PDDocument.load(file).use { it.numberOfPages }
+            }.getOrDefault(0)
+        }
+    }
+
+    suspend fun renderPageBitmap(
+        file: File,
+        pageIndex: Int,
+        maxWidthPx: Int = 1400,
+        nightInvert: Boolean = false
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        renderMutex.withLock {
+            runCatching {
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                    PdfRenderer(pfd).use { renderer ->
+                        if (pageIndex !in 0 until renderer.pageCount) return@withContext null
+                        renderer.openPage(pageIndex).use { page ->
+                            val scale = maxWidthPx.toFloat() / page.width.coerceAtLeast(1)
+                            val w = (page.width * scale).toInt().coerceIn(120, 2400)
+                            val h = (page.height * scale).toInt().coerceIn(120, 3200)
+                            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            val canvas = Canvas(bmp)
+                            canvas.drawColor(android.graphics.Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            if (nightInvert) invertBitmap(bmp) else bmp
+                        }
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+
+    suspend fun mergePdfs(
+        sourceFiles: List<File>,
+        outputFile: File,
+        onProgress: (Float) -> Unit = {}
+    ): Int = withContext(Dispatchers.IO) {
+        require(sourceFiles.size >= 2) { "Select at least 2 PDF files to merge." }
+        val merger = PDFMergerUtility()
+        sourceFiles.forEachIndexed { idx, file ->
+            merger.addSource(file)
+            onProgress((idx + 1).toFloat() / (sourceFiles.size + 1))
+        }
+        merger.destinationFileName = outputFile.absolutePath
+        merger.mergeDocuments(MemoryUsageSetting.setupMainMemoryOnly())
+        onProgress(1f)
+        getPageCount(outputFile)
+    }
+
+    suspend fun splitByRanges(
+        sourceFile: File,
+        rangeSpec: String,
+        outputDir: File,
+        baseName: String
+    ): List<File> = withContext(Dispatchers.IO) {
+        val doc = PDDocument.load(sourceFile)
+        val total = doc.numberOfPages
+        val groups = parseRangeGroups(rangeSpec, total)
+        require(groups.isNotEmpty()) { "Invalid page range. Example: 1-3, 4, 5-7" }
+
+        val created = mutableListOf<File>()
+        groups.forEachIndexed { idx, pages ->
+            val outDoc = PDDocument()
+            pages.forEach { oneBased ->
+                outDoc.addPage(outDoc.importPage(doc.getPage(oneBased - 1)))
+            }
+            val outFile = File(outputDir, "${baseName}_part${idx + 1}_p${pages.first()}-${pages.last()}.pdf")
+            outDoc.save(outFile)
+            outDoc.close()
+            created.add(outFile)
+        }
+        doc.close()
+        created
+    }
+
+    suspend fun splitEveryNPages(
+        sourceFile: File,
+        pagesPerFile: Int,
+        outputDir: File,
+        baseName: String
+    ): List<File> = withContext(Dispatchers.IO) {
+        val n = pagesPerFile.coerceAtLeast(1)
+        val doc = PDDocument.load(sourceFile)
+        val total = doc.numberOfPages
+        val created = mutableListOf<File>()
+        var start = 0
+        var part = 1
+        while (start < total) {
+            val end = (start + n).coerceAtMost(total)
+            val outDoc = PDDocument()
+            for (i in start until end) {
+                outDoc.addPage(outDoc.importPage(doc.getPage(i)))
+            }
+            val outFile = File(outputDir, "${baseName}_split_${part}.pdf")
+            outDoc.save(outFile)
+            outDoc.close()
+            created.add(outFile)
+            start = end
+            part++
+        }
+        doc.close()
+        created
+    }
+
+    data class PageTransform(
+        val originalIndex: Int,
+        val extraRotationDegrees: Int = 0
+    )
+
+    suspend fun organizePages(
+        sourceFile: File,
+        transforms: List<PageTransform>,
+        outputFile: File
+    ): Int = withContext(Dispatchers.IO) {
+        require(transforms.isNotEmpty()) { "At least one page must remain." }
+        val src = PDDocument.load(sourceFile)
+        val out = PDDocument()
+        for (item in transforms) {
+            val page = src.getPage(item.originalIndex)
+            val imported = out.importPage(page)
+            if (item.extraRotationDegrees != 0) {
+                imported.rotation = (imported.rotation + item.extraRotationDegrees) % 360
+            }
+        }
+        val count = out.numberOfPages
+        out.save(outputFile)
+        out.close()
+        src.close()
+        count
+    }
+
+    suspend fun imagesToPdf(
+        imageUris: List<Uri>,
+        outputFile: File,
+        pageSize: PDRectangle?,
+        filterMode: ScanFilterMode,
+        jpegQuality: Int,
+        onProgress: (Float) -> Unit = {}
+    ): Int = withContext(Dispatchers.IO) {
+        require(imageUris.isNotEmpty()) { "Pick at least one image." }
+        val doc = PDDocument()
+        imageUris.forEachIndexed { idx, uri ->
+            val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                ?: throw IllegalStateException("Could not decode image #${idx + 1}")
+            val processed = applyScanFilter(raw, filterMode)
+            val targetRect = pageSize ?: PDRectangle(processed.width.toFloat(), processed.height.toFloat())
+            val page = PDPage(targetRect)
+            doc.addPage(page)
+
+            val pdImage = if (jpegQuality >= 98) {
+                LosslessFactory.createFromImage(doc, processed)
+            } else {
+                JPEGFactory.createFromImage(doc, processed, jpegQuality / 100f)
+            }
+
+            val margin = if (pageSize == null) 0f else 24f
+            val availW = targetRect.width - margin * 2
+            val availH = targetRect.height - margin * 2
+            val scale = minOf(availW / processed.width, availH / processed.height)
+            val drawW = processed.width * scale
+            val drawH = processed.height * scale
+            val x = (targetRect.width - drawW) / 2f
+            val y = (targetRect.height - drawH) / 2f
+
+            PDPageContentStream(doc, page).use { cs ->
+                cs.drawImage(pdImage, x, y, drawW, drawH)
+            }
+            if (processed !== raw) processed.recycle()
+            raw.recycle()
+            onProgress((idx + 1).toFloat() / imageUris.size)
+        }
+        val count = doc.numberOfPages
+        doc.save(outputFile)
+        doc.close()
+        count
+    }
+
+    suspend fun pdfToImagesZip(
+        sourceFile: File,
+        outputZip: File,
+        asPng: Boolean = true,
+        dpiWidth: Int = 1400,
+        onProgress: (Float) -> Unit = {}
+    ): Int = withContext(Dispatchers.IO) {
+        var exported = 0
+        ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                val total = renderer.pageCount
+                ZipOutputStream(FileOutputStream(outputZip)).use { zos ->
+                    for (i in 0 until total) {
+                        renderer.openPage(i).use { page ->
+                            val scale = dpiWidth.toFloat() / page.width.coerceAtLeast(1)
+                            val w = (page.width * scale).toInt().coerceIn(200, 2400)
+                            val h = (page.height * scale).toInt().coerceIn(200, 3200)
+                            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            Canvas(bmp).drawColor(android.graphics.Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                            val ext = if (asPng) "png" else "jpg"
+                            val fmt = if (asPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                            zos.putNextEntry(ZipEntry("page_${i + 1}.$ext"))
+                            val baos = ByteArrayOutputStream()
+                            bmp.compress(fmt, 92, baos)
+                            zos.write(baos.toByteArray())
+                            zos.closeEntry()
+                            bmp.recycle()
+                            exported++
+                            onProgress((i + 1).toFloat() / total)
+                        }
+                    }
+                }
+            }
+        }
+        exported
+    }
+
+    suspend fun extractText(sourceFile: File, password: String? = null): String = withContext(Dispatchers.IO) {
+        val doc = if (password.isNullOrEmpty()) PDDocument.load(sourceFile) else PDDocument.load(sourceFile, password)
+        val text = PDFTextStripper().getText(doc)
+        doc.close()
+        text
+    }
+
+    suspend fun searchPagesForText(sourceFile: File, query: String): List<Int> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return@withContext emptyList()
+        val matches = mutableListOf<Int>()
+        PDDocument.load(sourceFile).use { doc ->
+            val stripper = PDFTextStripper()
+            for (pageOneBased in 1..doc.numberOfPages) {
+                stripper.startPage = pageOneBased
+                stripper.endPage = pageOneBased
+                val pageText = stripper.getText(doc)
+                if (pageText.contains(trimmed, ignoreCase = true)) {
+                    matches.add(pageOneBased - 1)
+                }
+            }
+        }
+        matches
+    }
+
+    suspend fun burnDoodlesToPdf(
+        sourceFile: File,
+        outputFile: File,
+        strokesByPage: Map<Int, List<DoodleStroke>>
+    ): Int = withContext(Dispatchers.IO) {
+        val doc = PDDocument.load(sourceFile)
+        val opaqueGs = PDExtendedGraphicsState().apply { strokingAlphaConstant = 1.0f }
+        val highlighterGs = PDExtendedGraphicsState().apply { strokingAlphaConstant = 0.36f }
+
+        strokesByPage.forEach { (pageIdx, strokes) ->
+            if (strokes.isEmpty() || pageIdx !in 0 until doc.numberOfPages) return@forEach
+            val page = doc.getPage(pageIdx)
+            val box = page.cropBox ?: page.mediaBox
+            val rot = ((page.rotation % 360) + 360) % 360
+            val visualWidthPt = if (rot == 90 || rot == 270) box.height else box.width
+
+            fun mapPoint(nx: Float, ny: Float): Pair<Float, Float> {
+                val cx = nx.coerceIn(0f, 1f)
+                val cy = ny.coerceIn(0f, 1f)
+                return when (rot) {
+                    90 -> (box.lowerLeftX + cy * box.width) to (box.lowerLeftY + cx * box.height)
+                    180 -> (box.lowerLeftX + (1f - cx) * box.width) to (box.lowerLeftY + cy * box.height)
+                    270 -> (box.lowerLeftX + (1f - cy) * box.width) to (box.lowerLeftY + (1f - cx) * box.height)
+                    else -> (box.lowerLeftX + cx * box.width) to (box.lowerLeftY + (1f - cy) * box.height)
+                }
+            }
+
+            PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+                cs.setLineCapStyle(1)
+                cs.setLineJoinStyle(1)
+                strokes.forEach { stroke ->
+                    if (stroke.points.isEmpty()) return@forEach
+                    cs.setGraphicsStateParameters(if (stroke.isHighlighter) highlighterGs else opaqueGs)
+                    val r = android.graphics.Color.red(stroke.colorArgb) / 255f
+                    val g = android.graphics.Color.green(stroke.colorArgb) / 255f
+                    val b = android.graphics.Color.blue(stroke.colorArgb) / 255f
+                    cs.setStrokingColor(r, g, b)
+                    cs.setLineWidth((stroke.strokeWidthFraction * visualWidthPt).coerceAtLeast(0.8f))
+
+                    val first = mapPoint(stroke.points.first().first, stroke.points.first().second)
+                    cs.moveTo(first.first, first.second)
+                    if (stroke.points.size == 1) {
+                        cs.lineTo(first.first + 0.25f, first.second + 0.25f)
+                    } else {
+                        for (i in 1 until stroke.points.size) {
+                            val pt = mapPoint(stroke.points[i].first, stroke.points[i].second)
+                            cs.lineTo(pt.first, pt.second)
+                        }
+                    }
+                    cs.stroke()
+                }
+            }
+        }
+        val count = doc.numberOfPages
+        doc.save(outputFile)
+        doc.close()
+        count
+    }
+
+    suspend fun compressPdf(
+        sourceFile: File,
+        outputFile: File,
+        qualityPercent: Int,
+        dpiWidth: Int,
+        onProgress: (Float) -> Unit = {}
+    ): Int = withContext(Dispatchers.IO) {
+        val outDoc = PDDocument()
+        ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                val total = renderer.pageCount
+                for (i in 0 until total) {
+                    renderer.openPage(i).use { page ->
+                        val scale = dpiWidth.toFloat() / page.width.coerceAtLeast(1)
+                        val w = (page.width * scale).toInt().coerceIn(320, 1800)
+                        val h = (page.height * scale).toInt().coerceIn(320, 2400)
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        Canvas(bmp).drawColor(android.graphics.Color.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+
+                        val ptW = page.width.toFloat()
+                        val ptH = page.height.toFloat()
+                        val pdPage = PDPage(PDRectangle(ptW, ptH))
+                        outDoc.addPage(pdPage)
+                        val pdImg = JPEGFactory.createFromImage(outDoc, bmp, qualityPercent.coerceIn(20, 95) / 100f)
+                        PDPageContentStream(outDoc, pdPage).use { cs ->
+                            cs.drawImage(pdImg, 0f, 0f, ptW, ptH)
+                        }
+                        bmp.recycle()
+                        onProgress((i + 1).toFloat() / total)
+                    }
+                }
+            }
+        }
+        val count = outDoc.numberOfPages
+        outDoc.save(outputFile)
+        outDoc.close()
+        count
+    }
+
+    suspend fun flattenAndGrayscalePdf(
+        sourceFile: File,
+        outputFile: File,
+        grayscale: Boolean,
+        onProgress: (Float) -> Unit = {}
+    ): Int = withContext(Dispatchers.IO) {
+        val outDoc = PDDocument()
+        ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                val total = renderer.pageCount
+                for (i in 0 until total) {
+                    renderer.openPage(i).use { page ->
+                        val scale = 1240f / page.width.coerceAtLeast(1)
+                        val w = (page.width * scale).toInt().coerceIn(360, 1800)
+                        val h = (page.height * scale).toInt().coerceIn(360, 2400)
+                        val raw = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        Canvas(raw).drawColor(android.graphics.Color.WHITE)
+                        page.render(raw, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                        val finalBmp = if (grayscale) applyScanFilter(raw, ScanFilterMode.GRAYSCALE) else raw
+
+                        val pdPage = PDPage(PDRectangle(page.width.toFloat(), page.height.toFloat()))
+                        outDoc.addPage(pdPage)
+                        val pdImg = JPEGFactory.createFromImage(outDoc, finalBmp, 0.88f)
+                        PDPageContentStream(outDoc, pdPage).use { cs ->
+                            cs.drawImage(pdImg, 0f, 0f, page.width.toFloat(), page.height.toFloat())
+                        }
+                        if (finalBmp !== raw) finalBmp.recycle()
+                        raw.recycle()
+                        onProgress((i + 1).toFloat() / total)
+                    }
+                }
+            }
+        }
+        val count = outDoc.numberOfPages
+        outDoc.save(outputFile)
+        outDoc.close()
+        count
+    }
+
+    suspend fun encryptPdf(
+        sourceFile: File,
+        outputFile: File,
+        userPassword: String,
+        ownerPassword: String,
+        allowPrint: Boolean,
+        allowCopy: Boolean,
+        allowModify: Boolean
+    ): Int = withContext(Dispatchers.IO) {
+        val doc = PDDocument.load(sourceFile)
+        val ap = AccessPermission().apply {
+            setCanPrint(allowPrint)
+            setCanExtractContent(allowCopy)
+            setCanModify(allowModify)
+        }
+        val effectiveOwner = ownerPassword.ifBlank { userPassword }
+        val policy = StandardProtectionPolicy(effectiveOwner, userPassword, ap).apply {
+            encryptionKeyLength = 128
+        }
+        doc.protect(policy)
+        val count = doc.numberOfPages
+        doc.save(outputFile)
+        doc.close()
+        count
+    }
+
+    suspend fun unlockPdf(
+        sourceFile: File,
+        outputFile: File,
+        password: String
+    ): Int = withContext(Dispatchers.IO) {
+        val doc = PDDocument.load(sourceFile, password)
+        doc.isAllSecurityToBeRemoved = true
+        val count = doc.numberOfPages
+        doc.save(outputFile)
+        doc.close()
+        count
+    }
+
+    suspend fun stampWatermark(
+        sourceFile: File,
+        outputFile: File,
+        text: String,
+        opacity: Float,
+        angleDegrees: Float,
+        fontSize: Float
+    ): Int = withContext(Dispatchers.IO) {
+        val doc = PDDocument.load(sourceFile)
+        val font = PDType1Font.HELVETICA_BOLD
+        val gs = PDExtendedGraphicsState().apply {
+            nonStrokingAlphaConstant = opacity.coerceIn(0.08f, 0.95f)
+        }
+        for (page in doc.pages) {
+            val box = page.mediaBox
+            PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+                cs.setGraphicsStateParameters(gs)
+                cs.setFont(font, fontSize)
+                cs.setNonStrokingColor(0.95f, 0.35f, 0.08f)
+                val textWidth = font.getStringWidth(text) / 1000f * fontSize
+                val cx = box.width / 2f
+                val cy = box.height / 2f
+                cs.beginText()
+                val rad = Math.toRadians(angleDegrees.toDouble())
+                val matrix = Matrix.getRotateInstance(rad, cx - textWidth * 0.35f, cy)
+                cs.setTextMatrix(matrix)
+                cs.showText(text)
+                cs.endText()
+            }
+        }
+        val count = doc.numberOfPages
+        doc.save(outputFile)
+        doc.close()
+        count
+    }
+
+    suspend fun stampPageNumbers(
+        sourceFile: File,
+        outputFile: File,
+        headerText: String,
+        position: PageNumberPosition
+    ): Int = withContext(Dispatchers.IO) {
+        val doc = PDDocument.load(sourceFile)
+        val total = doc.numberOfPages
+        val font = PDType1Font.HELVETICA
+        doc.pages.forEachIndexed { idx, page ->
+            val box = page.mediaBox
+            val label = "Page ${idx + 1} of $total"
+            val labelWidth = font.getStringWidth(label) / 1000f * 10.5f
+            val (x, y) = when (position) {
+                PageNumberPosition.BOTTOM_CENTER -> (box.width - labelWidth) / 2f to 22f
+                PageNumberPosition.BOTTOM_RIGHT -> (box.width - labelWidth - 32f) to 22f
+                PageNumberPosition.TOP_RIGHT -> (box.width - labelWidth - 32f) to (box.height - 26f)
+            }
+            PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+                cs.beginText()
+                cs.setFont(font, 10.5f)
+                cs.setNonStrokingColor(0.28f, 0.22f, 0.18f)
+                cs.newLineAtOffset(x, y)
+                cs.showText(label)
+                cs.endText()
+
+                if (headerText.isNotBlank()) {
+                    cs.beginText()
+                    cs.setFont(font, 9.5f)
+                    cs.setNonStrokingColor(0.85f, 0.33f, 0.06f)
+                    cs.newLineAtOffset(32f, box.height - 26f)
+                    cs.showText(headerText)
+                    cs.endText()
+                }
+            }
+        }
+        doc.save(outputFile)
+        doc.close()
+        total
+    }
+
+    suspend fun stampBitmapOnPage(
+        sourceFile: File,
+        outputFile: File,
+        bitmap: Bitmap,
+        pageIndexZeroBased: Int,
+        normalizedX: Float,
+        normalizedY: Float,
+        widthFraction: Float
+    ): Int = withContext(Dispatchers.IO) {
+        val doc = PDDocument.load(sourceFile)
+        val safeIdx = pageIndexZeroBased.coerceIn(0, doc.numberOfPages - 1)
+        val page = doc.getPage(safeIdx)
+        val box = page.mediaBox
+        val drawW = box.width * widthFraction.coerceIn(0.10f, 0.65f)
+        val drawH = drawW * (bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1))
+        val x = (box.width - drawW) * normalizedX.coerceIn(0f, 1f)
+        val y = (box.height - drawH) * (1f - normalizedY.coerceIn(0f, 1f))
+        val pdImg = LosslessFactory.createFromImage(doc, bitmap)
+        PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+            cs.drawImage(pdImg, x, y, drawW, drawH)
+        }
+        val count = doc.numberOfPages
+        doc.save(outputFile)
+        doc.close()
+        count
+    }
+
+    fun generateQrBitmap(content: String, sizePx: Int = 512): Bitmap {
+        val hints = mapOf(EncodeHintType.MARGIN to 1)
+        val bitMatrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        for (x in 0 until sizePx) {
+            for (y in 0 until sizePx) {
+                bmp.setPixel(x, y, if (bitMatrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+            }
+        }
+        return bmp
+    }
+
+    suspend fun runOfflineOcr(
+        sourceFile: File,
+        onProgress: (Float) -> Unit = {}
+    ): String = withContext(Dispatchers.IO) {
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val sb = StringBuilder()
+        ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                val total = renderer.pageCount
+                for (i in 0 until total) {
+                    renderer.openPage(i).use { page ->
+                        val scale = 1400f / page.width.coerceAtLeast(1)
+                        val w = (page.width * scale).toInt().coerceIn(400, 2000)
+                        val h = (page.height * scale).toInt().coerceIn(400, 2800)
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        Canvas(bmp).drawColor(android.graphics.Color.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+
+                        val recognized = suspendCancellableCoroutine<String> { cont ->
+                            val inputImage = InputImage.fromBitmap(bmp, 0)
+                            recognizer.process(inputImage)
+                                .addOnSuccessListener { result -> cont.resume(result.text) }
+                                .addOnFailureListener { err -> cont.resumeWithException(err) }
+                        }
+                        bmp.recycle()
+                        sb.appendLine("=== Page ${i + 1} ===")
+                        sb.appendLine(recognized.ifBlank { "(No text detected on this page)" })
+                        sb.appendLine()
+                        onProgress((i + 1).toFloat() / total)
+                    }
+                }
+            }
+        }
+        recognizer.close()
+        sb.toString().trim()
+    }
+
+    suspend fun inspectMetadata(file: File): PdfMetadataInfo = withContext(Dispatchers.IO) {
+        try {
+            val doc = PDDocument.load(file)
+            val info = doc.documentInformation
+            val firstBox = if (doc.numberOfPages > 0) doc.getPage(0).mediaBox else PDRectangle.A4
+            val result = PdfMetadataInfo(
+                pageCount = doc.numberOfPages,
+                isEncrypted = doc.isEncrypted,
+                pdfVersion = doc.version,
+                title = info.title ?: "",
+                author = info.author ?: "",
+                subject = info.subject ?: "",
+                keywords = info.keywords ?: "",
+                creator = info.creator ?: "",
+                fileSizeBytes = file.length(),
+                pageWidthPt = firstBox.width,
+                pageHeightPt = firstBox.height
+            )
+            doc.close()
+            result
+        } catch (_: com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException) {
+            PdfMetadataInfo(
+                pageCount = 0,
+                isEncrypted = true,
+                pdfVersion = 1.4f,
+                title = "Encrypted PDF",
+                author = "",
+                subject = "Unlock required to inspect metadata",
+                keywords = "",
+                creator = "",
+                fileSizeBytes = file.length(),
+                pageWidthPt = PDRectangle.A4.width,
+                pageHeightPt = PDRectangle.A4.height
+            )
+        }
+    }
+
+    suspend fun updateMetadata(
+        sourceFile: File,
+        outputFile: File,
+        title: String,
+        author: String,
+        subject: String,
+        keywords: String
+    ): Int = withContext(Dispatchers.IO) {
+        val doc = PDDocument.load(sourceFile)
+        doc.documentInformation.apply {
+            this.title = title
+            this.author = author
+            this.subject = subject
+            this.keywords = keywords
+            this.creator = "PDF Monk Studio"
+        }
+        val count = doc.numberOfPages
+        doc.save(outputFile)
+        doc.close()
+        count
+    }
+
+    suspend fun comparePdfs(leftFile: File, rightFile: File): PdfComparisonResult = withContext(Dispatchers.IO) {
+        val leftText = extractText(leftFile)
+        val rightText = extractText(rightFile)
+        val leftLines = leftText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val rightLines = rightText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val leftSet = leftLines.toSet()
+        val rightSet = rightLines.toSet()
+        PdfComparisonResult(
+            leftName = leftFile.name,
+            rightName = rightFile.name,
+            leftPages = getPageCount(leftFile),
+            rightPages = getPageCount(rightFile),
+            addedLines = rightLines.filter { it !in leftSet }.take(60),
+            removedLines = leftLines.filter { it !in rightSet }.take(60),
+            unchangedCount = leftLines.count { it in rightSet }
+        )
+    }
+
+    private fun parseRangeGroups(spec: String, maxPage: Int): List<List<Int>> {
+        val groups = mutableListOf<List<Int>>()
+        for (token in spec.split(",")) {
+            val part = token.trim()
+            if (part.isEmpty()) continue
+            if ("-" in part) {
+                val bounds = part.split("-").mapNotNull { it.trim().toIntOrNull() }
+                if (bounds.size == 2) {
+                    val start = bounds[0].coerceIn(1, maxPage)
+                    val end = bounds[1].coerceIn(1, maxPage)
+                    if (start <= end) groups.add((start..end).toList())
+                }
+            } else {
+                part.toIntOrNull()?.let { single ->
+                    if (single in 1..maxPage) groups.add(listOf(single))
+                }
+            }
+        }
+        return groups
+    }
+
+    private fun applyScanFilter(src: Bitmap, mode: ScanFilterMode): Bitmap {
+        if (mode == ScanFilterMode.ORIGINAL) return src
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint()
+        val matrix = ColorMatrix()
+        when (mode) {
+            ScanFilterMode.MAGIC_CONTRAST -> {
+                val contrast = 1.35f
+                val translate = (-0.5f * contrast + 0.5f) * 255f
+                matrix.set(
+                    floatArrayOf(
+                        contrast, 0f, 0f, 0f, translate,
+                        0f, contrast, 0f, 0f, translate,
+                        0f, 0f, contrast, 0f, translate,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            }
+            ScanFilterMode.GRAYSCALE -> matrix.setSaturation(0f)
+            ScanFilterMode.BLACK_WHITE -> {
+                val gray = ColorMatrix().apply { setSaturation(0f) }
+                val c = 2.4f
+                val t = (-0.5f * c + 0.5f) * 255f
+                val boost = ColorMatrix(
+                    floatArrayOf(
+                        c, 0f, 0f, 0f, t,
+                        0f, c, 0f, 0f, t,
+                        0f, 0f, c, 0f, t,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+                matrix.postConcat(gray)
+                matrix.postConcat(boost)
+            }
+            ScanFilterMode.ORIGINAL -> Unit
+        }
+        paint.colorFilter = ColorMatrixColorFilter(matrix)
+        canvas.drawBitmap(src, 0f, 0f, paint)
+        return out
+    }
+
+    private fun invertBitmap(src: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint()
+        val invert = ColorMatrix(
+            floatArrayOf(
+                -1f, 0f, 0f, 0f, 255f,
+                0f, -1f, 0f, 0f, 255f,
+                0f, 0f, -1f, 0f, 255f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        paint.colorFilter = ColorMatrixColorFilter(invert)
+        canvas.drawBitmap(src, 0f, 0f, paint)
+        src.recycle()
+        return out
+    }
+}

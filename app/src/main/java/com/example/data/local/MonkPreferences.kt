@@ -1,0 +1,83 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.ui.theme.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.monkDataStore by preferencesDataStore(name = "pdf_monk_prefs")
+
+enum class PagePreset(val label: String) {
+    A4("A4 (210 x 297 mm)"),
+    LETTER("US Letter (8.5 x 11 in)"),
+    FIT("Fit to Content")
+}
+
+data class UserPreferences(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val defaultPagePreset: PagePreset = PagePreset.A4,
+    val compressionQuality: Int = 78,
+    val keepOriginalOnEdit: Boolean = true,
+    val readerNightInvert: Boolean = false,
+    val customFolders: Set<String> = emptySet()
+)
+
+class MonkPreferences(private val context: Context) {
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val PAGE_PRESET = stringPreferencesKey("page_preset")
+        val COMPRESSION_QUALITY = intPreferencesKey("compression_quality")
+        val KEEP_ORIGINAL = booleanPreferencesKey("keep_original")
+        val READER_INVERT = booleanPreferencesKey("reader_invert")
+        val CUSTOM_FOLDERS = stringSetPreferencesKey("custom_folders")
+    }
+
+    val preferencesFlow: Flow<UserPreferences> = context.monkDataStore.data.map { prefs ->
+        val theme = runCatching {
+            ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name)
+        }.getOrDefault(ThemeMode.SYSTEM)
+        val preset = runCatching {
+            PagePreset.valueOf(prefs[Keys.PAGE_PRESET] ?: PagePreset.A4.name)
+        }.getOrDefault(PagePreset.A4)
+
+        UserPreferences(
+            themeMode = theme,
+            defaultPagePreset = preset,
+            compressionQuality = prefs[Keys.COMPRESSION_QUALITY] ?: 78,
+            keepOriginalOnEdit = prefs[Keys.KEEP_ORIGINAL] ?: true,
+            readerNightInvert = prefs[Keys.READER_INVERT] ?: false,
+            customFolders = prefs[Keys.CUSTOM_FOLDERS] ?: emptySet()
+        )
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.monkDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setDefaultPagePreset(preset: PagePreset) {
+        context.monkDataStore.edit { it[Keys.PAGE_PRESET] = preset.name }
+    }
+
+    suspend fun setCompressionQuality(quality: Int) {
+        context.monkDataStore.edit { it[Keys.COMPRESSION_QUALITY] = quality.coerceIn(20, 100) }
+    }
+
+    suspend fun setReaderNightInvert(enabled: Boolean) {
+        context.monkDataStore.edit { it[Keys.READER_INVERT] = enabled }
+    }
+
+    suspend fun addCustomFolder(folderName: String) {
+        val clean = folderName.trim()
+        if (clean.isEmpty()) return
+        context.monkDataStore.edit { prefs ->
+            val current = prefs[Keys.CUSTOM_FOLDERS].orEmpty()
+            prefs[Keys.CUSTOM_FOLDERS] = current + clean
+        }
+    }
+}

@@ -1,0 +1,582 @@
+package com.example.ui.screens
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path as AndroidPath
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DownloadForOffline
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.example.data.local.VaultEntity
+import com.example.pdf.PdfMonkEngine
+import com.example.ui.ToolUiFeedback
+import com.example.ui.components.GlassBentoCard
+import com.example.ui.components.MonkGlassButton
+import com.example.ui.components.MonkIconBadge
+import com.example.ui.components.MonkPrimaryButton
+import com.example.ui.components.MonkProgressBar
+import com.example.ui.components.MonkSquircleIconButton
+import com.example.ui.components.MonkTagBadge
+import com.example.ui.components.MonkUiIcons
+import com.example.ui.components.SaveToAppFolderDialog
+import com.example.ui.components.formatBytes
+import com.example.ui.theme.LocalMonkGlass
+import com.example.ui.theme.MonkOrangePrimary
+import java.io.File
+
+@Composable
+fun VaultPdfPickerCard(
+    label: String,
+    selectedDoc: VaultEntity?,
+    documents: List<VaultEntity>,
+    onSelectDoc: (VaultEntity) -> Unit,
+    onImportExternal: () -> Unit
+) {
+    var pickerOpen by remember { mutableStateOf(false) }
+
+    GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MonkIconBadge(
+                    icon = MonkUiIcons.PdfScroll,
+                    contentDescription = null,
+                    size = 42.dp,
+                    iconSize = 20.dp
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = selectedDoc?.fileName ?: "No PDF selected",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (selectedDoc != null) {
+                        Text(
+                            text = "${selectedDoc.pageCount}p  |  ${formatBytes(selectedDoc.sizeBytes)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                MonkGlassButton(
+                    onClick = { pickerOpen = true },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.testTag("pick_vault_pdf_button")
+                ) {
+                    Text("Choose")
+                }
+                MonkSquircleIconButton(
+                    onClick = onImportExternal,
+                    icon = Icons.Rounded.FolderOpen,
+                    contentDescription = "Import from device",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("import_external_pdf_button")
+                )
+            }
+        }
+    }
+
+    if (pickerOpen) {
+        AlertDialog(
+            onDismissRequest = { pickerOpen = false },
+            title = { Text("Select PDF from Vault") },
+            text = {
+                if (documents.isEmpty()) {
+                    Text("Vault is empty. Import a PDF from device storage.")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.height(300.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(documents, key = { it.id }) { item ->
+                            GlassBentoCard(
+                                onClick = {
+                                    onSelectDoc(item)
+                                    pickerOpen = false
+                                },
+                                cornerRadius = 14.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(item.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${item.pageCount}p - ${formatBytes(item.sizeBytes)}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    MonkTagBadge(text = item.actionTag)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { pickerOpen = false }) { Text("Close") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pickerOpen = false
+                    onImportExternal()
+                }) { Text("Browse Device") }
+            }
+        )
+    }
+}
+
+data class OrganizerPageItem(
+    val uid: Int,
+    val originalIndex: Int,
+    var rotationDegrees: Int = 0
+)
+
+@Composable
+fun PageOrganizerGrid(
+    doc: VaultEntity,
+    engine: PdfMonkEngine,
+    onApply: (List<PdfMonkEngine.PageTransform>) -> Unit
+) {
+    val file = remember(doc.filePath) { File(doc.filePath) }
+    val itemsList = remember(doc.id, doc.pageCount) {
+        mutableStateListOf<OrganizerPageItem>().apply {
+            for (i in 0 until doc.pageCount.coerceAtLeast(1)) {
+                add(OrganizerPageItem(uid = i, originalIndex = i))
+            }
+        }
+    }
+    val thumbnails = remember(doc.id) { mutableMapOf<Int, Bitmap?>() }
+    var thumbTick by remember { mutableStateOf(0) }
+
+    LaunchedEffect(doc.id, doc.pageCount) {
+        for (i in 0 until doc.pageCount.coerceAtLeast(1)) {
+            thumbnails[i] = engine.renderPageBitmap(file, i, maxWidthPx = 280)
+            thumbTick++
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = "Pages (${itemsList.size}) - Tap actions below each thumbnail",
+            style = MaterialTheme.typography.titleSmall
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            itemsIndexed(itemsList, key = { _, it -> "${it.uid}_${it.rotationDegrees}" }) { idx, item ->
+                val bmp = remember(thumbTick, item.originalIndex) { thumbnails[item.originalIndex] }
+                GlassBentoCard(cornerRadius = 16.dp, modifier = Modifier.width(146.dp)) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "Page ${item.originalIndex + 1}",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Text("P${item.originalIndex + 1}", color = Color.DarkGray)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(4.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MonkOrangePrimary)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "#${idx + 1} (${item.rotationDegrees}°)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    if (idx > 0) {
+                                        val moved = itemsList.removeAt(idx)
+                                        itemsList.add(idx - 1, moved)
+                                    }
+                                },
+                                enabled = idx > 0
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Move Left", modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(
+                                onClick = {
+                                    itemsList[idx] = item.copy(rotationDegrees = (item.rotationDegrees + 90) % 360)
+                                }
+                            ) {
+                                Icon(Icons.Rounded.RotateRight, contentDescription = "Rotate 90", modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (idx < itemsList.lastIndex) {
+                                        val moved = itemsList.removeAt(idx)
+                                        itemsList.add(idx + 1, moved)
+                                    }
+                                },
+                                enabled = idx < itemsList.lastIndex
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Move Right", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    val nextUid = (itemsList.maxOfOrNull { it.uid } ?: 0) + 1
+                                    itemsList.add(idx + 1, item.copy(uid = nextUid))
+                                }
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate Page", modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (itemsList.size > 1) itemsList.removeAt(idx)
+                                },
+                                enabled = itemsList.size > 1
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete Page", tint = LocalMonkGlass.current.errorText, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        MonkPrimaryButton(
+            onClick = {
+                onApply(itemsList.map { PdfMonkEngine.PageTransform(it.originalIndex, it.rotationDegrees) })
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("apply_organize_pages_button")
+        ) {
+            Text("Save Organized PDF (${itemsList.size} pages)")
+        }
+    }
+}
+
+@Composable
+fun SignatureDrawPad(
+    inkColor: Color,
+    onBitmapReady: (Bitmap) -> Unit
+) {
+    val strokes = remember { mutableStateListOf<List<Offset>>() }
+    var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    var canvasSize by remember { mutableStateOf(IntSize(600, 260)) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(170.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.White)
+                .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                .onSizeChanged { canvasSize = it }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { start -> currentStroke = listOf(start) },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            currentStroke = currentStroke + change.position
+                        },
+                        onDragEnd = {
+                            if (currentStroke.size > 1) strokes.add(currentStroke)
+                            currentStroke = emptyList()
+                        }
+                    )
+                }
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val all = strokes + listOf(currentStroke)
+                for (pts in all) {
+                    if (pts.size < 2) continue
+                    val p = Path().apply {
+                        moveTo(pts.first().x, pts.first().y)
+                        pts.drop(1).forEach { lineTo(it.x, it.y) }
+                    }
+                    drawPath(
+                        path = p,
+                        color = inkColor,
+                        style = Stroke(width = 7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                }
+            }
+            if (strokes.isEmpty() && currentStroke.isEmpty()) {
+                Text(
+                    text = "Sign smoothly here with your finger",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            MonkGlassButton(
+                onClick = { strokes.clear() },
+                modifier = Modifier.weight(0.45f)
+            ) {
+                Text("Clear")
+            }
+            MonkPrimaryButton(
+                enabled = strokes.isNotEmpty(),
+                onClick = {
+                    val w = canvasSize.width.coerceAtLeast(400)
+                    val h = canvasSize.height.coerceAtLeast(180)
+                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(bmp)
+                    val paint = Paint().apply {
+                        isAntiAlias = true
+                        style = Paint.Style.STROKE
+                        strokeCap = Paint.Cap.ROUND
+                        strokeJoin = Paint.Join.ROUND
+                        strokeWidth = 9f
+                        color = android.graphics.Color.argb(
+                            (inkColor.alpha * 255).toInt(),
+                            (inkColor.red * 255).toInt(),
+                            (inkColor.green * 255).toInt(),
+                            (inkColor.blue * 255).toInt()
+                        )
+                    }
+                    for (pts in strokes) {
+                        if (pts.size < 2) continue
+                        val ap = AndroidPath().apply {
+                            moveTo(pts.first().x, pts.first().y)
+                            pts.drop(1).forEach { lineTo(it.x, it.y) }
+                        }
+                        canvas.drawPath(ap, paint)
+                    }
+                    onBitmapReady(bmp)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("stamp_signature_button")
+            ) {
+                Text("Stamp Signature")
+            }
+        }
+    }
+}
+
+@Composable
+fun ToolResultFeedbackCard(
+    feedback: ToolUiFeedback,
+    folders: List<String>,
+    onOpenReader: (Long) -> Unit,
+    onShareFile: (File, String) -> Unit,
+    onSaveToDownloads: (File, String) -> Unit,
+    onSaveToAppFolder: (VaultEntity, String) -> Unit
+) {
+    val glass = LocalMonkGlass.current
+    var appFolderPickerOpen by remember { mutableStateOf(false) }
+
+    if (feedback.busy) {
+        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(feedback.label, style = MaterialTheme.typography.titleMedium)
+                MonkProgressBar(progress = feedback.progress)
+            }
+        }
+        return
+    }
+
+    feedback.error?.let { err ->
+        GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = glass.errorText)
+                Text(err, style = MaterialTheme.typography.bodyMedium, color = glass.errorText)
+            }
+        }
+    }
+
+    if (feedback.summaryText != null || feedback.resultDoc != null || feedback.resultFile != null) {
+        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth(), testTag = "tool_result_card") {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = glass.successText)
+                    Text("Completed Offline", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                feedback.summaryText?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                }
+                feedback.comparison?.let { diff ->
+                    Spacer(Modifier.height(4.dp))
+                    Text("Unchanged lines: ${diff.unchangedCount} | Added: ${diff.addedLines.size} | Removed: ${diff.removedLines.size}", style = MaterialTheme.typography.labelMedium)
+                    diff.addedLines.take(8).forEach { line ->
+                        Text("+ $line", style = MaterialTheme.typography.bodySmall, color = glass.successText)
+                    }
+                    diff.removedLines.take(8).forEach { line ->
+                        Text("- $line", style = MaterialTheme.typography.bodySmall, color = glass.errorText)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    feedback.resultDoc?.let { doc ->
+                        MonkPrimaryButton(
+                            onClick = { onOpenReader(doc.id) },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f).testTag("result_open_reader")
+                        ) {
+                            Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Open PDF")
+                        }
+                        MonkSquircleIconButton(
+                            onClick = { appFolderPickerOpen = true },
+                            icon = Icons.Rounded.CreateNewFolder,
+                            contentDescription = "Save to App Folder",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("result_save_app_folder")
+                        )
+                    }
+                    feedback.resultFile?.let { file ->
+                        MonkGlassButton(
+                            onClick = { onSaveToDownloads(file, feedback.resultMimeType) },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f).testTag("result_save_downloads")
+                        ) {
+                            Icon(MonkUiIcons.ScrollDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Save")
+                        }
+                        MonkSquircleIconButton(
+                            onClick = { onShareFile(file, feedback.resultMimeType) },
+                            icon = MonkUiIcons.LotusShare,
+                            contentDescription = "Share output",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("result_share")
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (appFolderPickerOpen && feedback.resultDoc != null) {
+        SaveToAppFolderDialog(
+            title = "Save Output to App Folder",
+            fileNameHint = feedback.resultDoc.fileName,
+            folders = folders,
+            currentFolder = feedback.resultDoc.folderName,
+            allowCopyVsMove = false,
+            onDismiss = { appFolderPickerOpen = false },
+            onConfirm = { targetFolder, _ ->
+                appFolderPickerOpen = false
+                onSaveToAppFolder(feedback.resultDoc, targetFolder)
+            }
+        )
+    }
+}

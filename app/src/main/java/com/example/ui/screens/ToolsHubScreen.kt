@@ -1,0 +1,220 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.pdf.PdfToolType
+import com.example.pdf.ToolCategory
+import com.example.ui.components.GlassBentoCard
+import com.example.ui.components.MonkSearchPill
+import com.example.ui.components.MonkTagBadge
+import com.example.ui.components.MonkUiIcons
+import com.example.ui.components.PlayfulBabyMonkVector
+import com.example.ui.theme.InfoCobalt
+import com.example.ui.theme.MonkOrangeDeep
+import com.example.ui.theme.MonkOrangePrimary
+import com.example.ui.theme.SuccessEmerald
+import com.example.ui.theme.WarningAmber
+
+@Composable
+fun ToolsHubScreen(
+    onOpenTool: (PdfToolType) -> Unit,
+    contentPadding: PaddingValues
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf<ToolCategory?>(null) }
+
+    val filteredTools = remember(searchQuery, selectedCategory) {
+        PdfToolType.entries.filter { tool ->
+            val matchesCat = selectedCategory == null || tool.category == selectedCategory
+            val q = searchQuery.trim().lowercase()
+            val matchesQuery = q.isEmpty() ||
+                tool.title.lowercase().contains(q) ||
+                tool.subtitle.lowercase().contains(q) ||
+                tool.badge.lowercase().contains(q)
+            matchesCat && matchesQuery
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = contentPadding.calculateTopPadding() + 8.dp,
+            bottom = contentPadding.calculateBottomPadding() + 100.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("PDF Monk Studio", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "19 offline utilities powered locally with zero cloud uploads",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        item {
+            MonkSearchPill(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = "Search 19 offline PDF tools...",
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "tools_search_input"
+            )
+        }
+
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = selectedCategory == null,
+                        onClick = { selectedCategory = null },
+                        leadingIcon = {
+                            Icon(MonkUiIcons.LotusTools, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text("All (${PdfToolType.entries.size})") },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = Color.White,
+                            selectedLeadingIconColor = Color.White
+                        ),
+                        modifier = Modifier.testTag("filter_all_tools")
+                    )
+                }
+                items(ToolCategory.entries) { cat ->
+                    val catIcon = when (cat) {
+                        ToolCategory.ORGANIZE -> MonkUiIcons.PdfScroll
+                        ToolCategory.CONVERT_TO, ToolCategory.CONVERT_FROM -> Icons.Rounded.SwapHoriz
+                        ToolCategory.OPTIMIZE_SECURITY -> MonkUiIcons.TempleLock
+                        ToolCategory.SIGN_INSPECT -> MonkUiIcons.CalligraphyNib
+                    }
+                    FilterChip(
+                        selected = selectedCategory == cat,
+                        onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
+                        leadingIcon = {
+                            Icon(catIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text(cat.title) },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = Color.White,
+                            selectedLeadingIconColor = Color.White
+                        ),
+                        modifier = Modifier.testTag("filter_${cat.name.lowercase()}")
+                    )
+                }
+            }
+        }
+
+        val grouped = filteredTools.groupBy { it.category }
+        grouped.forEach { (category, toolsInCat) ->
+            val catAccent = when (category) {
+                ToolCategory.ORGANIZE -> MonkOrangePrimary
+                ToolCategory.CONVERT_TO -> WarningAmber
+                ToolCategory.CONVERT_FROM -> InfoCobalt
+                ToolCategory.OPTIMIZE_SECURITY -> SuccessEmerald
+                ToolCategory.SIGN_INSPECT -> MonkOrangeDeep
+            }
+            item(key = "header_${category.name}") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    Text(
+                        text = category.title,
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    MonkTagBadge(text = "${toolsInCat.size}", accent = catAccent)
+                }
+            }
+            val rows = toolsInCat.chunked(2)
+            items(rows.size, key = { idx -> "${category.name}_row_$idx" }) { rowIndex ->
+                val pair = rows[rowIndex]
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    pair.forEach { tool ->
+                        GlassBentoCard(
+                            onClick = { onOpenTool(tool) },
+                            modifier = Modifier.weight(1f),
+                            elevated = true,
+                            testTag = "tool_card_${tool.name.lowercase()}"
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    PlayfulBabyMonkVector(role = tool.monkRole, size = 58.dp)
+                                    MonkTagBadge(text = tool.badge, accent = catAccent)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = tool.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = tool.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    if (pair.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
