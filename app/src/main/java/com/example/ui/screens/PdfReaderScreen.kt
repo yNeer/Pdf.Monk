@@ -125,19 +125,33 @@ import androidx.compose.ui.unit.sp
 import android.content.Context
 import android.print.PrintAttributes
 import android.print.PrintManager
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import com.example.data.local.PdfAnnotationEntity
 import com.example.data.local.VaultEntity
 import com.example.pdf.DoodleStroke
+import com.example.pdf.FillSignElementKind
+import com.example.pdf.FillSignPlacedElement
+import com.example.pdf.FormFillUpdates
 import com.example.pdf.MonkPdfPrintAdapter
 import com.example.pdf.MonkRole
 import com.example.pdf.NormalizedTextRun
+import com.example.pdf.PdfFormAndFillEngine
+import com.example.pdf.PdfFormWidget
+import com.example.pdf.PdfFormWidgetKind
 import com.example.pdf.PdfMonkEngine
+import com.example.pdf.PdfOutlineBookmark
 import com.example.pdf.PdfTextOverlayExtractor
 import com.example.pdf.PdfToolType
 import com.example.pdf.ReaderColorMode
+import com.example.pdf.SignaturesStore
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.MonkSquircleIconButton
@@ -154,6 +168,11 @@ import kotlin.math.roundToInt
 private data class DoodleActionRecord(
     val pageIndex: Int,
     val stroke: DoodleStroke,
+    val added: Boolean
+)
+
+private data class FillSignActionRecord(
+    val element: FillSignPlacedElement,
     val added: Boolean
 )
 
@@ -185,7 +204,11 @@ fun PdfReaderScreen(
     onAddHighlight: (pageIndex: Int, left: Float, top: Float, right: Float, bottom: Float, text: String, colorArgb: Int) -> Unit = { _, _, _, _, _, _, _ -> },
     onAddStickyNote: (pageIndex: Int, normX: Float, normY: Float, noteText: String, colorArgb: Int) -> Unit = { _, _, _, _, _ -> },
     onUpdateStickyNote: (annotationId: Long, noteText: String, colorArgb: Int) -> Unit = { _, _, _ -> },
-    onDeleteAnnotation: (annotationId: Long) -> Unit = {}
+    onDeleteAnnotation: (annotationId: Long) -> Unit = {},
+    signaturesStore: SignaturesStore? = null,
+    onRememberFormSuggestion: (String) -> Unit = {},
+    onGetFormSuggestions: (String) -> List<String> = { emptyList() },
+    onSaveFormsAndFillSign: (VaultEntity, FormFillUpdates?, List<FillSignPlacedElement>, Boolean, (VaultEntity?) -> Unit) -> Unit = { _, _, _, _, done -> done(null) }
 ) {
     if (doc == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -202,6 +225,9 @@ fun PdfReaderScreen(
     val scope = rememberCoroutineScope()
     val glass = LocalMonkGlass.current
     val listState = rememberLazyListState()
+    val effectiveSigStore = remember(signaturesStore, context) {
+        signaturesStore ?: SignaturesStore(context.filesDir)
+    }
 
     var activeDoc by remember(doc.id) { mutableStateOf(doc) }
     LaunchedEffect(doc) { activeDoc = doc }
@@ -224,14 +250,59 @@ fun PdfReaderScreen(
     var overflowOpen by remember { mutableStateOf(false) }
     var extractedTextDialog by remember { mutableStateOf<String?>(null) }
     var jumpToPageDialogOpen by remember { mutableStateOf(false) }
+    var pagesGridOpen by remember { mutableStateOf(false) }
+    var outlineDialogOpen by remember { mutableStateOf(false) }
+    var outlineItems by remember(activeDoc.id, renderRevision) { mutableStateOf<List<PdfOutlineBookmark>>(emptyList()) }
+    var outlineLoading by remember { mutableStateOf(false) }
+    var readAloudActive by remember(activeDoc.id) { mutableStateOf(false) }
     var discardDoodlePrompt by remember { mutableStateOf(false) }
     var saveToFolderOpen by remember { mutableStateOf(false) }
 
-    // In-PDF Search (Find bar)
+    // Google Drive-style In-PDF Search (case-insensitive by default + exact hit highlight rects)
     var searchActive by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    var searchMatches by remember { mutableStateOf<List<Int>>(emptyList()) }
-    var currentMatchCursor by remember { mutableIntStateOf(0) }
+    val searchState = remember(activeDoc.id, renderRevision) { PdfReaderSearchState(scope) }
+
+    // PdfCraft-style Interactive Forms & Fill & Sign state
+    var fillSignMode by remember(activeDoc.id) { mutableStateOf(false) }
+    var formWidgets by remember(activeDoc.id, renderRevision) { mutableStateOf<List<PdfFormWidget>>(emptyList()) }
+    val formTextValues = remember(activeDoc.id, renderRevision) { mutableStateMapOf<String, String>() }
+    val formCheckValues = remember(activeDoc.id, renderRevision) { mutableStateMapOf<String, Boolean>() }
+    val formRadioValues = remember(activeDoc.id, renderRevision) { mutableStateMapOf<String, String>() }
+    val formChoiceValues = remember(activeDoc.id, renderRevision) { mutableStateMapOf<String, String>() }
+    val formSignatureImages = remember(activeDoc.id, renderRevision) { mutableStateMapOf<String, Bitmap>() }
+    val formResetFields = remember(activeDoc.id, renderRevision) { mutableStateListOf<String>() }
+    var activeTextWidget by remember { mutableStateOf<PdfFormWidget?>(null) }
+    var activeChoiceWidget by remember { mutableStateOf<PdfFormWidget?>(null) }
+    var pendingSigFieldWidget by remember { mutableStateOf<PdfFormWidget?>(null) }
+
+    var fillSignTool by remember { mutableStateOf(FillSignElementKind.TEXT) }
+    var fillSignInkColor by remember { mutableStateOf(FillSignInkPalette[0]) }
+    val fillSignElements = remember(activeDoc.id, renderRevision) { mutableStateListOf<FillSignPlacedElement>() }
+    var selectedFillElementId by remember { mutableStateOf<Long?>(null) }
+    val fillUndoStack = remember(activeDoc.id, renderRevision) { mutableStateListOf<FillSignActionRecord>() }
+    val fillRedoStack = remember(activeDoc.id, renderRevision) { mutableStateListOf<FillSignActionRecord>() }
+    var pendingFillTextPos by remember { mutableStateOf<Triple<Int, Float, Float>?>(null) }
+    var pendingFillDatePos by remember { mutableStateOf<Triple<Int, Float, Float>?>(null) }
+    var pendingFillSigPos by remember { mutableStateOf<Triple<Int, Float, Float>?>(null) }
+    var signPickerOpen by remember { mutableStateOf(false) }
+    var signaturePadInitials by remember { mutableStateOf<Boolean?>(null) }
+    var signatureStoreVersion by remember { mutableIntStateOf(0) }
+    var savingFormsOrFill by remember { mutableStateOf(false) }
+    var nextFillElementId by remember { mutableStateOf(1L) }
+
+    val hasFormChanges by remember {
+        derivedStateOf {
+            formTextValues.any { (k, v) -> formWidgets.firstOrNull { it.fieldName == k }?.value != v } ||
+                formCheckValues.any { (k, v) -> formWidgets.firstOrNull { it.fieldName == k }?.isChecked != v } ||
+                formRadioValues.isNotEmpty() ||
+                formChoiceValues.any { (k, v) -> formWidgets.firstOrNull { it.fieldName == k }?.value != v } ||
+                formSignatureImages.isNotEmpty() ||
+                formResetFields.isNotEmpty()
+        }
+    }
+    val hasAnyFillOrFormChanges by remember {
+        derivedStateOf { hasFormChanges || fillSignElements.isNotEmpty() }
+    }
 
     // Annotations & Text Selection state
     var interactionMode by remember(activeDoc.id) { mutableStateOf(ReaderInteractionMode.VIEW) }
@@ -266,6 +337,14 @@ fun PdfReaderScreen(
                 abs((item.offset + item.size / 2) - center)
             }
             (centered?.index ?: listState.firstVisibleItemIndex).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        }
+    }
+
+    LaunchedEffect(activeDoc.id, renderRevision) {
+        if (!activeDoc.isEncrypted) {
+            formWidgets = PdfFormAndFillEngine.inspectFormWidgets(file)
+        } else {
+            formWidgets = emptyList()
         }
     }
 
@@ -311,17 +390,22 @@ fun PdfReaderScreen(
         }
     }
 
-    BackHandler(enabled = !embeddedTwoPane && (doodleMode || searchActive || interactionMode != ReaderInteractionMode.VIEW)) {
+    BackHandler(enabled = !embeddedTwoPane && (doodleMode || fillSignMode || activeTextWidget != null || searchActive || readAloudActive || interactionMode != ReaderInteractionMode.VIEW)) {
         when {
+            activeTextWidget != null -> activeTextWidget = null
             doodleMode -> exitDoodleAttempt()
+            fillSignMode -> {
+                selectedFillElementId = null
+                fillSignMode = false
+            }
+            readAloudActive -> readAloudActive = false
             interactionMode != ReaderInteractionMode.VIEW -> {
                 interactionMode = ReaderInteractionMode.VIEW
                 selectedTextRun = null
             }
             searchActive -> {
                 searchActive = false
-                searchQuery = ""
-                searchMatches = emptyList()
+                searchState.clear()
             }
         }
     }
@@ -396,6 +480,157 @@ fun PdfReaderScreen(
         }
     }
 
+    fun addFillElement(elem: FillSignPlacedElement) {
+        fillSignElements.add(elem)
+        selectedFillElementId = elem.id
+        fillUndoStack.add(FillSignActionRecord(elem, added = true))
+        fillRedoStack.clear()
+    }
+
+    fun removeFillElement(id: Long) {
+        val target = fillSignElements.firstOrNull { it.id == id } ?: return
+        fillSignElements.remove(target)
+        if (selectedFillElementId == id) selectedFillElementId = null
+        fillUndoStack.add(FillSignActionRecord(target, added = false))
+        fillRedoStack.clear()
+    }
+
+    fun performFillUndo() {
+        val rec = fillUndoStack.removeLastOrNull() ?: return
+        if (rec.added) {
+            fillSignElements.removeAll { it.id == rec.element.id }
+            if (selectedFillElementId == rec.element.id) selectedFillElementId = null
+        } else {
+            fillSignElements.add(rec.element)
+        }
+        fillRedoStack.add(rec)
+    }
+
+    fun performFillRedo() {
+        val rec = fillRedoStack.removeLastOrNull() ?: return
+        if (rec.added) {
+            fillSignElements.add(rec.element)
+        } else {
+            fillSignElements.removeAll { it.id == rec.element.id }
+            if (selectedFillElementId == rec.element.id) selectedFillElementId = null
+        }
+        fillUndoStack.add(rec)
+    }
+
+    fun resetAllFormFields() {
+        formTextValues.clear()
+        formCheckValues.clear()
+        formRadioValues.clear()
+        formChoiceValues.clear()
+        formSignatureImages.clear()
+        formResetFields.clear()
+        formWidgets.map { it.fieldName }.distinct().forEach { name ->
+            formResetFields.add(name)
+        }
+        activeTextWidget = null
+    }
+
+    fun clearPendingFormEdits() {
+        formTextValues.clear()
+        formCheckValues.clear()
+        formRadioValues.clear()
+        formChoiceValues.clear()
+        formSignatureImages.clear()
+        formResetFields.clear()
+        fillSignElements.clear()
+        fillUndoStack.clear()
+        fillRedoStack.clear()
+        selectedFillElementId = null
+        activeTextWidget = null
+    }
+
+    fun handleTapFormWidget(widget: PdfFormWidget) {
+        if (widget.isReadOnly) return
+        formResetFields.remove(widget.fieldName)
+        when (widget.kind) {
+            PdfFormWidgetKind.TEXT -> {
+                selectedFillElementId = null
+                activeTextWidget = widget
+            }
+            PdfFormWidgetKind.CHECKBOX -> {
+                val cur = formCheckValues[widget.fieldName] ?: widget.isChecked
+                formCheckValues[widget.fieldName] = !cur
+            }
+            PdfFormWidgetKind.RADIO -> {
+                if (widget.radioExportValue.isNotBlank()) {
+                    formRadioValues[widget.fieldName] = widget.radioExportValue
+                }
+            }
+            PdfFormWidgetKind.COMBO, PdfFormWidgetKind.LIST -> {
+                activeChoiceWidget = widget
+            }
+            PdfFormWidgetKind.SIGNATURE -> {
+                pendingSigFieldWidget = widget
+                if (effectiveSigStore.hasSaved(false)) {
+                    signPickerOpen = true
+                } else {
+                    signaturePadInitials = false
+                }
+            }
+            PdfFormWidgetKind.BUTTON -> Unit
+        }
+    }
+
+    fun stepFormField(from: PdfFormWidget, forward: Boolean) {
+        val fillable = formWidgets.filter {
+            !it.isReadOnly && (it.kind == PdfFormWidgetKind.TEXT || it.kind == PdfFormWidgetKind.COMBO || it.kind == PdfFormWidgetKind.LIST)
+        }
+        val idx = fillable.indexOfFirst { it.id == from.id }
+        val next = fillable.getOrNull(if (forward) idx + 1 else idx - 1) ?: return
+        scope.launch { listState.animateScrollToItem(next.pageIndex) }
+        if (next.kind == PdfFormWidgetKind.TEXT) {
+            activeTextWidget = next
+        } else {
+            activeTextWidget = null
+            activeChoiceWidget = next
+        }
+    }
+
+    fun triggerSaveFormsOrFill(saveAsCopy: Boolean, flattenForm: Boolean) {
+        if (!hasAnyFillOrFormChanges || savingFormsOrFill) return
+        savingFormsOrFill = true
+        val updates = if (hasFormChanges || flattenForm) {
+            FormFillUpdates(
+                textValues = formTextValues.toMap(),
+                checkValues = formCheckValues.toMap(),
+                radioValues = formRadioValues.toMap(),
+                choiceValues = formChoiceValues.toMap(),
+                signatureImages = formSignatureImages.toMap(),
+                resetFieldNames = formResetFields.toSet(),
+                flatten = flattenForm
+            )
+        } else null
+        val elementsSnapshot = fillSignElements.toList()
+        onSaveFormsAndFillSign(activeDoc, updates, elementsSnapshot, saveAsCopy) { updatedDoc ->
+            savingFormsOrFill = false
+            if (updatedDoc != null) {
+                activeDoc = updatedDoc
+                clearPendingFormEdits()
+                fillSignMode = false
+                pageBitmaps.clear()
+                renderRevision++
+            }
+        }
+    }
+
+    fun runSearchNow(q: String, debounceMs: Long = 0L) {
+        searchState.run(
+            sourceFile = file,
+            newQuery = q,
+            pageCount = pageCount,
+            fromPage = currentVisiblePage,
+            debounceMs = debounceMs,
+            onFirstHit = { first ->
+                scope.launch { listState.animateScrollToItem(first.pageIndex) }
+            }
+        )
+    }
+
     val canvasBackdrop = if (glass.isDark) Color(0xFF141518) else Color(0xFFECEEF2)
 
     BoxWithConstraints(
@@ -436,7 +671,7 @@ fun PdfReaderScreen(
                 }
             }
 
-            reflowMode && !doodleMode -> {
+            reflowMode && !doodleMode && !fillSignMode -> {
                 val reflowBg = when (colorMode) {
                     ReaderColorMode.LIGHT -> Color(0xFFFAF9F7)
                     ReaderColorMode.SEPIA -> Color(0xFFF3E6CE)
@@ -446,6 +681,17 @@ fun PdfReaderScreen(
                     ReaderColorMode.LIGHT -> Color(0xFF1E1B18)
                     ReaderColorMode.SEPIA -> Color(0xFF3E2D1E)
                     ReaderColorMode.SMART_DARK -> Color(0xFFECE7DF)
+                }
+                val rawReflow = reflowText?.ifBlank { "No embedded text found on this PDF. Try Tesseract OCR from Tools." }
+                    ?: "Extracting clean reading text..."
+                val highlightedReflow = remember(rawReflow, searchState.query, searchState.caseSensitive, searchState.wholeWords, searchState.currentHitIndex) {
+                    buildHighlightedReflowText(
+                        sourceText = rawReflow,
+                        query = searchState.query,
+                        caseSensitive = searchState.caseSensitive,
+                        wholeWords = searchState.wholeWords,
+                        activeMatchIndex = searchState.currentHitIndex
+                    )
                 }
                 Box(
                     modifier = Modifier
@@ -459,7 +705,7 @@ fun PdfReaderScreen(
                             .widthIn(max = 720.dp)
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(start = 22.dp, end = 22.dp, top = 114.dp, bottom = 118.dp),
+                            .padding(start = 22.dp, end = 22.dp, top = if (searchActive) 142.dp else 114.dp, bottom = 118.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Row(
@@ -510,8 +756,7 @@ fun PdfReaderScreen(
                         }
                         HorizontalDivider(color = reflowFg.copy(alpha = 0.14f))
                         Text(
-                            text = reflowText?.ifBlank { "No embedded text found on this PDF. Try Tesseract OCR from Tools." }
-                                ?: "Extracting clean reading text...",
+                            text = highlightedReflow,
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 fontSize = reflowFontSizeSp.sp,
                                 lineHeight = (reflowFontSizeSp * 1.55f).sp
@@ -636,7 +881,9 @@ fun PdfReaderScreen(
                                     1f / 1.414f
                                 }
                             }
-                            val isSearchHit = searchMatches.contains(pageIdx)
+                            val pageSearchHits = remember(pageIdx, searchState.hits.size, searchState.query) {
+                                searchState.hitsOnPage(pageIdx)
+                            }
 
                             Box(
                                 modifier = Modifier
@@ -650,10 +897,6 @@ fun PdfReaderScreen(
                                             ReaderColorMode.SEPIA -> Color(0xFFF3E6CE)
                                             ReaderColorMode.SMART_DARK -> Color(0xFF1A1A1D)
                                         }
-                                    )
-                                    .then(
-                                        if (isSearchHit) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
-                                        else Modifier
                                     )
                             ) {
                                 if (bitmap != null) {
@@ -682,10 +925,37 @@ fun PdfReaderScreen(
                                     }
                                 }
 
+                                // Google Drive / PdfCraft text-level search hit highlights
+                                PageSearchHighlightsCanvas(
+                                    pageHits = pageSearchHits,
+                                    activeHitIndex = searchState.currentHitIndex,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                // PdfCraft-style interactive blue AcroForm field overlay (active in View & Fill & Sign)
+                                if (!doodleMode && formWidgets.isNotEmpty()) {
+                                    PageFormWidgetsOverlay(
+                                        pageIndex = pageIdx,
+                                        widgets = formWidgets,
+                                        textValues = formTextValues,
+                                        checkValues = formCheckValues,
+                                        radioValues = formRadioValues,
+                                        choiceValues = formChoiceValues,
+                                        signatureImages = formSignatureImages,
+                                        activeWidgetId = activeTextWidget?.id,
+                                        interactive = interactionMode == ReaderInteractionMode.VIEW || fillSignMode,
+                                        onTapWidget = { w ->
+                                            if (!fillSignMode) fillSignMode = true
+                                            handleTapFormWidget(w)
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+
                                 // Selectable Text Highlights & Anchored Sticky Notes overlay
                                 PageAnnotationsOverlay(
                                     pageIndex = pageIdx,
-                                    mode = if (doodleMode) ReaderInteractionMode.VIEW else interactionMode,
+                                    mode = if (doodleMode || fillSignMode) ReaderInteractionMode.VIEW else interactionMode,
                                     textRuns = pageTextRuns[pageIdx].orEmpty(),
                                     annotations = annotations,
                                     selectedRun = selectedTextRun?.takeIf { it.first == pageIdx }?.second,
@@ -695,6 +965,60 @@ fun PdfReaderScreen(
                                     onTapHighlight = { hl -> deletingHighlightPrompt = hl },
                                     modifier = Modifier.fillMaxSize()
                                 )
+
+                                // PdfCraft Fill & Sign placed elements (text, check, cross, dot, box, line, date, signature)
+                                if (fillSignMode || fillSignElements.isNotEmpty()) {
+                                    PageFillSignElementsOverlay(
+                                        pageIndex = pageIdx,
+                                        active = fillSignMode && activeTextWidget == null,
+                                        selectedTool = fillSignTool,
+                                        elements = fillSignElements,
+                                        selectedElementId = if (fillSignMode) selectedFillElementId else null,
+                                        onTapPlace = { nx, ny ->
+                                            when (fillSignTool) {
+                                                FillSignElementKind.TEXT -> pendingFillTextPos = Triple(pageIdx, nx, ny)
+                                                FillSignElementKind.DATE -> pendingFillDatePos = Triple(pageIdx, nx, ny)
+                                                FillSignElementKind.SIGNATURE, FillSignElementKind.INITIALS -> {
+                                                    val isInitials = fillSignTool == FillSignElementKind.INITIALS
+                                                    if (effectiveSigStore.hasSaved(isInitials)) {
+                                                        addFillElement(
+                                                            FillSignPlacedElement(
+                                                                id = nextFillElementId++,
+                                                                pageIndex = pageIdx,
+                                                                kind = fillSignTool,
+                                                                normX = nx,
+                                                                normY = ny,
+                                                                colorArgb = fillSignInkColor.toArgb(),
+                                                                imageFilePath = effectiveSigStore.fileFor(isInitials).absolutePath
+                                                            )
+                                                        )
+                                                    } else {
+                                                        pendingFillSigPos = Triple(pageIdx, nx, ny)
+                                                        signaturePadInitials = isInitials
+                                                    }
+                                                }
+                                                else -> addFillElement(
+                                                    FillSignPlacedElement(
+                                                        id = nextFillElementId++,
+                                                        pageIndex = pageIdx,
+                                                        kind = fillSignTool,
+                                                        normX = nx,
+                                                        normY = ny,
+                                                        colorArgb = fillSignInkColor.toArgb()
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        onSelectElement = { id -> selectedFillElementId = id },
+                                        onMoveElement = { id, nx, ny ->
+                                            val idx = fillSignElements.indexOfFirst { it.id == id }
+                                            if (idx >= 0) {
+                                                fillSignElements[idx] = fillSignElements[idx].copy(normX = nx, normY = ny)
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
 
                                 // Transparent per-page Doodle Canvas overlay
                                 PageDoodleCanvasOverlay(
@@ -717,7 +1041,7 @@ fun PdfReaderScreen(
         }
 
         // High-Contrast Floating Page Counter, Prev/Next & Zoom Pill
-        if (!activeDoc.isEncrypted && pageCount > 0) {
+        if (!activeDoc.isEncrypted && pageCount > 0 && !searchActive && !fillSignMode) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = showChrome || doodleMode,
                 enter = fadeIn(),
@@ -760,7 +1084,7 @@ fun PdfReaderScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { jumpToPageDialogOpen = true }
+                                .clickable { pagesGridOpen = true }
                                 .padding(horizontal = 8.dp, vertical = 6.dp)
                         )
                         IconButton(
@@ -829,9 +1153,9 @@ fun PdfReaderScreen(
             )
         }
 
-        // Top Bar (Switches cleanly between Drive Reader Bar, Find-in-PDF Bar, and Annotate/Doodle Bar)
+        // Top Bar (Switches cleanly between Drive Reader Bar, Find-in-PDF Bar, Fill & Sign Bar, and Doodle Bar)
         androidx.compose.animation.AnimatedVisibility(
-            visible = showChrome || doodleMode || searchActive,
+            visible = showChrome || doodleMode || fillSignMode || searchActive,
             enter = slideInVertically { -it } + fadeIn(),
             exit = slideOutVertically { -it } + fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter)
@@ -852,88 +1176,57 @@ fun PdfReaderScreen(
                     )
                 }
 
+                fillSignMode -> {
+                    FillSignTopBar(
+                        hasChanges = hasAnyFillOrFormChanges,
+                        hasFormWidgets = formWidgets.isNotEmpty(),
+                        saving = savingFormsOrFill,
+                        onDone = {
+                            selectedFillElementId = null
+                            activeTextWidget = null
+                            fillSignMode = false
+                        },
+                        onUndo = ::performFillUndo,
+                        onRedo = ::performFillRedo,
+                        canUndo = fillUndoStack.isNotEmpty(),
+                        canRedo = fillRedoStack.isNotEmpty(),
+                        onResetForm = ::resetAllFormFields,
+                        onSave = { saveAsCopy, flatten -> triggerSaveFormsOrFill(saveAsCopy, flatten) }
+                    )
+                }
+
                 searchActive -> {
-                    TopAppBar(
-                        title = {
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { q ->
-                                    searchQuery = q
-                                    scope.launch {
-                                        val hits = engine.searchPagesForText(file, q)
-                                        searchMatches = hits
-                                        currentMatchCursor = 0
-                                        hits.firstOrNull()?.let { listState.animateScrollToItem(it) }
-                                    }
-                                },
-                                placeholder = { Text("Find in PDF") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = {
-                                    scope.launch {
-                                        val hits = engine.searchPagesForText(file, searchQuery)
-                                        searchMatches = hits
-                                        currentMatchCursor = 0
-                                        hits.firstOrNull()?.let { listState.animateScrollToItem(it) }
-                                    }
-                                }),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = glass.glassSurfaceElevated,
-                                    unfocusedContainerColor = glass.glassSurface,
-                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedBorderColor = glass.glassBorder
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("drive_search_input")
-                            )
+                    DriveReaderSearchBar(
+                        searchState = searchState,
+                        onQueryChange = { q -> runSearchNow(q, debounceMs = 180L) },
+                        onSubmit = { runSearchNow(searchState.query, debounceMs = 0L) },
+                        onToggleCaseSensitive = {
+                            searchState.caseSensitive = !searchState.caseSensitive
+                            if (searchState.query.isNotBlank()) runSearchNow(searchState.query)
                         },
-                        navigationIcon = {
-                            MonkSquircleIconButton(
-                                onClick = {
-                                    searchActive = false
-                                    searchQuery = ""
-                                    searchMatches = emptyList()
-                                },
-                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Close find",
-                                modifier = Modifier.padding(start = 6.dp)
-                            )
+                        onToggleWholeWords = {
+                            searchState.wholeWords = !searchState.wholeWords
+                            if (searchState.query.isNotBlank()) runSearchNow(searchState.query)
                         },
-                        actions = {
-                            if (searchMatches.isNotEmpty()) {
-                                Text(
-                                    text = "${currentMatchCursor + 1}/${searchMatches.size}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 4.dp)
-                                )
-                                IconButton(
-                                    onClick = {
-                                        currentMatchCursor = if (currentMatchCursor > 0) currentMatchCursor - 1 else searchMatches.lastIndex
-                                        scope.launch { listState.animateScrollToItem(searchMatches[currentMatchCursor]) }
-                                    }
-                                ) {
-                                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Previous match")
-                                }
-                                IconButton(
-                                    onClick = {
-                                        currentMatchCursor = (currentMatchCursor + 1) % searchMatches.size
-                                        scope.launch { listState.animateScrollToItem(searchMatches[currentMatchCursor]) }
-                                    }
-                                ) {
-                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Next match")
-                                }
-                            } else if (searchQuery.isNotBlank()) {
-                                IconButton(onClick = { searchQuery = ""; searchMatches = emptyList() }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Clear search")
-                                }
+                        onPrevHit = {
+                            searchState.step(forward = false)?.let { hit ->
+                                scope.launch { listState.animateScrollToItem(hit.pageIndex) }
                             }
                         },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = glass.navIslandSurface.copy(alpha = 0.96f)
-                        )
+                        onNextHit = {
+                            searchState.step(forward = true)?.let { hit ->
+                                scope.launch { listState.animateScrollToItem(hit.pageIndex) }
+                            }
+                        },
+                        onSelectHit = { hit ->
+                            searchState.resultsSheetOpen = false
+                            scope.launch { listState.animateScrollToItem(hit.pageIndex) }
+                        },
+                        onClear = { searchState.clear() },
+                        onClose = {
+                            searchActive = false
+                            searchState.clear()
+                        }
                     )
                 }
 
@@ -983,6 +1276,13 @@ fun PdfReaderScreen(
                         actions = {
                             if (!activeDoc.isEncrypted) {
                                 MonkSquircleIconButton(
+                                    onClick = { readAloudActive = !readAloudActive },
+                                    icon = Icons.Rounded.VolumeUp,
+                                    contentDescription = "Read aloud",
+                                    active = readAloudActive,
+                                    modifier = Modifier.testTag("reader_read_aloud")
+                                )
+                                MonkSquircleIconButton(
                                     onClick = { searchActive = true },
                                     icon = Icons.Rounded.Search,
                                     contentDescription = "Find in PDF",
@@ -1023,6 +1323,45 @@ fun PdfReaderScreen(
                                     expanded = overflowOpen,
                                     onDismissRequest = { overflowOpen = false }
                                 ) {
+                                    if (!activeDoc.isEncrypted) {
+                                        DropdownMenuItem(
+                                            text = { Text("Pages Grid") },
+                                            leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                            onClick = {
+                                                overflowOpen = false
+                                                pagesGridOpen = true
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Table of Contents") },
+                                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                            onClick = {
+                                                overflowOpen = false
+                                                outlineDialogOpen = true
+                                                outlineLoading = true
+                                                scope.launch {
+                                                    outlineItems = PdfFormAndFillEngine.extractOutlineBookmarks(file)
+                                                    outlineLoading = false
+                                                }
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    if (formWidgets.isNotEmpty()) "Fill & Sign (${formWidgets.size} fields)"
+                                                    else "Fill & Sign"
+                                                )
+                                            },
+                                            leadingIcon = { Icon(Icons.Rounded.Draw, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                            onClick = {
+                                                overflowOpen = false
+                                                doodleMode = false
+                                                interactionMode = ReaderInteractionMode.VIEW
+                                                fillSignMode = true
+                                            }
+                                        )
+                                        HorizontalDivider()
+                                    }
                                     DropdownMenuItem(
                                         text = { Text("Save to App Folder") },
                                         leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -1110,16 +1449,16 @@ fun PdfReaderScreen(
             }
         }
 
-        // Bottom-Left Select Text & Sticky Note Mode Pills
-        if (!activeDoc.isEncrypted && selectedTextRun == null) {
+        // Bottom-Left Quick Mode Pills (Fill & Sign, Select, Note, Reflow)
+        if (!activeDoc.isEncrypted && selectedTextRun == null && activeTextWidget == null && !readAloudActive) {
             androidx.compose.animation.AnimatedVisibility(
-                visible = showChrome && !doodleMode,
+                visible = showChrome && !doodleMode && !fillSignMode,
                 enter = fadeIn() + slideInVertically { it },
                 exit = fadeOut() + slideOutVertically { it },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(start = 14.dp, bottom = 20.dp)
+                    .padding(start = 12.dp, end = 120.dp, bottom = 20.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -1128,10 +1467,31 @@ fun PdfReaderScreen(
                     modifier = Modifier.border(1.dp, glass.glassBorder, RoundedCornerShape(18.dp))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        FilterChip(
+                            selected = fillSignMode,
+                            onClick = {
+                                selectedTextRun = null
+                                doodleMode = false
+                                interactionMode = ReaderInteractionMode.VIEW
+                                fillSignMode = true
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Draw, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = {
+                                Text(if (formWidgets.isNotEmpty()) "Fill (${formWidgets.size})" else "Fill")
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White,
+                                selectedLeadingIconColor = Color.White
+                            ),
+                            modifier = Modifier.testTag("reader_fill_sign_chip")
+                        )
                         FilterChip(
                             selected = interactionMode == ReaderInteractionMode.SELECT_TEXT,
                             onClick = {
@@ -1212,19 +1572,20 @@ fun PdfReaderScreen(
         }
 
         // Google Drive Signature Bottom-Right Floating Doodle / Annotate Button
-        if (!activeDoc.isEncrypted && selectedTextRun == null) {
+        if (!activeDoc.isEncrypted && selectedTextRun == null && activeTextWidget == null && !readAloudActive) {
             androidx.compose.animation.AnimatedVisibility(
-                visible = showChrome && !doodleMode,
+                visible = showChrome && !doodleMode && !fillSignMode,
                 enter = fadeIn() + slideInVertically { it },
                 exit = fadeOut() + slideOutVertically { it },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(end = 18.dp, bottom = 20.dp)
+                    .padding(end = 14.dp, bottom = 20.dp)
             ) {
                 Surface(
                     onClick = {
                         doodleMode = true
+                        fillSignMode = false
                         interactionMode = ReaderInteractionMode.VIEW
                         doodleTool = DriveDoodleTool.PEN
                         zoomScale = 1f
@@ -1245,13 +1606,13 @@ fun PdfReaderScreen(
                                 Brush.linearGradient(listOf(Color(0xFFFF7A29), Color(0xFFE04900))),
                                 RoundedCornerShape(18.dp)
                             )
-                            .padding(horizontal = 18.dp, vertical = 14.dp)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
                         Icon(
                             imageVector = MonkUiIcons.CalligraphyNib,
                             contentDescription = "Add doodle",
                             tint = Color.White,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = "Doodle",
@@ -1277,6 +1638,87 @@ fun PdfReaderScreen(
             onToggleStylusOnly = onToggleStylusOnly,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
+
+        // PdfCraft Fill & Sign Bottom Dock
+        val selectedElem = selectedFillElementId?.let { id -> fillSignElements.firstOrNull { it.id == id } }
+        FillSignBottomDock(
+            visible = fillSignMode && activeTextWidget == null,
+            selectedTool = fillSignTool,
+            selectedInkColor = fillSignInkColor,
+            selectedElement = selectedElem,
+            onSelectTool = { fillSignTool = it },
+            onSelectInkColor = { fillSignInkColor = it },
+            onOpenSignPanel = {
+                pendingSigFieldWidget = null
+                signPickerOpen = true
+            },
+            onScaleSelectedElement = { factor ->
+                val idx = fillSignElements.indexOfFirst { it.id == selectedFillElementId }
+                if (idx >= 0) {
+                    val cur = fillSignElements[idx]
+                    fillSignElements[idx] = cur.copy(scale = (cur.scale * factor).coerceIn(0.5f, 2.8f))
+                }
+            },
+            onRecolorSelectedElement = { color ->
+                val idx = fillSignElements.indexOfFirst { it.id == selectedFillElementId }
+                if (idx >= 0) {
+                    fillSignElements[idx] = fillSignElements[idx].copy(colorArgb = color.toArgb())
+                }
+            },
+            onDeleteSelectedElement = {
+                selectedFillElementId?.let(::removeFillElement)
+            },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+
+        // PdfCraft Inline Form Field Editor Bar (Reset / Prev / Next / Autofill suggestions)
+        activeTextWidget?.let { tw ->
+            val fillableNav = formWidgets.filter {
+                !it.isReadOnly && (it.kind == PdfFormWidgetKind.TEXT || it.kind == PdfFormWidgetKind.COMBO || it.kind == PdfFormWidgetKind.LIST)
+            }
+            val curIdx = fillableNav.indexOfFirst { it.id == tw.id }
+            val curVal = formTextValues[tw.fieldName] ?: tw.value
+            val suggestions = remember(tw.id, curVal) { onGetFormSuggestions(curVal) }
+            ActiveFormFieldEditorBar(
+                widget = tw,
+                value = curVal,
+                canPrev = curIdx > 0,
+                canNext = curIdx in 0 until fillableNav.lastIndex,
+                suggestions = suggestions,
+                onValueChange = { updated ->
+                    formResetFields.remove(tw.fieldName)
+                    formTextValues[tw.fieldName] = updated
+                },
+                onReset = { formTextValues[tw.fieldName] = "" },
+                onPrevField = {
+                    if (!tw.isPassword && curVal.isNotBlank()) onRememberFormSuggestion(curVal)
+                    stepFormField(tw, forward = false)
+                },
+                onNextField = {
+                    if (!tw.isPassword && curVal.isNotBlank()) onRememberFormSuggestion(curVal)
+                    stepFormField(tw, forward = true)
+                },
+                onDone = {
+                    if (!tw.isPassword && curVal.isNotBlank()) onRememberFormSuggestion(curVal)
+                    activeTextWidget = null
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+
+        // PdfCraft Offline Read Aloud TTS Mini Player
+        if (readAloudActive && !activeDoc.isEncrypted && !doodleMode && !fillSignMode) {
+            ReadAloudMiniPlayer(
+                file = file,
+                pageCount = pageCount,
+                startPage = currentVisiblePage,
+                onPageChanged = { target ->
+                    scope.launch { listState.animateScrollToItem(target) }
+                },
+                onClose = { readAloudActive = false },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
             }
 
             // Canonical Tablet Two-Pane Notes & Highlights Side Pane
@@ -1432,6 +1874,170 @@ fun PdfReaderScreen(
                     }
                     TextButton(onClick = { deletingHighlightPrompt = null }) { Text("Close") }
                 }
+            }
+        )
+    }
+
+    if (pagesGridOpen) {
+        PagesThumbnailGridDialog(
+            file = file,
+            engine = engine,
+            pageCount = pageCount,
+            currentPage = currentVisiblePage,
+            colorMode = colorMode,
+            searchHitPages = searchState.hitPageSet,
+            onSelectPage = { target -> scope.launch { listState.scrollToItem(target) } },
+            onOpenJumpInput = { jumpToPageDialogOpen = true },
+            onDismiss = { pagesGridOpen = false }
+        )
+    }
+
+    if (outlineDialogOpen) {
+        OutlineBookmarksDialog(
+            outline = outlineItems,
+            loading = outlineLoading,
+            onJumpToPage = { target -> scope.launch { listState.animateScrollToItem(target) } },
+            onOpenBookmarksTool = { onOpenToolWithDoc(PdfToolType.BOOKMARKS_TOC, activeDoc.id) },
+            onDismiss = { outlineDialogOpen = false }
+        )
+    }
+
+    activeChoiceWidget?.let { choiceWidget ->
+        val cur = formChoiceValues[choiceWidget.fieldName] ?: choiceWidget.value
+        FormChoicePickerDialog(
+            widget = choiceWidget,
+            currentValue = cur,
+            onSelect = { chosen ->
+                formResetFields.remove(choiceWidget.fieldName)
+                formChoiceValues[choiceWidget.fieldName] = chosen
+            },
+            onDismiss = { activeChoiceWidget = null }
+        )
+    }
+
+    pendingFillTextPos?.let { (pIdx, nx, ny) ->
+        FillSignTextPromptDialog(
+            isDate = false,
+            onConfirm = { txt ->
+                addFillElement(
+                    FillSignPlacedElement(
+                        id = nextFillElementId++,
+                        pageIndex = pIdx,
+                        kind = FillSignElementKind.TEXT,
+                        normX = nx,
+                        normY = ny,
+                        text = txt,
+                        colorArgb = fillSignInkColor.toArgb()
+                    )
+                )
+                pendingFillTextPos = null
+            },
+            onDismiss = { pendingFillTextPos = null }
+        )
+    }
+
+    pendingFillDatePos?.let { (pIdx, nx, ny) ->
+        FillSignTextPromptDialog(
+            isDate = true,
+            onConfirm = { dt ->
+                addFillElement(
+                    FillSignPlacedElement(
+                        id = nextFillElementId++,
+                        pageIndex = pIdx,
+                        kind = FillSignElementKind.DATE,
+                        normX = nx,
+                        normY = ny,
+                        text = dt,
+                        colorArgb = fillSignInkColor.toArgb()
+                    )
+                )
+                pendingFillDatePos = null
+            },
+            onDismiss = { pendingFillDatePos = null }
+        )
+    }
+
+    if (signPickerOpen) {
+        SignaturePickerDialog(
+            store = effectiveSigStore,
+            version = signatureStoreVersion,
+            onPickSaved = { isInitials ->
+                signPickerOpen = false
+                val targetField = pendingSigFieldWidget
+                if (targetField != null) {
+                    effectiveSigStore.load(isInitials)?.let { bmp ->
+                        formResetFields.remove(targetField.fieldName)
+                        formSignatureImages[targetField.fieldName] = bmp
+                    }
+                    pendingSigFieldWidget = null
+                } else {
+                    fillSignTool = if (isInitials) FillSignElementKind.INITIALS else FillSignElementKind.SIGNATURE
+                }
+            },
+            onCreateNew = { isInitials ->
+                signPickerOpen = false
+                signaturePadInitials = isInitials
+            },
+            onClearSaved = { isInitials ->
+                effectiveSigStore.clear(isInitials)
+                signatureStoreVersion++
+            },
+            onDismiss = {
+                signPickerOpen = false
+                pendingSigFieldWidget = null
+            }
+        )
+    }
+
+    signaturePadInitials?.let { isInitials ->
+        SignaturePadDialog(
+            initials = isInitials,
+            inkColor = fillSignInkColor,
+            onDone = { bmp, saveToDevice ->
+                val savedPath = if (saveToDevice) {
+                    val savedFile = effectiveSigStore.save(bmp, isInitials)
+                    signatureStoreVersion++
+                    savedFile.absolutePath
+                } else {
+                    val tempFile = File(context.cacheDir, "temp_sig_${System.nanoTime()}.png")
+                    java.io.FileOutputStream(tempFile).use { fos ->
+                        bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                    }
+                    tempFile.absolutePath
+                }
+
+                val targetField = pendingSigFieldWidget
+                val targetPos = pendingFillSigPos
+                when {
+                    targetField != null -> {
+                        formResetFields.remove(targetField.fieldName)
+                        formSignatureImages[targetField.fieldName] = bmp
+                        pendingSigFieldWidget = null
+                    }
+                    targetPos != null -> {
+                        addFillElement(
+                            FillSignPlacedElement(
+                                id = nextFillElementId++,
+                                pageIndex = targetPos.first,
+                                kind = if (isInitials) FillSignElementKind.INITIALS else FillSignElementKind.SIGNATURE,
+                                normX = targetPos.second,
+                                normY = targetPos.third,
+                                colorArgb = fillSignInkColor.toArgb(),
+                                imageFilePath = savedPath
+                            )
+                        )
+                        pendingFillSigPos = null
+                    }
+                    else -> {
+                        fillSignTool = if (isInitials) FillSignElementKind.INITIALS else FillSignElementKind.SIGNATURE
+                    }
+                }
+                signaturePadInitials = null
+            },
+            onDismiss = {
+                signaturePadInitials = null
+                pendingSigFieldWidget = null
+                pendingFillSigPos = null
             }
         )
     }

@@ -37,17 +37,23 @@ import com.example.pdf.ImageOrientationMode
 import com.example.pdf.ImageTargetFormat
 import com.example.pdf.NewFormFieldSpec
 import com.example.pdf.PageNumberPosition
+import com.example.pdf.FillSignPlacedElement
+import com.example.pdf.FormFillUpdates
 import com.example.pdf.PdfColorTransformMode
 import com.example.pdf.PdfComparisonResult
+import com.example.pdf.PdfFormAndFillEngine
 import com.example.pdf.PdfFormFieldInfo
+import com.example.pdf.PdfFormWidget
 import com.example.pdf.PdfMetadataInfo
 import com.example.pdf.PdfMonkAdvancedEngine
 import com.example.pdf.PdfMonkEngine
+import com.example.pdf.PdfOutlineBookmark
 import com.example.pdf.PdfTargetSize
 import com.example.pdf.PdfToolType
 import com.example.pdf.ReaderColorMode
 import com.example.pdf.RedactionBoxSpec
 import com.example.pdf.ScanFilterMode
+import com.example.pdf.SignaturesStore
 import com.example.pdf.StudioElement
 import com.example.pdf.StudioPageSize
 import com.example.pdf.StudioPaperStyle
@@ -1177,6 +1183,111 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 resultFile = outFile,
                 summaryText = "Added ${specs.size} interactive form field(s) across $pages page(s)."
             )
+        }
+    }
+
+    // --- PDFCRAFT-STYLE IN-VIEWER FORMS, FILL & SIGN, OUTLINE & SIGNATURES ---
+
+    val signaturesStore: SignaturesStore by lazy {
+        SignaturesStore(getApplication<Application>().filesDir)
+    }
+
+    private val formSuggestionPrefs by lazy {
+        getApplication<Application>().getSharedPreferences("pdf_monk_form_suggestions", android.content.Context.MODE_PRIVATE)
+    }
+
+    fun rememberFormSuggestion(value: String) {
+        val clean = value.trim()
+        if (clean.length !in 2..64) return
+        val existing = formSuggestionPrefs.getString("recent_values", "")
+            ?.split("\u001F")
+            ?.filter { it.isNotBlank() && !it.equals(clean, ignoreCase = true) }
+            .orEmpty()
+        val updated = (listOf(clean) + existing).take(24)
+        formSuggestionPrefs.edit().putString("recent_values", updated.joinToString("\u001F")).apply()
+    }
+
+    fun getFormSuggestionsFor(prefix: String): List<String> {
+        val all = formSuggestionPrefs.getString("recent_values", "")
+            ?.split("\u001F")
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+        val trimmed = prefix.trim()
+        return if (trimmed.isEmpty()) {
+            all.take(5)
+        } else {
+            all.filter { it.startsWith(trimmed, ignoreCase = true) && !it.equals(trimmed, ignoreCase = true) }.take(5)
+        }
+    }
+
+    suspend fun inspectPdfFormWidgets(doc: VaultEntity): List<PdfFormWidget> =
+        if (doc.isEncrypted) emptyList()
+        else runCatching { PdfFormAndFillEngine.inspectFormWidgets(File(doc.filePath)) }.getOrDefault(emptyList())
+
+    suspend fun loadPdfOutline(doc: VaultEntity): List<PdfOutlineBookmark> =
+        if (doc.isEncrypted) emptyList()
+        else runCatching { PdfFormAndFillEngine.extractOutlineBookmarks(File(doc.filePath)) }.getOrDefault(emptyList())
+
+    fun saveFilledFormsAndElements(
+        doc: VaultEntity,
+        formUpdates: FormFillUpdates?,
+        fillElements: List<FillSignPlacedElement>,
+        saveAsCopy: Boolean,
+        onComplete: (VaultEntity?) -> Unit
+    ) = viewModelScope.launch {
+        runCatching {
+            val srcFile = File(doc.filePath)
+            val stampDir = srcFile.parentFile ?: getApplication<Application>().cacheDir
+            val stage1 = File(stampDir, "${srcFile.nameWithoutExtension}_stage1_${System.nanoTime()}.pdf")
+            val stage2 = File(stampDir, "${srcFile.nameWithoutExtension}_stage2_${System.nanoTime()}.pdf")
+
+            try {
+                val afterForms = if (formUpdates != null) {
+                    PdfFormAndFillEngine.applyFormUpdates(srcFile, stage1, formUpdates)
+                    stage1
+                } else {
+                    srcFile
+                }
+
+                val finalTemp = if (fillElements.isNotEmpty()) {
+                    PdfFormAndFillEngine.burnFillSignElements(afterForms, stage2, fillElements)
+                    stage2
+                } else {
+                    afterForms
+                }
+
+                val tag = when {
+                    formUpdates?.flatten == true -> "Flattened Form"
+                    formUpdates != null -> "Filled Form"
+                    else -> "Signed"
+                }
+
+                if (saveAsCopy) {
+                    val suffix = when {
+                        formUpdates?.flatten == true -> "form_flat"
+                        formUpdates != null -> "filled"
+                        else -> "signed"
+                    }
+                    val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_$suffix")
+                    finalTemp.copyTo(outFile, overwrite = true)
+                    val saved = repository.registerOutputPdf(outFile, tag)
+                    _snackbarMessage.value = "Saved copy: ${saved.fileName}"
+                    saved
+                } else {
+                    finalTemp.copyTo(srcFile, overwrite = true)
+                    val updated = repository.refreshDocumentStats(doc)
+                    _snackbarMessage.value = "Saved form & signatures to ${doc.fileName}"
+                    updated
+                }
+            } finally {
+                runCatching { stage1.delete() }
+                runCatching { stage2.delete() }
+            }
+        }.onSuccess { resultDoc ->
+            onComplete(resultDoc)
+        }.onFailure { err ->
+            _snackbarMessage.value = err.message ?: "Could not save form changes"
+            onComplete(null)
         }
     }
 

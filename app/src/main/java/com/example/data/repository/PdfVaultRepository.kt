@@ -143,10 +143,10 @@ class PdfVaultRepository(
         val fts = vaultFtsDao ?: return@withContext emptySet()
         val tokens = query.trim()
             .split(Regex("\\s+"))
-            .map { it.replace(Regex("[^a-zA-Z0-9_-]"), "") }
+            .map { it.replace(Regex("[^a-zA-Z0-9_]"), "") }
             .filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return@withContext emptySet()
-        val ftsExpr = tokens.joinToString(" ") { "$it*" }
+        val ftsExpr = tokens.joinToString(" ") { "\"$it\"*" }
         runCatching { fts.searchDocIds(ftsExpr).toSet() }.getOrDefault(emptySet())
     }
 

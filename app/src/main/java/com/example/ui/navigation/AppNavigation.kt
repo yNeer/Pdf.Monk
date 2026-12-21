@@ -643,6 +643,12 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                 },
                                 onDeleteAnnotation = { annId ->
                                     viewModel.deleteAnnotation(annId)
+                                },
+                                signaturesStore = viewModel.signaturesStore,
+                                onRememberFormSuggestion = { value -> viewModel.rememberFormSuggestion(value) },
+                                onGetFormSuggestions = { prefix -> viewModel.getFormSuggestionsFor(prefix) },
+                                onSaveFormsAndFillSign = { targetDoc, formUpdates, fillElements, saveAsCopy, onComplete ->
+                                    viewModel.saveFilledFormsAndElements(targetDoc, formUpdates, fillElements, saveAsCopy, onComplete)
                                 }
                             )
                         }

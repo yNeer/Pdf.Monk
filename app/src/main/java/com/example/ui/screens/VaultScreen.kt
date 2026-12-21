@@ -724,7 +724,13 @@ fun VaultScreen(
                                 viewModel.addStickyNote(previewDoc.id, pIdx, nx, ny, noteText, color)
                             },
                             onUpdateStickyNote = { id, text, color -> viewModel.updateStickyNote(id, text, color) },
-                            onDeleteAnnotation = { id -> viewModel.deleteAnnotation(id) }
+                            onDeleteAnnotation = { id -> viewModel.deleteAnnotation(id) },
+                            signaturesStore = viewModel.signaturesStore,
+                            onRememberFormSuggestion = { value -> viewModel.rememberFormSuggestion(value) },
+                            onGetFormSuggestions = { prefix -> viewModel.getFormSuggestionsFor(prefix) },
+                            onSaveFormsAndFillSign = { targetDoc, formUpdates, fillElements, saveAsCopy, onComplete ->
+                                viewModel.saveFilledFormsAndElements(targetDoc, formUpdates, fillElements, saveAsCopy, onComplete)
+                            }
                         )
                     }
                 }

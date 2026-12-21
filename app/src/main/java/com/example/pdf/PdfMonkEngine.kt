@@ -454,7 +454,12 @@ class PdfMonkEngine(private val context: Context) {
         text
     }
 
-    suspend fun searchPagesForText(sourceFile: File, query: String): List<Int> = withContext(Dispatchers.IO) {
+    suspend fun searchPagesForText(
+        sourceFile: File,
+        query: String,
+        caseSensitive: Boolean = false,
+        wholeWords: Boolean = false
+    ): List<Int> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
         val matches = mutableListOf<Int>()
@@ -464,7 +469,7 @@ class PdfMonkEngine(private val context: Context) {
                 stripper.startPage = pageOneBased
                 stripper.endPage = pageOneBased
                 val pageText = stripper.getText(doc)
-                if (pageText.contains(trimmed, ignoreCase = true)) {
+                if (PdfTextOverlayExtractor.containsNormalizedMatch(pageText, trimmed, caseSensitive, wholeWords)) {
                     matches.add(pageOneBased - 1)
                 }
             }
