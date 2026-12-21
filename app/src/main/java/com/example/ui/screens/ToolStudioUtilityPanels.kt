@@ -29,7 +29,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -73,9 +77,13 @@ import com.example.pdf.RedactionBoxSpec
 import com.example.ui.MainViewModel
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkGlassButton
+import com.example.ui.components.MonkGroupedSwitchRow
 import com.example.ui.components.MonkPrimaryButton
+import com.example.ui.components.MonkSelectableTile
 import com.example.ui.components.MonkTagBadge
+import com.example.ui.theme.InfoCobalt
 import com.example.ui.theme.MonkOrangePrimary
+import com.example.ui.theme.SuccessEmerald
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -96,35 +104,40 @@ fun UtilityToolPanels(
             var landscape by remember { mutableStateOf(true) }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VaultPdfPickerCard("PDF to Resize / Impose", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Target Sheet Paper Size", style = MaterialTheme.typography.titleSmall)
+                        Text("Target Sheet Paper Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PdfTargetSize.entries.forEach { sz ->
                                 FilterChip(selected = targetSize == sz, onClick = { targetSize = sz }, label = { Text(sz.label) })
                             }
                         }
-                        Text("Pages per Sheet (N-Up)", style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(1 to "1-Up (Resize Only)", 2 to "2-Up", 4 to "4-Up Grid").forEach { (count, label) ->
-                                FilterChip(
-                                    selected = nUp == count,
-                                    onClick = {
-                                        nUp = count
-                                        landscape = count == 2
-                                    },
-                                    label = { Text(label) }
-                                )
-                            }
+                        Text("Pages per Sheet (N-Up)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        listOf(
+                            Triple(1, "1-Up Full Page", "Resize every page cleanly without tiling"),
+                            Triple(2, "2-Up Side by Side", "Two pages side-by-side per sheet for handouts"),
+                            Triple(4, "4-Up Reference Grid", "Four compact pages per sheet to save paper")
+                        ).forEach { (count, title, desc) ->
+                            MonkSelectableTile(
+                                selected = nUp == count,
+                                onClick = {
+                                    nUp = count
+                                    landscape = count == 2
+                                },
+                                title = title,
+                                subtitle = desc,
+                                badge = "${count}-UP",
+                                icon = Icons.Rounded.GridView
+                            )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Landscape Sheet Orientation", style = MaterialTheme.typography.bodyMedium)
-                            Switch(checked = landscape, onCheckedChange = { landscape = it })
-                        }
+                        MonkGroupedSwitchRow(
+                            title = "Landscape Sheet Orientation",
+                            subtitle = "Rotate sheet horizontally before placing pages",
+                            icon = Icons.Rounded.ScreenRotation,
+                            checked = landscape,
+                            onCheckedChange = { landscape = it },
+                            showDivider = false
+                        )
                     }
                 }
                 MonkPrimaryButton(
@@ -141,20 +154,26 @@ fun UtilityToolPanels(
             var bookletMode by remember { mutableStateOf(true) }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VaultPdfPickerCard("Source PDF for Print Layout", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = bookletMode, onClick = { bookletMode = true }, label = { Text("Folded Booklet") })
-                            FilterChip(selected = !bookletMode, onClick = { bookletMode = false }, label = { Text("2x2 Poster Tiles") })
-                        }
-                        Text(
-                            text = if (bookletMode) {
-                                "Arranges pages in saddle-stitch 2-up order so printing double-sided folds directly into a booklet."
-                            } else {
-                                "Splits every PDF page into 4 overlapping quadrants sized cleanly to A4 for multi-sheet wall posters."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Imposition Print Layout", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        MonkSelectableTile(
+                            selected = bookletMode,
+                            onClick = { bookletMode = true },
+                            title = "Folded Saddle-Stitch Booklet",
+                            subtitle = "Orders pages 2-up double-sided so sheets fold cleanly down the middle",
+                            badge = "BOOKLET",
+                            icon = Icons.Rounded.MenuBook,
+                            accent = MonkOrangePrimary
+                        )
+                        MonkSelectableTile(
+                            selected = !bookletMode,
+                            onClick = { bookletMode = false },
+                            title = "2x2 Wall Poster Tiles",
+                            subtitle = "Splits each page into 4 crisp A4 quadrants ready to tape together",
+                            badge = "4 SHEETS",
+                            icon = Icons.Rounded.ViewAgenda,
+                            accent = InfoCobalt
                         )
                     }
                 }

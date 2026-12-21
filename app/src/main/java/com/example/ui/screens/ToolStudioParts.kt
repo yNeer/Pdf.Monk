@@ -520,10 +520,10 @@ fun ToolResultFeedbackCard(
     }
 
     if (feedback.summaryText != null || feedback.resultDoc != null || feedback.resultFile != null) {
-        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth(), testTag = "tool_result_card") {
+        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp, testTag = "tool_result_card") {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -531,11 +531,29 @@ fun ToolResultFeedbackCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = glass.successText)
-                        Text("Completed Offline", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        MonkIconBadge(
+                            icon = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            size = 40.dp,
+                            iconSize = 21.dp,
+                            accent = glass.successText
+                        )
+                        Column {
+                            Text("Ready Offline", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            feedback.resultDoc?.let { d ->
+                                Text(
+                                    text = "${d.fileName} • ${d.pageCount}p • ${formatBytes(d.sizeBytes)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                     feedback.summaryText?.takeIf { it.length > 18 }?.let { txt ->
                         TextButton(onClick = { clipboard.setText(AnnotatedString(txt)) }) {
@@ -611,8 +629,9 @@ fun ToolResultFeedbackCard(
                     }
                     if (suggestions.isNotEmpty()) {
                         Text(
-                            text = "Chain to Next Tool (Zero Re-upload):",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "Continue Workflow (Zero Re-Upload)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

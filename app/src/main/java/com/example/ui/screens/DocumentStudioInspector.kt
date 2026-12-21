@@ -181,7 +181,7 @@ fun StudioElementInspector(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilterChip(
@@ -206,35 +206,36 @@ fun StudioElementInspector(
                                 selectedLeadingIconColor = Color.White
                             )
                         )
-                        IconButton(
-                            onClick = { onUpdate(element.copy(align = StudioTextAlign.LEFT)) },
-                            modifier = Modifier.testTag("align_left")
+                        Spacer(Modifier.weight(1f))
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(glass.glassSurface)
+                                .border(1.dp, glass.glassBorder, RoundedCornerShape(14.dp))
+                                .padding(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.FormatAlignLeft,
-                                contentDescription = "Align Left",
-                                tint = if (element.align == StudioTextAlign.LEFT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(
-                            onClick = { onUpdate(element.copy(align = StudioTextAlign.CENTER)) },
-                            modifier = Modifier.testTag("align_center")
-                        ) {
-                            Icon(
-                                Icons.Rounded.FormatAlignCenter,
-                                contentDescription = "Align Center",
-                                tint = if (element.align == StudioTextAlign.CENTER) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(
-                            onClick = { onUpdate(element.copy(align = StudioTextAlign.RIGHT)) },
-                            modifier = Modifier.testTag("align_right")
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.FormatAlignRight,
-                                contentDescription = "Align Right",
-                                tint = if (element.align == StudioTextAlign.RIGHT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            listOf(
+                                Triple(StudioTextAlign.LEFT, Icons.AutoMirrored.Rounded.FormatAlignLeft, "align_left" to "Align Left"),
+                                Triple(StudioTextAlign.CENTER, Icons.Rounded.FormatAlignCenter, "align_center" to "Align Center"),
+                                Triple(StudioTextAlign.RIGHT, Icons.AutoMirrored.Rounded.FormatAlignRight, "align_right" to "Align Right")
+                            ).forEach { (alignVal, alignIcon, tagDesc) ->
+                                val isSel = element.align == alignVal
+                                IconButton(
+                                    onClick = { onUpdate(element.copy(align = alignVal)) },
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                        .testTag(tagDesc.first)
+                                ) {
+                                    Icon(
+                                        imageVector = alignIcon,
+                                        contentDescription = tagDesc.second,
+                                        tint = if (isSel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 

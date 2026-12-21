@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -120,6 +121,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import android.content.Context
 import android.print.PrintAttributes
 import android.print.PrintManager
@@ -216,6 +218,7 @@ fun PdfReaderScreen(
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     var reflowMode by remember(activeDoc.id) { mutableStateOf(initialReflow) }
     var reflowText by remember(activeDoc.id, renderRevision) { mutableStateOf<String?>(null) }
+    var reflowFontSizeSp by remember { mutableFloatStateOf(17f) }
 
     // Menus & Dialogs
     var overflowOpen by remember { mutableStateOf(false) }
@@ -444,26 +447,78 @@ fun PdfReaderScreen(
                     ReaderColorMode.SEPIA -> Color(0xFF3E2D1E)
                     ReaderColorMode.SMART_DARK -> Color(0xFFECE7DF)
                 }
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(reflowBg)
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 20.dp, end = 20.dp, top = 112.dp, bottom = 108.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .clickable { showChrome = !showChrome },
+                    contentAlignment = Alignment.TopCenter
                 ) {
-                    Text(
-                        text = "Smart Text Reflow (${colorMode.label})",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = reflowText?.ifBlank { "No embedded text found on this PDF. Try Tesseract OCR from Tools." }
-                            ?: "Extracting clean reading text...",
-                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * 1.15f),
-                        color = reflowFg
-                    )
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 720.dp)
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 22.dp, end = 22.dp, top = 114.dp, bottom = 118.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "Smart Text Reflow",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${colorMode.label} Theme • ${reflowFontSizeSp.roundToInt()}sp",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = reflowFg.copy(alpha = 0.65f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(glass.glassSurface)
+                                    .border(1.dp, glass.glassBorder, RoundedCornerShape(14.dp)),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = { reflowFontSizeSp = (reflowFontSizeSp - 2f).coerceIn(13f, 26f) },
+                                    modifier = Modifier.testTag("reflow_font_smaller")
+                                ) {
+                                    Icon(Icons.Rounded.Remove, contentDescription = "Decrease text size", tint = reflowFg, modifier = Modifier.size(18.dp))
+                                }
+                                Text(
+                                    text = "Aa",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = reflowFg,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                                IconButton(
+                                    onClick = { reflowFontSizeSp = (reflowFontSizeSp + 2f).coerceIn(13f, 26f) },
+                                    modifier = Modifier.testTag("reflow_font_larger")
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = "Increase text size", tint = reflowFg, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = reflowFg.copy(alpha = 0.14f))
+                        Text(
+                            text = reflowText?.ifBlank { "No embedded text found on this PDF. Try Tesseract OCR from Tools." }
+                                ?: "Extracting clean reading text...",
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = reflowFontSizeSp.sp,
+                                lineHeight = (reflowFontSizeSp * 1.55f).sp
+                            ),
+                            color = reflowFg
+                        )
+                    }
                 }
             }
 

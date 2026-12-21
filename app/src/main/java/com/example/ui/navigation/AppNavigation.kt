@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -25,6 +26,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -77,13 +80,16 @@ import com.example.ui.MainViewModel
 import com.example.ui.components.FloatingIslandBottomBar
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkBackgroundAura
+import com.example.ui.components.MonkGlassNavigationRail
 import com.example.ui.components.MonkIconBadge
+import com.example.ui.components.MonkSegmentedSwitch
 import com.example.ui.components.MonkSquircleIconButton
 import com.example.ui.components.MonkTagBadge
 import com.example.ui.components.MonkUiIcons
 import com.example.ui.components.NavIslandItem
 import com.example.ui.components.PlayfulBabyMonkVector
 import com.example.ui.components.formatBytes
+import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.McpConnectorScreen
 import com.example.ui.screens.PdfReaderScreen
@@ -103,6 +109,7 @@ import kotlin.math.roundToInt
 @Serializable data object RouteVault
 @Serializable data object RoutePacks
 @Serializable data object RouteMcpConnector
+@Serializable data object RouteAbout
 @Serializable data class RouteReader(val docId: Long)
 @Serializable data class RouteToolStudio(val toolName: String, val docId: Long = -1L)
 
@@ -162,7 +169,8 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
 
     val showChrome = currentDest?.hasRoute<RouteReader>() != true &&
         currentDest?.hasRoute<RouteToolStudio>() != true &&
-        currentDest?.hasRoute<RouteMcpConnector>() != true
+        currentDest?.hasRoute<RouteMcpConnector>() != true &&
+        currentDest?.hasRoute<RouteAbout>() != true
 
     val navItems = remember {
         listOf(
@@ -280,20 +288,14 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                     }
 
                     Text("Appearance", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = prefs.themeMode == mode,
-                                onClick = { viewModel.setThemeMode(mode) },
-                                label = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = Color.White
-                                ),
-                                modifier = Modifier.testTag("drawer_theme_${mode.name.lowercase()}")
-                            )
-                        }
-                    }
+                    val themeModes = ThemeMode.entries
+                    MonkSegmentedSwitch(
+                        options = themeModes.map { it.name.lowercase().replaceFirstChar { c -> c.uppercase() } },
+                        selectedIndex = themeModes.indexOf(prefs.themeMode).coerceAtLeast(0),
+                        onSelect = { idx -> viewModel.setThemeMode(themeModes[idx]) },
+                        modifier = Modifier.fillMaxWidth(),
+                        testTagPrefix = "drawer_theme"
+                    )
 
                     Text("Default Page Size", style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -373,6 +375,17 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         },
                         modifier = Modifier.testTag("drawer_mcp_connector_item")
                     )
+                    NavigationDrawerItem(
+                        label = { Text("About PDF Monk") },
+                        selected = currentDest?.hasRoute<RouteAbout>() == true,
+                        icon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                        colors = drawerItemColors,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(RouteAbout) { launchSingleTop = true }
+                        },
+                        modifier = Modifier.testTag("drawer_about_item")
+                    )
 
                     GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                         Row(
@@ -398,82 +411,105 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
         }
     ) {
         MonkBackgroundAura {
-            Scaffold(
-                containerColor = Color.Transparent,
-                contentWindowInsets = WindowInsets.statusBars,
-                snackbarHost = {
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier.padding(bottom = if (showChrome) 88.dp else 12.dp)
-                    )
-                },
-                topBar = {
-                    if (showChrome) {
-                        TopAppBar(
-                            title = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.img_monk_icon_fg),
-                                        contentDescription = "PDF Monk Emblem",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(RoundedCornerShape(11.dp))
-                                            .border(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.50f),
-                                                RoundedCornerShape(11.dp)
-                                            )
-                                    )
-                                    Column {
-                                        Text(
-                                            text = "PDF Monk",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    MonkTagBadge(text = "OFFLINE")
-                                }
-                            },
-                            navigationIcon = {
-                                MonkSquircleIconButton(
-                                    onClick = { scope.launch { drawerState.open() } },
-                                    icon = MonkUiIcons.ZenMenu,
-                                    contentDescription = "Open side menu",
-                                    modifier = Modifier
-                                        .padding(start = 6.dp)
-                                        .testTag("open_side_menu_button")
-                                )
-                            },
-                            actions = {
-                                val nextDark = !LocalMonkGlass.current.isDark
-                                MonkSquircleIconButton(
-                                    onClick = {
-                                        viewModel.setThemeMode(if (nextDark) ThemeMode.DARK else ThemeMode.LIGHT)
-                                    },
-                                    icon = if (LocalMonkGlass.current.isDark) MonkUiIcons.SaffronSun else MonkUiIcons.TempleMoon,
-                                    contentDescription = "Switch Theme",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .padding(end = 6.dp)
-                                        .testTag("topbar_theme_toggle")
-                                )
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = Color.Transparent
-                            )
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val useRail = maxWidth >= 700.dp
+                val glass = LocalMonkGlass.current
+                Scaffold(
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = WindowInsets.statusBars,
+                    snackbarHost = {
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier.padding(bottom = if (showChrome && !useRail) 88.dp else 16.dp)
                         )
+                    },
+                    topBar = {
+                        if (showChrome) {
+                            Column {
+                                TopAppBar(
+                                    title = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Image(
+                                                painter = painterResource(id = R.drawable.img_monk_icon_fg),
+                                                contentDescription = "PDF Monk Emblem",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(11.dp))
+                                                    .border(
+                                                        1.dp,
+                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.50f),
+                                                        RoundedCornerShape(11.dp)
+                                                    )
+                                            )
+                                            Text(
+                                                text = "PDF Monk",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            MonkTagBadge(text = "OFFLINE")
+                                        }
+                                    },
+                                    navigationIcon = {
+                                        MonkSquircleIconButton(
+                                            onClick = { scope.launch { drawerState.open() } },
+                                            icon = MonkUiIcons.ZenMenu,
+                                            contentDescription = "Open side menu",
+                                            modifier = Modifier
+                                                .padding(start = 6.dp)
+                                                .testTag("open_side_menu_button")
+                                        )
+                                    },
+                                    actions = {
+                                        MonkSquircleIconButton(
+                                            onClick = { navigateTopTab("tools") },
+                                            icon = Icons.Rounded.Search,
+                                            contentDescription = "Search 28 PDF Tools",
+                                            modifier = Modifier
+                                                .padding(end = 4.dp)
+                                                .testTag("topbar_search_tools")
+                                        )
+                                        val nextDark = !glass.isDark
+                                        MonkSquircleIconButton(
+                                            onClick = {
+                                                viewModel.setThemeMode(if (nextDark) ThemeMode.DARK else ThemeMode.LIGHT)
+                                            },
+                                            icon = if (glass.isDark) MonkUiIcons.SaffronSun else MonkUiIcons.TempleMoon,
+                                            contentDescription = "Switch Theme",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier
+                                                .padding(end = 6.dp)
+                                                .testTag("topbar_theme_toggle")
+                                        )
+                                    },
+                                    colors = TopAppBarDefaults.topAppBarColors(
+                                        containerColor = glass.navIslandSurface.copy(alpha = 0.88f)
+                                    )
+                                )
+                                HorizontalDivider(
+                                    thickness = 0.8.dp,
+                                    color = glass.glassBorder.copy(alpha = 0.65f)
+                                )
+                            }
+                        }
                     }
-                }
-            ) { innerPadding ->
-                Box(modifier = Modifier.fillMaxSize()) {
-                    NavHost(
-                        navController = navController,
-                        startDestination = RouteHome
-                    ) {
+                ) { innerPadding ->
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        if (showChrome && useRail) {
+                            MonkGlassNavigationRail(
+                                items = navItems,
+                                selectedId = currentTabId,
+                                onSelect = { navigateTopTab(it) }
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                            NavHost(
+                                navController = navController,
+                                startDestination = RouteHome
+                            ) {
                         composable<RouteHome> {
                             HomeScreen(
                                 documents = documents,
@@ -651,15 +687,26 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                 onNotify = { msg -> viewModel.postMessage(msg) }
                             )
                         }
+
+                        composable<RouteAbout> {
+                            AboutScreen(
+                                documentCount = documents.size,
+                                folderCount = appFolders.size,
+                                installedPacksCount = supportPacks.count { it.state == com.example.data.support.PackInstallState.INSTALLED },
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
                     }
 
-                    if (showChrome) {
-                        FloatingIslandBottomBar(
-                            items = navItems,
-                            selectedId = currentTabId,
-                            onSelect = { navigateTopTab(it) },
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
+                            if (showChrome && !useRail) {
+                                FloatingIslandBottomBar(
+                                    items = navItems,
+                                    selectedId = currentTabId,
+                                    onSelect = { navigateTopTab(it) },
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                )
+                            }
+                        }
                     }
                 }
             }

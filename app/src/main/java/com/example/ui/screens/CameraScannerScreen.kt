@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -49,8 +51,10 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -101,7 +105,9 @@ import com.example.ui.components.MonkBackgroundAura
 import com.example.ui.components.MonkGlassButton
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.MonkSquircleIconButton
+import com.example.ui.components.MonkTagBadge
 import com.example.ui.components.PlayfulBabyMonkVector
+import com.example.ui.theme.LocalMonkGlass
 import com.example.ui.theme.MonkOrangePrimary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -212,52 +218,61 @@ fun CameraScannerScreen(
         )
     }
 
+    val glass = LocalMonkGlass.current
     MonkBackgroundAura {
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
-                TopAppBar(
-                    title = { Text("Live Camera Page Scanner", maxLines = 1) },
-                    navigationIcon = {
-                        MonkSquircleIconButton(
-                            onClick = onBack,
-                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            modifier = Modifier.padding(start = 6.dp).testTag("scanner_back")
-                        )
-                    },
-                    actions = {
-                        if (hasCameraPermission && pendingRawBitmap == null) {
+                Column {
+                    TopAppBar(
+                        title = { Text("Live Camera Page Scanner", maxLines = 1) },
+                        navigationIcon = {
                             MonkSquircleIconButton(
-                                onClick = {
-                                    torchEnabled = !torchEnabled
-                                    attachedCamera?.cameraControl?.enableTorch(torchEnabled)
-                                },
-                                icon = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                                contentDescription = "Toggle Flash Torch",
-                                active = torchEnabled,
-                                modifier = Modifier.padding(end = 6.dp).testTag("scanner_torch_toggle")
+                                onClick = onBack,
+                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                modifier = Modifier.padding(start = 6.dp).testTag("scanner_back")
                             )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                        },
+                        actions = {
+                            if (hasCameraPermission && pendingRawBitmap == null) {
+                                MonkSquircleIconButton(
+                                    onClick = {
+                                        torchEnabled = !torchEnabled
+                                        attachedCamera?.cameraControl?.enableTorch(torchEnabled)
+                                    },
+                                    icon = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                                    contentDescription = "Toggle Flash Torch",
+                                    active = torchEnabled,
+                                    modifier = Modifier.padding(end = 6.dp).testTag("scanner_torch_toggle")
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = glass.navIslandSurface.copy(alpha = 0.90f)
+                        )
                     )
-                )
+                    HorizontalDivider(
+                        thickness = 0.8.dp,
+                        color = glass.glassBorder.copy(alpha = 0.65f)
+                    )
+                }
             }
         ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = innerPadding.calculateTopPadding() + 8.dp,
-                        bottom = innerPadding.calculateBottomPadding() + 28.dp
-                    ),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 860.dp)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = innerPadding.calculateTopPadding() + 8.dp,
+                            bottom = innerPadding.calculateBottomPadding() + 28.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                 if (!hasCameraPermission) {
                     GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                         Column(
@@ -499,21 +514,54 @@ fun CameraScannerScreen(
                             drawRect(Color.White.copy(alpha = 0.25f), style = stroke)
                         }
 
+                        // Frosted Top HUD Pill
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.Black.copy(alpha = 0.52f),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 12.dp)
+                                .border(0.8.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+                        ) {
+                            Text(
+                                text = if (scannedPages.isEmpty()) "AUTO EDGE DETECT • READY" else "${scannedPages.size} PAGE(S) CAPTURED",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+
+                        // Apple Camera Double-Ring Shutter
                         Surface(
                             onClick = ::snapPage,
                             shape = CircleShape,
-                            color = MonkOrangePrimary,
-                            shadowElevation = 8.dp,
+                            color = Color.Transparent,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 16.dp)
+                                .padding(bottom = 14.dp)
                                 .minimumInteractiveComponentSize()
-                                .size(66.dp)
-                                .border(3.dp, Color.White, CircleShape)
+                                .size(72.dp)
+                                .border(3.5.dp, Color.White, CircleShape)
+                                .padding(5.dp)
                                 .testTag("camera_shutter_button")
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.CameraAlt, contentDescription = "Capture page", tint = Color.White, modifier = Modifier.size(30.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(MonkOrangePrimary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (capturing) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.5.dp,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                } else {
+                                    Icon(Icons.Rounded.CameraAlt, contentDescription = "Capture page", tint = Color.White, modifier = Modifier.size(26.dp))
+                                }
                             }
                         }
                     }
@@ -612,6 +660,7 @@ fun CameraScannerScreen(
                     onSaveToAppFolder = { doc, targetFolder -> viewModel.moveDocumentToAppFolder(doc, targetFolder) }
                 )
             }
+        }
         }
     }
 }

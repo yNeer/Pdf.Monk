@@ -53,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,13 +84,18 @@ import com.example.ui.components.MonkGlassButton
 import com.example.ui.components.MonkIconBadge
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.MonkProgressBar
+import com.example.ui.components.MonkQuickActionTile
 import com.example.ui.components.MonkSearchPill
+import com.example.ui.components.MonkSegmentedSwitch
 import com.example.ui.components.MonkTagBadge
 import com.example.ui.components.MonkUiIcons
 import com.example.ui.components.PlayfulBabyMonkVector
 import com.example.ui.components.SaveToAppFolderDialog
 import com.example.ui.components.formatBytes
 import com.example.ui.components.formatShortDate
+import com.example.ui.theme.InfoCobalt
+import com.example.ui.theme.MonkOrangePrimary
+import com.example.ui.theme.SuccessEmerald
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -114,6 +120,7 @@ fun VaultScreen(
     var search by remember { mutableStateOf("") }
     var selectedFolder by remember { mutableStateOf("All") }
     var filterTag by remember { mutableStateOf("All") }
+    var vaultViewMode by remember { mutableIntStateOf(0) } // 0 = Bento Cards, 1 = Compact Finder Rows
     var twoPaneSelectedDocId by remember { mutableStateOf<Long?>(null) }
 
     var renameTarget by remember { mutableStateOf<VaultEntity?>(null) }
@@ -283,43 +290,56 @@ fun VaultScreen(
                             }
                         }
 
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = false,
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MonkQuickActionTile(
+                                icon = Icons.Rounded.Lock,
+                                label = "Vault",
+                                subtitle = ".monkvault",
                                 onClick = { archiveDialogMode = true },
-                                leadingIcon = { Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("Export .monkvault") },
-                                modifier = Modifier.testTag("vault_export_archive_btn")
+                                accent = MonkOrangePrimary,
+                                modifier = Modifier.weight(1f),
+                                testTag = "vault_export_archive_btn"
                             )
-                            FilterChip(
-                                selected = false,
+                            MonkQuickActionTile(
+                                icon = Icons.Rounded.RestorePage,
+                                label = "Restore",
+                                subtitle = ".monkvault",
                                 onClick = { archiveDialogMode = false },
-                                leadingIcon = { Icon(Icons.Rounded.RestorePage, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("Restore .monkvault") },
-                                modifier = Modifier.testTag("vault_import_archive_btn")
+                                accent = InfoCobalt,
+                                modifier = Modifier.weight(1f),
+                                testTag = "vault_import_archive_btn"
                             )
-                            FilterChip(
-                                selected = false,
+                            MonkQuickActionTile(
+                                icon = Icons.Rounded.Backup,
+                                label = "Export ZIP",
+                                subtitle = "Unencrypted",
                                 onClick = { exportPlainZipLauncher.launch("PDFMonk_Vault_${System.currentTimeMillis() / 1000}.zip") },
-                                leadingIcon = { Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("Export ZIP") },
-                                modifier = Modifier.testTag("vault_export_zip_btn")
+                                accent = SuccessEmerald,
+                                modifier = Modifier.weight(1f),
+                                testTag = "vault_export_zip_btn"
                             )
-                            FilterChip(
-                                selected = false,
+                            MonkQuickActionTile(
+                                icon = Icons.Rounded.Folder,
+                                label = "Open ZIP",
+                                subtitle = "Import",
                                 onClick = { importPlainZipLauncher.launch(arrayOf("application/zip", "*/*")) },
-                                leadingIcon = { Icon(Icons.Rounded.RestorePage, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("Restore ZIP") },
-                                modifier = Modifier.testTag("vault_import_zip_btn")
+                                accent = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                                testTag = "vault_import_zip_btn"
                             )
-                            if (unlockedFolders.isNotEmpty() && prefs.protectedFolders.isNotEmpty()) {
-                                FilterChip(
-                                    selected = false,
-                                    onClick = { viewModel.lockAllSanctuaryFolders() },
-                                    leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    label = { Text("Re-Lock Folders") },
-                                    modifier = Modifier.testTag("vault_relock_folders_btn")
-                                )
+                        }
+                        if (unlockedFolders.isNotEmpty() && prefs.protectedFolders.isNotEmpty()) {
+                            MonkGlassButton(
+                                onClick = { viewModel.lockAllSanctuaryFolders() },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth().testTag("vault_relock_folders_btn")
+                            ) {
+                                Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Re-Lock Protected Sanctuary Folders")
                             }
                         }
                     }
@@ -465,6 +485,16 @@ fun VaultScreen(
                 }
             }
 
+            item {
+                MonkSegmentedSwitch(
+                    options = listOf("Bento Cards (${visibleDocs.size})", "Compact List"),
+                    selectedIndex = vaultViewMode,
+                    onSelect = { vaultViewMode = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    testTagPrefix = "vault_view_mode"
+                )
+            }
+
             if (selectedFolderLocked) {
                 item {
                     GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
@@ -545,15 +575,17 @@ fun VaultScreen(
                         testTag = "vault_doc_${doc.id}"
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(if (vaultViewMode == 1) 10.dp else 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             MonkIconBadge(
                                 icon = if (doc.isEncrypted) MonkUiIcons.TempleLock else MonkUiIcons.PdfScroll,
                                 contentDescription = null,
-                                size = 46.dp,
-                                iconSize = 22.dp
+                                size = if (vaultViewMode == 1) 38.dp else 46.dp,
+                                iconSize = if (vaultViewMode == 1) 18.dp else 22.dp
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(doc.fileName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -565,10 +597,12 @@ fun VaultScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(Modifier.height(6.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    MonkTagBadge(text = doc.folderName)
-                                    MonkTagBadge(text = doc.actionTag)
+                                if (vaultViewMode == 0) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        MonkTagBadge(text = doc.folderName)
+                                        MonkTagBadge(text = doc.actionTag)
+                                    }
                                 }
                             }
                             IconButton(

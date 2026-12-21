@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -70,9 +72,11 @@ import com.example.ui.components.MonkBackgroundAura
 import com.example.ui.components.MonkGlassButton
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.MonkSquircleIconButton
+import com.example.ui.components.MonkStepProgressHeader
 import com.example.ui.components.MonkTagBadge
 import com.example.ui.components.MonkUiIcons
 import com.example.ui.components.PlayfulBabyMonkVector
+import com.example.ui.theme.LocalMonkGlass
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -144,39 +148,60 @@ fun ToolStudioScreen(
 
     val descriptor = remember(activeTool) { PdfToolRegistry.descriptorFor(activeTool) }
 
+    val glass = LocalMonkGlass.current
     MonkBackgroundAura {
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
-                TopAppBar(
-                    title = { Text(activeTool.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    navigationIcon = {
-                        MonkSquircleIconButton(
-                            onClick = {
-                                viewModel.clearPipelineHistory()
-                                onBack()
-                            },
-                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            modifier = Modifier.padding(start = 6.dp).testTag("tool_back")
+                Column {
+                    TopAppBar(
+                        title = { Text(activeTool.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        navigationIcon = {
+                            MonkSquircleIconButton(
+                                onClick = {
+                                    viewModel.clearPipelineHistory()
+                                    onBack()
+                                },
+                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                modifier = Modifier.padding(start = 6.dp).testTag("tool_back")
+                            )
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = glass.navIslandSurface.copy(alpha = 0.88f)
                         )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
                     )
-                )
+                    androidx.compose.material3.HorizontalDivider(
+                        thickness = 0.8.dp,
+                        color = glass.glassBorder.copy(alpha = 0.65f)
+                    )
+                }
             }
         ) { innerPadding ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = innerPadding.calculateTopPadding() + 10.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 32.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                LazyColumn(
+                    modifier = Modifier
+                        .widthIn(max = 860.dp)
+                        .fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = innerPadding.calculateTopPadding() + 10.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 32.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    item {
+                        val stepIndex = when {
+                            feedback.resultFile != null || feedback.resultDoc != null || feedback.summaryText != null -> 2
+                            selectedDoc != null -> 1
+                            else -> 0
+                        }
+                        MonkStepProgressHeader(
+                            steps = listOf("Input", "Options", "Save & Chain"),
+                            activeStepIndex = stepIndex
+                        )
+                    }
                 if (pipelineHistory.isNotEmpty()) {
                     item {
                         GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
@@ -348,6 +373,7 @@ fun ToolStudioScreen(
             }
         }
     }
+}
 }
 
 @Composable

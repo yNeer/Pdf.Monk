@@ -26,9 +26,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -91,9 +94,14 @@ import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkBackgroundAura
 import com.example.ui.components.MonkGlassButton
 import com.example.ui.components.MonkPrimaryButton
+import com.example.ui.components.MonkQuickActionTile
 import com.example.ui.components.MonkSquircleIconButton
 import com.example.ui.components.MonkTagBadge
+import com.example.ui.theme.InfoCobalt
+import com.example.ui.theme.LocalMonkGlass
+import com.example.ui.theme.MonkAmberAccent
 import com.example.ui.theme.MonkOrangePrimary
+import com.example.ui.theme.SuccessEmerald
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -174,64 +182,74 @@ fun DocumentStudioScreen(
         if (idx >= 0) elements[idx] = updated
     }
 
+    val glass = LocalMonkGlass.current
     MonkBackgroundAura {
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text("Word & Canvas Studio", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "Drag elements • Tap to edit • Export PDF & Word",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-                    },
-                    navigationIcon = {
-                        MonkSquircleIconButton(
-                            onClick = onBack,
-                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            modifier = Modifier.padding(start = 6.dp).testTag("studio_back")
-                        )
-                    },
-                    actions = {
-                        MonkPrimaryButton(
-                            onClick = {
-                                viewModel.runExportStudioPdf(
-                                    elements = elements.toList(),
-                                    outputName = docTitle,
-                                    pageSize = pageSize,
-                                    paperStyle = paperStyle
+                Column {
+                    TopAppBar(
+                        title = {
+                            Column {
+                                Text("Word & Canvas Studio", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "Drag elements • Tap to edit • Export PDF & Word",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
-                            },
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            modifier = Modifier.padding(end = 8.dp).testTag("studio_top_export_pdf")
-                        ) {
-                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("PDF")
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                            }
+                        },
+                        navigationIcon = {
+                            MonkSquircleIconButton(
+                                onClick = onBack,
+                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                modifier = Modifier.padding(start = 6.dp).testTag("studio_back")
+                            )
+                        },
+                        actions = {
+                            MonkPrimaryButton(
+                                onClick = {
+                                    viewModel.runExportStudioPdf(
+                                        elements = elements.toList(),
+                                        outputName = docTitle,
+                                        pageSize = pageSize,
+                                        paperStyle = paperStyle
+                                    )
+                                },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(end = 8.dp).testTag("studio_top_export_pdf")
+                            ) {
+                                Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("PDF")
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = glass.navIslandSurface.copy(alpha = 0.90f)
+                        )
                     )
-                )
+                    HorizontalDivider(
+                        thickness = 0.8.dp,
+                        color = glass.glassBorder.copy(alpha = 0.65f)
+                    )
+                }
             }
         ) { innerPadding ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 14.dp,
-                    end = 14.dp,
-                    top = innerPadding.calculateTopPadding() + 8.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 36.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                LazyColumn(
+                    modifier = Modifier
+                        .widthIn(max = 920.dp)
+                        .fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 14.dp,
+                        end = 14.dp,
+                        top = innerPadding.calculateTopPadding() + 8.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 36.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 // 1. Starter Templates & Paper Presets
                 item {
                     GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
@@ -287,6 +305,15 @@ fun DocumentStudioScreen(
                                     FilterChip(
                                         selected = paperStyle == style,
                                         onClick = { paperStyle = style },
+                                        leadingIcon = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(style.accentArgb))
+                                                    .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+                                            )
+                                        },
                                         label = { Text(style.label) }
                                     )
                                 }
@@ -330,89 +357,80 @@ fun DocumentStudioScreen(
                     )
                 }
 
-                // 3. Insert Toolbar (Word + Canva Quick Add)
+                // 3. Insert Toolbar (Canva / Apple Pages Quick Element Dock)
                 item {
                     GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                         Column(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Insert Elements onto Page", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                item {
-                                    MonkGlassButton(
-                                        onClick = {
-                                            val id = allocateId()
-                                            val created = StudioElement.TextElement(
+                            Text("Insert Studio Element", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                MonkQuickActionTile(
+                                    icon = Icons.Rounded.TextFields,
+                                    label = "Text Box",
+                                    accent = MonkOrangePrimary,
+                                    onClick = {
+                                        val id = allocateId()
+                                        val created = StudioElement.TextElement(
+                                            id = id,
+                                            xFraction = 0.08f,
+                                            yFraction = 0.48f,
+                                            widthFraction = 0.80f,
+                                            text = "Tap Edit Text to write your paragraph, heading, or note.",
+                                            fontSizePt = 12f
+                                        )
+                                        elements.add(created)
+                                        selectedElementId = id
+                                        editingTextElement = created
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "studio_add_text"
+                                )
+                                MonkQuickActionTile(
+                                    icon = Icons.Rounded.AddPhotoAlternate,
+                                    label = "Photo",
+                                    accent = InfoCobalt,
+                                    onClick = {
+                                        photoPicker.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "studio_add_photo"
+                                )
+                                MonkQuickActionTile(
+                                    icon = Icons.Rounded.Draw,
+                                    label = "Sign",
+                                    accent = SuccessEmerald,
+                                    onClick = { signatureDialogOpen = true },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "studio_add_signature"
+                                )
+                                MonkQuickActionTile(
+                                    icon = Icons.Rounded.HorizontalRule,
+                                    label = "Divider",
+                                    accent = MonkAmberAccent,
+                                    onClick = {
+                                        val id = allocateId()
+                                        elements.add(
+                                            StudioElement.DividerElement(
                                                 id = id,
                                                 xFraction = 0.08f,
-                                                yFraction = 0.48f,
-                                                widthFraction = 0.80f,
-                                                text = "Tap Edit Text to write your paragraph, heading, or note.",
-                                                fontSizePt = 12f
+                                                yFraction = 0.56f,
+                                                widthFraction = 0.84f,
+                                                colorArgb = paperStyle.accentArgb,
+                                                thicknessPt = 1.6f
                                             )
-                                            elements.add(created)
-                                            selectedElementId = id
-                                            editingTextElement = created
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                        modifier = Modifier.testTag("studio_add_text")
-                                    ) {
-                                        Icon(Icons.Rounded.TextFields, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("+ Text Box")
-                                    }
-                                }
-                                item {
-                                    MonkGlassButton(
-                                        onClick = {
-                                            photoPicker.launch(
-                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                            )
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                        modifier = Modifier.testTag("studio_add_photo")
-                                    ) {
-                                        Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("+ Photo")
-                                    }
-                                }
-                                item {
-                                    MonkGlassButton(
-                                        onClick = { signatureDialogOpen = true },
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                        modifier = Modifier.testTag("studio_add_signature")
-                                    ) {
-                                        Icon(Icons.Rounded.Draw, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("+ Signature")
-                                    }
-                                }
-                                item {
-                                    MonkGlassButton(
-                                        onClick = {
-                                            val id = allocateId()
-                                            elements.add(
-                                                StudioElement.DividerElement(
-                                                    id = id,
-                                                    xFraction = 0.08f,
-                                                    yFraction = 0.56f,
-                                                    widthFraction = 0.84f,
-                                                    colorArgb = paperStyle.accentArgb,
-                                                    thicknessPt = 1.6f
-                                                )
-                                            )
-                                            selectedElementId = id
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                        modifier = Modifier.testTag("studio_add_divider")
-                                    ) {
-                                        Icon(Icons.Rounded.HorizontalRule, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("+ Line")
-                                    }
-                                }
+                                        )
+                                        selectedElementId = id
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "studio_add_divider"
+                                )
                             }
                         }
                     }
@@ -519,6 +537,7 @@ fun DocumentStudioScreen(
                 }
             }
         }
+    }
     }
 
     editingTextElement?.let { target ->

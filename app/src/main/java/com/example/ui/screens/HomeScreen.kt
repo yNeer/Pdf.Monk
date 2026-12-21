@@ -6,16 +6,21 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -25,8 +30,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.MergeType
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.FilterChip
@@ -60,9 +68,11 @@ import com.example.data.local.VaultEntity
 import com.example.data.support.PackInstallState
 import com.example.data.support.SupportPackItem
 import com.example.pdf.MonkRole
+import com.example.pdf.PdfToolRegistry
 import com.example.pdf.PdfToolType
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkIconBadge
+import com.example.ui.components.MonkQuickActionTile
 import com.example.ui.components.MonkSearchPill
 import com.example.ui.components.MonkTagBadge
 import com.example.ui.components.MonkUiIcons
@@ -105,20 +115,31 @@ fun HomeScreen(
         }
     }
 
+    val toolMatches = remember(homeSearch) {
+        val q = homeSearch.trim()
+        if (q.isEmpty()) emptyList()
+        else PdfToolType.entries.filter { PdfToolRegistry.matchesQuery(it, q) }.take(4)
+    }
+
     val quickAccessDocs = remember(documents) {
         documents.filter { it.isFavorite || it.folderName.equals("Quick Access", ignoreCase = true) }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 8.dp,
-            bottom = contentPadding.calculateBottomPadding() + 100.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val isWide = maxWidth >= 660.dp
+
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 920.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding() + 8.dp,
+                bottom = contentPadding.calculateBottomPadding() + 104.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
         item {
             Box(
                 modifier = Modifier
@@ -191,12 +212,13 @@ fun HomeScreen(
                         )
                         Row(
                             modifier = Modifier
-                                .shadow(8.dp, RoundedCornerShape(22.dp))
-                                .clip(RoundedCornerShape(22.dp))
+                                .defaultMinSize(minHeight = 48.dp)
+                                .shadow(8.dp, RoundedCornerShape(24.dp))
+                                .clip(RoundedCornerShape(24.dp))
                                 .background(Color.White)
-                                .border(1.dp, Color.White, RoundedCornerShape(22.dp))
+                                .border(1.dp, Color.White, RoundedCornerShape(24.dp))
                                 .clickable(onClick = onImportPdf)
-                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
                                 .testTag("home_import_pdf_button"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -235,29 +257,93 @@ fun HomeScreen(
             }
         }
 
+        // iOS Control-Center Style Instant Action Strip
+        item {
+            val dockActions = listOf(
+                Triple("Scan", Icons.Rounded.CameraAlt, { onOpenTool(PdfToolType.CAMERA_SCAN) }),
+                Triple("Letter", Icons.Rounded.Draw, { onOpenTool(PdfToolType.LETTER_STUDIO) }),
+                Triple("Merge", Icons.Rounded.MergeType, { onOpenTool(PdfToolType.MERGE) }),
+                Triple("Import", MonkUiIcons.PdfScroll, onImportPdf)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                dockActions.forEach { (label, icon, action) ->
+                    MonkQuickActionTile(
+                        icon = icon,
+                        label = label,
+                        onClick = action,
+                        modifier = Modifier.weight(1f),
+                        testTag = "home_dock_${label.lowercase()}"
+                    )
+                }
+            }
+        }
+
         item {
             MonkSearchPill(
                 value = homeSearch,
                 onValueChange = { homeSearch = it },
-                placeholder = "Quick search saved PDFs & app folders...",
+                placeholder = "Spotlight search: PDFs, folders, or any of 28 tools...",
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "home_quick_search_input"
             )
         }
 
         if (homeSearch.isNotBlank()) {
-            if (quickMatches.isEmpty()) {
+            if (toolMatches.isNotEmpty()) {
+                item {
+                    Text(
+                        "Matching Studio Tools",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                items(toolMatches, key = { "tool_hit_${it.name}" }) { tool ->
+                    GlassBentoCard(
+                        onClick = { onOpenTool(tool) },
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 18.dp,
+                        elevated = true
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PlayfulBabyMonkVector(role = tool.monkRole, size = 40.dp, animate = false)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(tool.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(tool.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            MonkTagBadge(text = tool.badge)
+                        }
+                    }
+                }
+            }
+
+            if (quickMatches.isEmpty() && toolMatches.isEmpty()) {
                 item {
                     GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                         Text(
-                            text = "No saved app files match \"$homeSearch\".",
+                            text = "No saved files or tools match \"$homeSearch\".",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp)
                         )
                     }
                 }
-            } else {
+            } else if (quickMatches.isNotEmpty()) {
+                item {
+                    Text(
+                        "Matching Vault PDFs",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 items(quickMatches.take(6), key = { "search_${it.id}" }) { doc ->
                     GlassBentoCard(
                         onClick = { onOpenReader(doc.id) },
@@ -532,21 +618,26 @@ fun HomeScreen(
                 PdfToolType.MERGE,
                 PdfToolType.IMAGES_TO_PDF
             )
+            val cols = if (isWide) 4 else 2
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                topTools.chunked(2).forEach { pair ->
+                topTools.chunked(cols).forEach { pair ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         pair.forEach { tool ->
                             GlassBentoCard(
                                 onClick = { onOpenTool(tool) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                                 testTag = "home_bento_${tool.name.lowercase()}"
                             ) {
                                 Column(
                                     modifier = Modifier
-                                        .fillMaxWidth()
+                                        .fillMaxSize()
                                         .padding(14.dp),
                                     horizontalAlignment = Alignment.Start
                                 ) {
@@ -723,6 +814,7 @@ fun HomeScreen(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -25,7 +25,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.LayersClear
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,10 +68,16 @@ import com.example.ui.MainViewModel
 import com.example.ui.ToolUiFeedback
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkGlassButton
+import com.example.ui.components.MonkGroupedSwitchRow
+import com.example.ui.components.MonkPasswordStrengthBar
 import com.example.ui.components.MonkPrimaryButton
+import com.example.ui.components.MonkSegmentedSwitch
+import com.example.ui.components.MonkSelectableTile
 import com.example.ui.components.formatBytes
+import com.example.ui.theme.InfoCobalt
 import com.example.ui.theme.MonkInkDark
 import com.example.ui.theme.MonkOrangePrimary
+import com.example.ui.theme.SuccessEmerald
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -91,14 +104,43 @@ fun AdvancedToolPanels(
         PdfToolType.COMPRESS -> {
             var quality by remember { mutableFloatStateOf(68f) }
             var dpiWidth by remember { mutableFloatStateOf(1100f) }
+            var presetTier by remember { mutableIntStateOf(1) } // 0=Compact, 1=Balanced, 2=Print Crisp
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VaultPdfPickerCard("PDF to Compress", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("JPEG Compression Quality: ${quality.roundToInt()}%", style = MaterialTheme.typography.titleSmall)
-                        Slider(value = quality, onValueChange = { quality = it }, valueRange = 25f..92f)
-                        Text("Target Resolution Width: ${dpiWidth.roundToInt()} px", style = MaterialTheme.typography.titleSmall)
-                        Slider(value = dpiWidth, onValueChange = { dpiWidth = it }, valueRange = 650f..1650f)
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Compression Preset", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        MonkSelectableTile(
+                            selected = presetTier == 0,
+                            onClick = { presetTier = 0; quality = 42f; dpiWidth = 820f },
+                            title = "Maximum Shrink",
+                            subtitle = "Smallest file size for email & messaging",
+                            badge = "SMALLEST",
+                            icon = Icons.Rounded.Compress,
+                            accent = SuccessEmerald
+                        )
+                        MonkSelectableTile(
+                            selected = presetTier == 1,
+                            onClick = { presetTier = 1; quality = 68f; dpiWidth = 1100f },
+                            title = "Balanced Clarity",
+                            subtitle = "Sharp readable text with strong byte savings",
+                            badge = "RECOMMENDED",
+                            icon = Icons.Rounded.AutoFixHigh,
+                            accent = MonkOrangePrimary
+                        )
+                        MonkSelectableTile(
+                            selected = presetTier == 2,
+                            onClick = { presetTier = 2; quality = 86f; dpiWidth = 1520f },
+                            title = "Print Crisp",
+                            subtitle = "Preserve crisp photos and vector sharpness",
+                            badge = "HIGH DPI",
+                            icon = Icons.Rounded.HighQuality,
+                            accent = InfoCobalt
+                        )
+                        Text("Fine-Tune Quality: ${quality.roundToInt()}%", style = MaterialTheme.typography.labelLarge)
+                        Slider(value = quality, onValueChange = { quality = it; presetTier = -1 }, valueRange = 25f..92f)
+                        Text("Target Resolution Width: ${dpiWidth.roundToInt()} px", style = MaterialTheme.typography.labelLarge)
+                        Slider(value = dpiWidth, onValueChange = { dpiWidth = it; presetTier = -1 }, valueRange = 650f..1650f)
                     }
                 }
                 MonkPrimaryButton(
@@ -115,23 +157,18 @@ fun AdvancedToolPanels(
             var mode by remember { mutableStateOf(PdfColorTransformMode.GRAYSCALE) }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VaultPdfPickerCard("PDF for Color Mode / Flatten", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Color Transform & Flatten Mode", style = MaterialTheme.typography.titleSmall)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PdfColorTransformMode.entries.forEach { m ->
-                                FilterChip(
-                                    selected = mode == m,
-                                    onClick = { mode = m },
-                                    label = { Text(m.label) }
-                                )
-                            }
+                        Text("Select Processing Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        PdfColorTransformMode.entries.forEach { m ->
+                            MonkSelectableTile(
+                                selected = mode == m,
+                                onClick = { mode = m },
+                                title = m.label,
+                                subtitle = m.subtitle,
+                                icon = Icons.Rounded.LayersClear
+                            )
                         }
-                        Text(
-                            text = mode.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
                 MonkPrimaryButton(
@@ -152,8 +189,9 @@ fun AdvancedToolPanels(
             var allowModify by remember { mutableStateOf(false) }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VaultPdfPickerCard("PDF to Encrypt", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("AES-128 Credentials", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
                             value = userPwd,
                             onValueChange = { userPwd = it },
@@ -162,6 +200,7 @@ fun AdvancedToolPanels(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        MonkPasswordStrengthBar(password = userPwd)
                         OutlinedTextField(
                             value = ownerPwd,
                             onValueChange = { ownerPwd = it },
@@ -170,18 +209,32 @@ fun AdvancedToolPanels(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Allow Printing")
-                            Switch(checked = allowPrint, onCheckedChange = { allowPrint = it })
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Allow Text Copy")
-                            Switch(checked = allowCopy, onCheckedChange = { allowCopy = it })
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Allow Editing")
-                            Switch(checked = allowModify, onCheckedChange = { allowModify = it })
-                        }
+                        Text("Document Permissions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        MonkGroupedSwitchRow(
+                            title = "Allow Printing",
+                            subtitle = "Permit physical or virtual printing",
+                            icon = Icons.Rounded.Print,
+                            checked = allowPrint,
+                            onCheckedChange = { allowPrint = it },
+                            accent = InfoCobalt
+                        )
+                        MonkGroupedSwitchRow(
+                            title = "Allow Text Copy",
+                            subtitle = "Permit clipboard text & image extraction",
+                            icon = Icons.Rounded.ContentCopy,
+                            checked = allowCopy,
+                            onCheckedChange = { allowCopy = it },
+                            accent = SuccessEmerald
+                        )
+                        MonkGroupedSwitchRow(
+                            title = "Allow Editing",
+                            subtitle = "Permit modifying annotations or forms",
+                            icon = Icons.Rounded.Edit,
+                            checked = allowModify,
+                            onCheckedChange = { allowModify = it },
+                            accent = MonkOrangePrimary,
+                            showDivider = false
+                        )
                     }
                 }
                 MonkPrimaryButton(
@@ -462,10 +515,13 @@ fun AdvancedToolPanels(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = !upiMode, onClick = { upiMode = false }, label = { Text("URL / Text QR") })
-                            FilterChip(selected = upiMode, onClick = { upiMode = true }, label = { Text("UPI Payment QR") })
-                        }
+                        MonkSegmentedSwitch(
+                            options = listOf("URL / Text QR", "UPI Payment QR"),
+                            selectedIndex = if (upiMode) 1 else 0,
+                            onSelect = { upiMode = it == 1 },
+                            modifier = Modifier.fillMaxWidth(),
+                            testTagPrefix = "qr_mode"
+                        )
                         if (!upiMode) {
                             OutlinedTextField(
                                 value = qrContent,
