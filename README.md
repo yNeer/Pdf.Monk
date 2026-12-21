@@ -31,9 +31,9 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/images/banana_monk_tools_alchemy.jpg" alt="Nano Banana Monk 19 PDF Tools" width="100%" />
-      <br /><strong>19 Offline PDF Tools</strong><br />
-      <sub>Merge scrolls, split ranges, scan OCR, compress streams, and seal with AES-128 — all on-device.</sub>
+      <img src="docs/images/banana_monk_tools_alchemy.jpg" alt="Nano Banana Monk 20 PDF Tools" width="100%" />
+      <br /><strong>20 Offline PDF Tools + Word &amp; Canvas Studio</strong><br />
+      <sub>Design letters &amp; applications with styled text and photos, merge scrolls, split ranges, scan OCR, compress streams, and seal with AES-128 — all on-device.</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/banana_monk_doodle_studio.jpg" alt="Nano Banana Monk Doodle Studio" width="100%" />
@@ -67,8 +67,8 @@
       <sub>Bento overview, quick search pill, App Folders &amp; floating island bar</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/images/screen_tools_hub.jpg" alt="19 PDF Tools Bento Hub" width="100%" />
-      <br /><strong>19 PDF Tools Hub</strong><br />
+      <img src="docs/images/screen_tools_hub.jpg" alt="20 PDF Tools Bento Hub" width="100%" />
+      <br /><strong>20 PDF Tools Hub</strong><br />
       <sub>Category pills &amp; responsive Bento cards paired with Monk companions</sub>
     </td>
     <td align="center" width="33%">
@@ -104,12 +104,13 @@
 
 | Status | Experience | Highlights |
 | :---: | :--- | :--- |
-| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **19 On-Device PDF Tools** | Merge, Split, Page Organizer, Scan-filtered Images -> PDF, 8 Docs -> PDF (DOCX/ODT/EPUB/MD/HTML/CSV/JSON/TXT), Markdown Authoring, PDF -> PNG/ZIP, PDF -> DOCX/MD/HTML/TXT, ML Kit OCR, Compress, AES-128 Lock & Unlock, Flatten, Signature Pad, Watermark, Page Numbers, QR Stamp, Metadata Editor, Line Diff |
+| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Word &amp; Canvas Studio** | Interactive page designer (`DocumentStudioScreen`) to craft applications, formal letters, notices, and profile sheets with draggable text boxes, Sans/Serif/Mono fonts, Bold/Italic, alignment, color swatches, card fills, Gallery photos, drawn signatures, A4/Letter letterhead frames, and 1-tap PDF or Word (`.docx`) export |
+| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **20 On-Device PDF Tools** | Word &amp; Canvas Studio, Merge, Split, Page Organizer, Scan-filtered Images -> PDF, 8 Docs -> PDF (DOCX/ODT/EPUB/MD/HTML/CSV/JSON/TXT), Markdown Authoring, PDF -> PNG/ZIP, PDF -> DOCX/MD/HTML/TXT, ML Kit OCR, Compress, AES-128 Lock & Unlock, Flatten, Signature Pad, Watermark, Page Numbers, QR Stamp, Metadata Editor, Line Diff |
 | <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Drive-Style Reader & Doodle** | Pinch/double-tap zoom, right-edge scrubber, floating page counter pill, Find-in-PDF text search, night invert toggle, and vector Doodle overlay (`Pen`, `Highlighter`, `Eraser`, `Pan`, colors, width dots, undo/redo, save copy or overwrite) |
-| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **App Folders & Offline Vault** | Local Room SQLite catalog, custom & built-in folders (`Quick Access`, `Work`, `Study`, `Receipts`, `Personal`), instant search, favorites, `FileProvider` share, `Downloads/PDFMonk` export |
+| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Clean App Folders & Vault** | Starts completely empty with zero bundled sample clutter — local Room SQLite catalog, custom & built-in folders (`Quick Access`, `Work`, `Study`, `Receipts`, `Personal`), instant search, favorites, `FileProvider` share, `Downloads/PDFMonk` export |
 | <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Zero-Dep MCP Connector** | Embedded `java.net.ServerSocket` HTTP/SSE JSON-RPC 2.0 server, Bearer token protection, loopback & Wi-Fi LAN modes, 9 live PDF tools, live request log, self-test & built-in client console |
 | <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Light & Dark Glass UI** | Seamless Light Sanctuary & high-contrast Dark Obsidian themes, edge-to-edge bars, `FloatingIslandBottomBar`, slide-out drawer preferences, custom `MonkUiIcons` & 10 Nano Banana Monk artworks |
-| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Support Packs & CI Builds** | Optional one-click installer for JetBrainsMono fonts, sample PDFs & templates, plus automated GitHub Actions builds & versioned releases |
+| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Support Packs & CI Builds** | Optional one-click installer for JetBrainsMono fonts, Markdown letter templates & license manual, plus automated GitHub Actions builds & versioned releases |
 
 ### In Plan
 
@@ -182,7 +183,7 @@ Each tool inside PDF Monk pairs with its own illustrated helper (`app/src/main/r
 flowchart LR
     U([Open PDF Monk]) --> H[Home Sanctuary]
     U -->|ACTION_VIEW PDF| R[Drive-Style Reader]
-    H -->|Browse 19 Tools| T[Tools Hub] --> TS[Tool Studio]
+    H -->|Browse 20 Tools| T[Tools Hub] --> TS[Tool & Word/Canvas Studio]
     H -->|App Folders| V[Vault] --> R
     R -->|Pen & Highlighter| D[Doodle Overlay] -->|Save Copy / Overwrite| V
     TS -->|PdfBox / ML Kit / ZXing| OUT[Result Card] --> V
@@ -196,6 +197,7 @@ flowchart LR
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
 | **UI & Motion** | Jetpack Compose + Material 3 + `MonkGlassPalette` | Responsive Bento cards, spring physics, custom `MonkUiIcons`, Light & Dark themes |
+| **Word & Canvas** | `DocumentStudioScreen` + `DocumentStudioEngine` | Interactive Canva/Word page studio with draggable text/photos/signatures & PDF/DOCX export |
 | **PDF & Conversion** | `PdfBox-Android 2.0.27.0` + Android `PdfRenderer` + `DocumentFormatConverter` | Pure on-device PDF manipulation & DOCX/ODT/EPUB/MD/HTML/CSV/JSON conversion |
 | **Vision & Barcodes** | ML Kit Text Recognition + ZXing Core | Offline OCR into searchable PDFs & deterministic QR stamps |
 | **Local Persistence** | Room (`pdf_monk_vault.db`) + DataStore (`pdf_monk_prefs`) | Local document/folder index & appearance/compression preferences |
@@ -209,12 +211,12 @@ flowchart LR
 | Route Key | Screen | Purpose |
 | :--- | :--- | :--- |
 | `RouteHome` | `HomeScreen` | Hero sanctuary, folder strip, Quick Access docs, search & featured tools |
-| `RouteTools` | `ToolsHubScreen` | Searchable Bento catalog of all 19 PDF tools |
-| `RouteVault` | `VaultScreen` | Folder chips, tag filters, Favorites, rename/move/copy & Downloads export |
-| `RoutePacks` | `SupportPacksScreen` | Optional one-click installer for JetBrainsMono fonts, sample PDFs & templates |
+| `RouteTools` | `ToolsHubScreen` | Searchable Bento catalog of all 20 PDF tools |
+| `RouteVault` | `VaultScreen` | Clean empty-start Vault with folder chips, tag filters, Favorites, rename/move/copy & Downloads export |
+| `RoutePacks` | `SupportPacksScreen` | Optional one-click installer for JetBrainsMono fonts, templates & license manual |
 | `RouteMcpConnector` | `McpConnectorScreen` | Local MCP server controls, Bearer token guard, logs & test client |
 | `RouteReader(docId)` | `PdfReaderScreen` | Full-screen Drive-style reader, text search, night invert & Doodle canvas |
-| `RouteToolStudio(toolName, docId)` | `ToolStudioScreen` | Interactive workspace tailored to each `PdfToolType` |
+| `RouteToolStudio(toolName, docId)` | `ToolStudioScreen` / `DocumentStudioScreen` | Interactive Word+Canva layout studio or tailored `PdfToolType` workspace |
 
 ### Local Storage Layout
 

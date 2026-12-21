@@ -41,6 +41,14 @@
       desc: "Pure-Kotlin parsers transform DOCX, ODT, EPUB, Markdown, HTML, CSV, JSON, and TXT into PDFs."
     },
     {
+      name: "Word & Canvas Studio",
+      cat: "convert_to",
+      catLabel: "Convert To",
+      badge: "Word+Canva",
+      monk: "images/companions/monk_vec_sign.png",
+      desc: "Drag-and-drop letter, application & flyer designer with styled text boxes, photos, signatures & DOCX/PDF export."
+    },
+    {
       name: "Create PDF Document",
       cat: "convert_to",
       catLabel: "Convert To",
@@ -172,7 +180,7 @@
         id: 1,
         result: {
           documents: [
-            { id: 1, fileName: "PDF_Monk_Welcome_Guide.pdf", folder: "Quick Access", pageCount: 3 }
+            { id: 1, fileName: "Leave_Application_Letter.pdf", folder: "Quick Access", pageCount: 1 }
           ]
         }
       }
@@ -186,13 +194,13 @@
         method: "tools/call",
         params: {
           name: "search_pdf_text",
-          arguments: { docId: 1, query: "AES-128" }
+          arguments: { docId: 1, query: "Leave" }
         }
       },
       response: {
         jsonrpc: "2.0",
         id: 2,
-        result: { docId: 1, query: "AES-128", matchingPages: [1, 2] }
+        result: { docId: 1, query: "Leave", matchingPages: [1] }
       }
     },
     {
@@ -210,7 +218,7 @@
       response: {
         jsonrpc: "2.0",
         id: 3,
-        result: { docId: 2, fileName: "Quarterly_Report_Sample.pdf", text: "Q4 Operations & Budget Brief..." }
+        result: { docId: 2, fileName: "Operations_Brief_Q4.pdf", text: "Q4 Operations & Budget Brief..." }
       }
     },
     {

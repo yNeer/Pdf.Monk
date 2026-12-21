@@ -69,13 +69,21 @@ enum class PdfToolType(
         monkRole = MonkRole.CONVERT_JUGGLER,
         badge = "8 Formats"
     ),
+    LETTER_STUDIO(
+        title = "Word & Canvas Studio",
+        shortTitle = "Write & Design",
+        subtitle = "Create letters, applications & flyers with Word text, photos & signatures",
+        category = ToolCategory.CONVERT_TO,
+        monkRole = MonkRole.SIGN_SCRIBE,
+        badge = "Word+Canva"
+    ),
     CREATE_PDF(
         title = "Create PDF Document",
         shortTitle = "Create PDF",
         subtitle = "Author styled PDFs from templates or rich Markdown offline",
         category = ToolCategory.CONVERT_TO,
         monkRole = MonkRole.SIGN_SCRIBE,
-        badge = "Author"
+        badge = "Markdown"
     ),
     PDF_TO_IMAGES(
         title = "PDF to Images / ZIP",

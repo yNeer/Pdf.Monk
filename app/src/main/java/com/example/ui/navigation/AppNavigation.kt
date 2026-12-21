@@ -336,7 +336,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab("home") }
                     )
                     NavigationDrawerItem(
-                        label = { Text("All 19 PDF Tools") },
+                        label = { Text("All 20 PDF Tools") },
                         selected = currentTabId == "tools",
                         icon = { Icon(MonkUiIcons.LotusTools, contentDescription = null) },
                         colors = drawerItemColors,

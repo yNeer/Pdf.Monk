@@ -56,18 +56,6 @@ class SupportPackManager(private val context: Context) {
                 targetSubdir = "fonts"
             ),
             SupportPackItem(
-                id = "sample_pdfs",
-                title = "Open Sample PDFs & Test Suite",
-                license = "Apache-2.0 / MIT",
-                sourceRepo = "github.com/mozilla/pdf.js",
-                description = "Downloads real multi-page reference PDFs + generates local DOCX/MD/CSV test files.",
-                remoteUrls = listOf(
-                    "tracemonkey.pdf" to "https://raw.githubusercontent.com/mozilla/pdf.js/master/test/pdfs/tracemonkey.pdf",
-                    "basicapi.pdf" to "https://raw.githubusercontent.com/mozilla/pdf.js/master/test/pdfs/basicapi.pdf"
-                ),
-                targetSubdir = "samples"
-            ),
-            SupportPackItem(
                 id = "templates_stamps",
                 title = "Document Templates & Stamp Pack",
                 license = "MIT License",
@@ -144,7 +132,6 @@ class SupportPackManager(private val context: Context) {
             when (item.id) {
                 "templates_stamps" -> installLocalTemplates(dir, onProgress)
                 "oss_manual" -> installLocalDocs(dir, onProgress)
-                "sample_pdfs" -> installLocalSampleSourceFiles(dir)
             }
 
             refreshState(item)
@@ -197,23 +184,6 @@ class SupportPackManager(private val context: Context) {
         }
     }
 
-    private fun installLocalSampleSourceFiles(dir: File) {
-        File(dir, "sample_notes.md").writeText(
-            """
-            # PDF Monk Markdown Sample
-            
-            Convert this offline Markdown document to a styled PDF in one tap.
-            
-            - Fast local rendering
-            - Zero cloud dependency
-            - Clean orange typography
-            """.trimIndent()
-        )
-        File(dir, "sample_budget.csv").writeText(
-            "Category,Owner,Allocated,Status\nDesign,Studio,12000,Complete\nPDF Core,Offline Engine,0,Open Source\n"
-        )
-    }
-
     private fun installLocalDocs(dir: File, onProgress: (Float) -> Unit) {
         val licenseText = """
             PDF MONK — OPEN SOURCE & OFFLINE COMPLIANCE NOTICE
@@ -221,8 +191,7 @@ class SupportPackManager(private val context: Context) {
             1. PdfBox-Android (Apache License 2.0) - github.com/TomRoush/PdfBox-Android
             2. ZXing Core (Apache License 2.0) - github.com/zxing/zxing
             3. JetBrains Mono (SIL OFL 1.1) - github.com/JetBrains/JetBrainsMono
-            4. Mozilla PDF.js Samples (Apache License 2.0) - github.com/mozilla/pdf.js
-            5. AndroidX Jetpack, Compose, Room & DataStore (Apache License 2.0)
+            4. AndroidX Jetpack, Compose, Room & DataStore (Apache License 2.0)
             
             All PDF processing executes 100% locally on device.
         """.trimIndent()

@@ -99,6 +99,18 @@ fun ToolStudioScreen(
         }
     }
 
+    if (tool == PdfToolType.LETTER_STUDIO) {
+        DocumentStudioScreen(
+            folders = folders,
+            feedback = feedback,
+            viewModel = viewModel,
+            onBack = onBack,
+            onOpenReader = onOpenReader,
+            onShareFile = onShareFile
+        )
+        return
+    }
+
     LaunchedEffect(tool) {
         viewModel.resetToolFeedback()
     }

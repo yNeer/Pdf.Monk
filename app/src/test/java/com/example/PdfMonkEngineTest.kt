@@ -108,5 +108,32 @@ class PdfMonkEngineTest {
         val doodledPages = engine.burnDoodlesToPdf(unlocked, doodledPdf, strokes)
         assertEquals(mergedPages, doodledPages)
         assertTrue(doodledPdf.exists() && doodledPdf.length() > unlocked.length())
+
+        val studioBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        studioBmp.eraseColor(android.graphics.Color.rgb(255, 106, 26))
+        val studioElements = com.example.pdf.DocumentStudioTemplates.buildTemplate(
+            com.example.pdf.StudioTemplateKind.LEAVE_APPLICATION
+        ) + com.example.pdf.StudioElement.ImageElement(
+            id = 999L,
+            xFraction = 0.65f,
+            yFraction = 0.72f,
+            widthFraction = 0.20f,
+            bitmap = studioBmp,
+            roundedCorners = true,
+            framedBorder = true
+        )
+        val studioPdf = File(workDir, "leave_application.pdf")
+        val studioPages = com.example.pdf.DocumentStudioEngine.renderStudioToPdf(
+            elements = studioElements,
+            outputPdf = studioPdf,
+            title = "Leave Application",
+            pageSize = com.example.pdf.StudioPageSize.A4,
+            paperStyle = com.example.pdf.StudioPaperStyle.SAFFRON_HEADER
+        )
+        studioBmp.recycle()
+        assertEquals(1, studioPages)
+        assertTrue(studioPdf.exists() && studioPdf.length() > 1000L)
+        val studioText = engine.extractText(studioPdf)
+        assertTrue(studioText.contains("LEAVE APPLICATION"))
     }
 }

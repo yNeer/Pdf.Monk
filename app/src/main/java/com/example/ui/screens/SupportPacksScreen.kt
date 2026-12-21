@@ -14,10 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.MenuBook
@@ -88,7 +85,7 @@ fun SupportPacksScreen(
                         MonkTagBadge(text = "$installedCount/${packs.size} INSTALLED  |  ${formatBytes(totalInstalledBytes)}")
                         Text("One-Click Support Files", style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            text = "Install MIT/SIL OFL fonts, sample PDFs, Markdown templates & license docs in a single tap.",
+                            text = "Install MIT/SIL OFL fonts, Markdown templates & license docs in a single tap.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -125,7 +122,6 @@ fun SupportPacksScreen(
         items(packs, key = { it.id }) { pack ->
             val packIcon = when (pack.id) {
                 "unicode_fonts" -> Icons.Rounded.FontDownload
-                "sample_pdfs" -> Icons.Rounded.Description
                 "templates_stamps" -> Icons.Rounded.Style
                 else -> Icons.Rounded.MenuBook
             }

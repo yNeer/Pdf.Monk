@@ -11,8 +11,6 @@ import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import com.example.data.local.VaultDao
 import com.example.data.local.VaultEntity
-import com.example.pdf.DocBlock
-import com.example.pdf.DocumentFormatConverter
 import com.example.pdf.PdfMonkEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -101,64 +99,6 @@ class PdfVaultRepository(
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw IllegalStateException("Unable to read file.")
         name to bytes
-    }
-
-    suspend fun seedSampleDocumentsIfEmpty(): List<VaultEntity> = withContext(Dispatchers.IO) {
-        val sample1 = File(vaultDir, "PDF_Monk_Welcome_Guide.pdf")
-        if (!sample1.exists()) {
-            val blocks = listOf(
-                DocBlock.Heading("PDF Monk Offline Studio", 1),
-                DocBlock.Paragraph(
-                    "Welcome to PDF Monk. Every merge, split, conversion, signature, OCR scan, and AES-128 lock executes 100% locally on your device without uploading files."
-                ),
-                DocBlock.Divider,
-                DocBlock.Heading("Included Offline Capabilities", 2),
-                DocBlock.Bullet("Merge multiple PDFs and visually reorder or rotate pages"),
-                DocBlock.Bullet("Split by custom page ranges, fixed intervals, or burst pages"),
-                DocBlock.Bullet("Convert Images, DOCX, ODT, EPUB, Markdown, HTML, CSV, and JSON to PDF"),
-                DocBlock.Bullet("Export PDFs back to PNG/JPG ZIP archives, DOCX, Markdown, HTML, or TXT"),
-                DocBlock.Bullet("On-device ML Kit OCR, handwritten signatures, watermarks, QR stamps, and AES-128 lock"),
-                DocBlock.Divider,
-                DocBlock.Heading("Page 2: Architecture Summary", 2),
-                DocBlock.CodeLine("Engine: PdfBox-Android (Apache-2.0) + Android PdfRenderer + ZXing + ML Kit"),
-                DocBlock.Paragraph(
-                    "Use this multi-page sample document right away to test Split, Page Organizer, Watermark, Compress, Lock, Sign, and PDF Diff."
-                )
-            )
-            // Duplicate blocks to guarantee at least 2-3 pages for split/organize demos
-            val extended = blocks + listOf(
-                DocBlock.Divider,
-                DocBlock.Heading("Section 3: Offline Conversion Pipeline", 2),
-                DocBlock.Paragraph(
-                    "Pure-Kotlin XML and ZIP stream parsers convert DOCX (word/document.xml), ODT (content.xml), and EPUB archives directly into structured PDF pages."
-                ),
-                DocBlock.Bullet("Supports A4, US Letter, and Fit-to-Content layouts"),
-                DocBlock.Bullet("Optional One-Click Support Packs provide extra Unicode fonts and templates")
-            ) + (1..18).map { idx ->
-                DocBlock.Paragraph("Sample checklist item #$idx: Offline integrity verified with zero cloud dependency.")
-            }
-            DocumentFormatConverter.renderBlocksToPdf(extended, sample1, "PDF Monk Welcome Guide")
-            registerOutputPdf(sample1, "Sample")
-        }
-
-        val sample2 = File(vaultDir, "Quarterly_Report_Sample.pdf")
-        if (!sample2.exists()) {
-            val blocks2 = listOf(
-                DocBlock.Heading("Q4 Operations & Budget Brief", 1),
-                DocBlock.Paragraph("Prepared locally inside PDF Monk for instant merge and comparison testing."),
-                DocBlock.Divider,
-                DocBlock.TableRow(listOf("Department", "Budget", "Status")),
-                DocBlock.TableRow(listOf("Design Studio", "$42,000", "Approved")),
-                DocBlock.TableRow(listOf("Mobile Engineering", "$68,500", "Active")),
-                DocBlock.TableRow(listOf("Offline QA", "$19,200", "Verified")),
-                DocBlock.Divider,
-                DocBlock.Paragraph("Compare this document against the Welcome Guide using the PDF Diff tool.")
-            )
-            DocumentFormatConverter.renderBlocksToPdf(blocks2, sample2, "Quarterly Report Sample")
-            registerOutputPdf(sample2, "Sample")
-        }
-
-        emptyList()
     }
 
     suspend fun toggleFavorite(doc: VaultEntity) {

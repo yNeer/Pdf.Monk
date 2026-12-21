@@ -101,7 +101,7 @@ fun VaultScreen(
         }
     }
 
-    val tags = listOf("All", "Favorites", "Merged", "Split", "Converted", "Doodled", "Protected", "Sample")
+    val tags = listOf("All", "Favorites", "Merged", "Split", "Converted", "Doodled", "Protected", "Designed")
 
     val visibleDocs = remember(documents, search, selectedFolder, filterTag) {
         documents.filter { doc ->

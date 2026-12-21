@@ -179,7 +179,7 @@ fun HomeScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "19 TOOLS  •  100% OFFLINE",
+                                text = "20 TOOLS  •  100% OFFLINE",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White
                             )
@@ -387,7 +387,7 @@ fun HomeScreen(
                                     Spacer(Modifier.height(4.dp))
                                     Text("One-Click Support Packs", style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        text = "Download MIT fonts, templates & sample PDFs offline.",
+                                        text = "Download MIT fonts, letter templates & license docs offline.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
@@ -518,7 +518,7 @@ fun HomeScreen(
                     onClick = onOpenAllTools,
                     modifier = Modifier.testTag("home_all_tools_button")
                 ) {
-                    Text("All 19 Tools")
+                    Text("All 20 Tools")
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
@@ -527,10 +527,10 @@ fun HomeScreen(
 
         item {
             val topTools = listOf(
+                PdfToolType.LETTER_STUDIO,
                 PdfToolType.MERGE,
                 PdfToolType.SPLIT,
-                PdfToolType.IMAGES_TO_PDF,
-                PdfToolType.DOC_TO_PDF
+                PdfToolType.IMAGES_TO_PDF
             )
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 topTools.chunked(2).forEach { pair ->
@@ -581,8 +581,8 @@ fun HomeScreen(
 
         item {
             val moreTools = listOf(
+                PdfToolType.DOC_TO_PDF,
                 PdfToolType.COMPRESS,
-                PdfToolType.PDF_TO_DOCS,
                 PdfToolType.OCR_SCAN,
                 PdfToolType.PROTECT
             )

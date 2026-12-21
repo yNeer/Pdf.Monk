@@ -80,7 +80,7 @@ fun ToolsHubScreen(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("PDF Monk Studio", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "19 offline utilities powered locally with zero cloud uploads",
+                    "20 offline utilities powered locally with zero cloud uploads",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -91,7 +91,7 @@ fun ToolsHubScreen(
             MonkSearchPill(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = "Search 19 offline PDF tools...",
+                placeholder = "Search 20 offline PDF tools...",
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "tools_search_input"
             )

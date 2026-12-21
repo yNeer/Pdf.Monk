@@ -23,11 +23,15 @@ import com.example.mcp.MonkMcpJsonRpc
 import com.example.mcp.MonkMcpLocalServer
 import com.example.pdf.DoodleStroke
 import com.example.pdf.DocumentFormatConverter
+import com.example.pdf.DocumentStudioEngine
 import com.example.pdf.PageNumberPosition
 import com.example.pdf.PdfComparisonResult
 import com.example.pdf.PdfMetadataInfo
 import com.example.pdf.PdfMonkEngine
 import com.example.pdf.ScanFilterMode
+import com.example.pdf.StudioElement
+import com.example.pdf.StudioPageSize
+import com.example.pdf.StudioPaperStyle
 import com.example.ui.components.formatBytes
 import com.example.ui.theme.ThemeMode
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
@@ -98,12 +102,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _mcpClientResponse = MutableStateFlow<McpClientResponse?>(null)
     val mcpClientResponse: StateFlow<McpClientResponse?> = _mcpClientResponse.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            repository.seedSampleDocumentsIfEmpty()
-        }
-    }
 
     fun clearSnackbar() {
         _snackbarMessage.value = null
@@ -228,14 +226,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _supportPacks.update { list ->
             list.map { if (it.id == packId) result else it }
         }
-        if (result.state == PackInstallState.INSTALLED && packId == "sample_pdfs") {
-            val sampleDir = File(getApplication<Application>().filesDir, "support_packs/samples")
-            sampleDir.listFiles()?.filter { it.extension == "pdf" }?.forEach { pdfFile ->
-                val vaultCopy = repository.createVaultFile(pdfFile.nameWithoutExtension, "pdf")
-                pdfFile.copyTo(vaultCopy, overwrite = true)
-                repository.registerOutputPdf(vaultCopy, "Support Pack")
-            }
-        }
     }
 
     fun removeSinglePack(packId: String) = viewModelScope.launch {
@@ -355,6 +345,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 resultDoc = saved,
                 resultFile = outFile,
                 summaryText = "Authored $pages-page PDF (${formatBytes(outFile.length())})."
+            )
+        }
+    }
+
+    fun runExportStudioPdf(
+        elements: List<StudioElement>,
+        outputName: String,
+        pageSize: StudioPageSize,
+        paperStyle: StudioPaperStyle
+    ) = viewModelScope.launch {
+        runToolJob("Designing PDF page...") {
+            val cleanTitle = outputName.ifBlank { "Monk_Letter" }
+            val outFile = repository.createVaultFile(cleanTitle)
+            val pages = DocumentStudioEngine.renderStudioToPdf(
+                elements = elements,
+                outputPdf = outFile,
+                title = cleanTitle,
+                pageSize = pageSize,
+                paperStyle = paperStyle
+            )
+            val saved = repository.registerOutputPdf(outFile, "Designed")
+            _toolFeedback.value = ToolUiFeedback(
+                resultDoc = saved,
+                resultFile = outFile,
+                summaryText = "Created $pages-page styled document (${formatBytes(outFile.length())}) in your Vault."
+            )
+        }
+    }
+
+    fun runExportStudioDocx(
+        elements: List<StudioElement>,
+        outputName: String
+    ) = viewModelScope.launch {
+        runToolJob("Exporting Word (.docx)...") {
+            val cleanTitle = outputName.ifBlank { "Monk_Letter" }
+            val text = DocumentStudioEngine.exportElementsToPlainText(elements)
+            val outFile = File(repository.exportsDir, "${cleanTitle.replace(Regex("[^a-zA-Z0-9._-]"), "_")}.docx")
+            DocumentFormatConverter.exportTextToDocx(text, cleanTitle, outFile)
+            _toolFeedback.value = ToolUiFeedback(
+                resultFile = outFile,
+                resultMimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                summaryText = "Exported ${outFile.name} (${formatBytes(outFile.length())}). Tap Save or Share below."
             )
         }
     }
