@@ -50,6 +50,25 @@ enum class ScanFilterMode(val label: String) {
     BLACK_WHITE("High-Contrast B&W")
 }
 
+enum class PdfColorTransformMode(val label: String, val subtitle: String) {
+    STANDARD_FLAT("Standard Flatten", "Bake layers & forms in full color"),
+    GRAYSCALE("Grayscale", "Clean ink-saving monochrome PDF"),
+    BLACK_WHITE_1BIT("1-Bit B&W", "Sharp binary threshold for crisp text & scans"),
+    INVERT_DARK_MODE("Invert (Dark PDF)", "Flip light pages into eye-friendly dark pages")
+}
+
+enum class ImageMarginMode(val label: String, val points: Float) {
+    NONE("No Margin", 0f),
+    NARROW("Narrow", 16f),
+    WIDE("Wide", 40f)
+}
+
+enum class ImageOrientationMode(val label: String) {
+    AUTO("Auto"),
+    PORTRAIT("Portrait"),
+    LANDSCAPE("Landscape")
+}
+
 enum class PageNumberPosition(val label: String) {
     BOTTOM_CENTER("Bottom Center"),
     BOTTOM_RIGHT("Bottom Right"),
@@ -163,7 +182,7 @@ class PdfMonkEngine(private val context: Context) {
         groups.forEachIndexed { idx, pages ->
             val outDoc = PDDocument()
             pages.forEach { oneBased ->
-                outDoc.addPage(outDoc.importPage(doc.getPage(oneBased - 1)))
+                outDoc.importPage(doc.getPage(oneBased - 1))
             }
             val outFile = File(outputDir, "${baseName}_part${idx + 1}_p${pages.first()}-${pages.last()}.pdf")
             outDoc.save(outFile)
@@ -190,7 +209,7 @@ class PdfMonkEngine(private val context: Context) {
             val end = (start + n).coerceAtMost(total)
             val outDoc = PDDocument()
             for (i in start until end) {
-                outDoc.addPage(outDoc.importPage(doc.getPage(i)))
+                outDoc.importPage(doc.getPage(i))
             }
             val outFile = File(outputDir, "${baseName}_split_${part}.pdf")
             outDoc.save(outFile)
@@ -201,6 +220,28 @@ class PdfMonkEngine(private val context: Context) {
         }
         doc.close()
         created
+    }
+
+    suspend fun splitEvenOdd(
+        sourceFile: File,
+        evenPages: Boolean,
+        outputFile: File
+    ): Int = withContext(Dispatchers.IO) {
+        val doc = PDDocument.load(sourceFile)
+        val outDoc = PDDocument()
+        for (i in 0 until doc.numberOfPages) {
+            val oneBased = i + 1
+            val keep = if (evenPages) oneBased % 2 == 0 else oneBased % 2 == 1
+            if (keep) {
+                outDoc.importPage(doc.getPage(i))
+            }
+        }
+        require(outDoc.numberOfPages > 0) { "No matching ${if (evenPages) "even" else "odd"} pages found." }
+        val count = outDoc.numberOfPages
+        outDoc.save(outputFile)
+        outDoc.close()
+        doc.close()
+        count
     }
 
     data class PageTransform(
@@ -236,6 +277,8 @@ class PdfMonkEngine(private val context: Context) {
         pageSize: PDRectangle?,
         filterMode: ScanFilterMode,
         jpegQuality: Int,
+        marginMode: ImageMarginMode = ImageMarginMode.NARROW,
+        orientationMode: ImageOrientationMode = ImageOrientationMode.AUTO,
         onProgress: (Float) -> Unit = {}
     ): Int = withContext(Dispatchers.IO) {
         require(imageUris.isNotEmpty()) { "Pick at least one image." }
@@ -244,7 +287,12 @@ class PdfMonkEngine(private val context: Context) {
             val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
                 ?: throw IllegalStateException("Could not decode image #${idx + 1}")
             val processed = applyScanFilter(raw, filterMode)
-            val targetRect = pageSize ?: PDRectangle(processed.width.toFloat(), processed.height.toFloat())
+            val baseRect = pageSize ?: PDRectangle(processed.width.toFloat(), processed.height.toFloat())
+            val targetRect = when (orientationMode) {
+                ImageOrientationMode.AUTO -> baseRect
+                ImageOrientationMode.PORTRAIT -> PDRectangle(minOf(baseRect.width, baseRect.height), maxOf(baseRect.width, baseRect.height))
+                ImageOrientationMode.LANDSCAPE -> PDRectangle(maxOf(baseRect.width, baseRect.height), minOf(baseRect.width, baseRect.height))
+            }
             val page = PDPage(targetRect)
             doc.addPage(page)
 
@@ -254,9 +302,9 @@ class PdfMonkEngine(private val context: Context) {
                 JPEGFactory.createFromImage(doc, processed, jpegQuality / 100f)
             }
 
-            val margin = if (pageSize == null) 0f else 24f
-            val availW = targetRect.width - margin * 2
-            val availH = targetRect.height - margin * 2
+            val margin = if (pageSize == null && marginMode == ImageMarginMode.NARROW) 0f else marginMode.points
+            val availW = (targetRect.width - margin * 2).coerceAtLeast(32f)
+            val availH = (targetRect.height - margin * 2).coerceAtLeast(32f)
             val scale = minOf(availW / processed.width, availH / processed.height)
             val drawW = processed.width * scale
             val drawH = processed.height * scale
@@ -281,6 +329,7 @@ class PdfMonkEngine(private val context: Context) {
         outputZip: File,
         asPng: Boolean = true,
         dpiWidth: Int = 1400,
+        grayscale: Boolean = false,
         onProgress: (Float) -> Unit = {}
     ): Int = withContext(Dispatchers.IO) {
         var exported = 0
@@ -293,17 +342,19 @@ class PdfMonkEngine(private val context: Context) {
                             val scale = dpiWidth.toFloat() / page.width.coerceAtLeast(1)
                             val w = (page.width * scale).toInt().coerceIn(200, 2400)
                             val h = (page.height * scale).toInt().coerceIn(200, 3200)
-                            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                            Canvas(bmp).drawColor(android.graphics.Color.WHITE)
-                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                            val raw = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            Canvas(raw).drawColor(android.graphics.Color.WHITE)
+                            page.render(raw, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                            val finalBmp = if (grayscale) applyScanFilter(raw, ScanFilterMode.GRAYSCALE) else raw
                             val ext = if (asPng) "png" else "jpg"
                             val fmt = if (asPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
                             zos.putNextEntry(ZipEntry("page_${i + 1}.$ext"))
                             val baos = ByteArrayOutputStream()
-                            bmp.compress(fmt, 92, baos)
+                            finalBmp.compress(fmt, 92, baos)
                             zos.write(baos.toByteArray())
                             zos.closeEntry()
-                            bmp.recycle()
+                            if (finalBmp !== raw) finalBmp.recycle()
+                            raw.recycle()
                             exported++
                             onProgress((i + 1).toFloat() / total)
                         }
@@ -443,6 +494,18 @@ class PdfMonkEngine(private val context: Context) {
         outputFile: File,
         grayscale: Boolean,
         onProgress: (Float) -> Unit = {}
+    ): Int = flattenWithColorMode(
+        sourceFile = sourceFile,
+        outputFile = outputFile,
+        mode = if (grayscale) PdfColorTransformMode.GRAYSCALE else PdfColorTransformMode.STANDARD_FLAT,
+        onProgress = onProgress
+    )
+
+    suspend fun flattenWithColorMode(
+        sourceFile: File,
+        outputFile: File,
+        mode: PdfColorTransformMode,
+        onProgress: (Float) -> Unit = {}
     ): Int = withContext(Dispatchers.IO) {
         val outDoc = PDDocument()
         ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
@@ -450,13 +513,18 @@ class PdfMonkEngine(private val context: Context) {
                 val total = renderer.pageCount
                 for (i in 0 until total) {
                     renderer.openPage(i).use { page ->
-                        val scale = 1240f / page.width.coerceAtLeast(1)
+                        val scale = 1280f / page.width.coerceAtLeast(1)
                         val w = (page.width * scale).toInt().coerceIn(360, 1800)
                         val h = (page.height * scale).toInt().coerceIn(360, 2400)
                         val raw = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                         Canvas(raw).drawColor(android.graphics.Color.WHITE)
                         page.render(raw, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                        val finalBmp = if (grayscale) applyScanFilter(raw, ScanFilterMode.GRAYSCALE) else raw
+                        val finalBmp = when (mode) {
+                            PdfColorTransformMode.STANDARD_FLAT -> raw
+                            PdfColorTransformMode.GRAYSCALE -> applyScanFilter(raw, ScanFilterMode.GRAYSCALE)
+                            PdfColorTransformMode.BLACK_WHITE_1BIT -> thresholdOneBitBitmap(raw)
+                            PdfColorTransformMode.INVERT_DARK_MODE -> invertBitmapPreserve(raw)
+                        }
 
                         val pdPage = PDPage(PDRectangle(page.width.toFloat(), page.height.toFloat()))
                         outDoc.addPage(pdPage)
@@ -601,18 +669,40 @@ class PdfMonkEngine(private val context: Context) {
         normalizedX: Float,
         normalizedY: Float,
         widthFraction: Float
+    ): Int = stampBitmapOnPages(
+        sourceFile = sourceFile,
+        outputFile = outputFile,
+        bitmap = bitmap,
+        pageIndicesZeroBased = listOf(pageIndexZeroBased),
+        normalizedX = normalizedX,
+        normalizedY = normalizedY,
+        widthFraction = widthFraction
+    )
+
+    suspend fun stampBitmapOnPages(
+        sourceFile: File,
+        outputFile: File,
+        bitmap: Bitmap,
+        pageIndicesZeroBased: List<Int>,
+        normalizedX: Float,
+        normalizedY: Float,
+        widthFraction: Float
     ): Int = withContext(Dispatchers.IO) {
         val doc = PDDocument.load(sourceFile)
-        val safeIdx = pageIndexZeroBased.coerceIn(0, doc.numberOfPages - 1)
-        val page = doc.getPage(safeIdx)
-        val box = page.mediaBox
-        val drawW = box.width * widthFraction.coerceIn(0.10f, 0.65f)
-        val drawH = drawW * (bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1))
-        val x = (box.width - drawW) * normalizedX.coerceIn(0f, 1f)
-        val y = (box.height - drawH) * (1f - normalizedY.coerceIn(0f, 1f))
+        val targets = pageIndicesZeroBased
+            .map { it.coerceIn(0, doc.numberOfPages - 1) }
+            .distinct()
         val pdImg = LosslessFactory.createFromImage(doc, bitmap)
-        PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
-            cs.drawImage(pdImg, x, y, drawW, drawH)
+        targets.forEach { safeIdx ->
+            val page = doc.getPage(safeIdx)
+            val box = page.mediaBox
+            val drawW = box.width * widthFraction.coerceIn(0.10f, 0.65f)
+            val drawH = drawW * (bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1))
+            val x = (box.width - drawW) * normalizedX.coerceIn(0f, 1f)
+            val y = (box.height - drawH) * (1f - normalizedY.coerceIn(0f, 1f))
+            PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+                cs.drawImage(pdImg, x, y, drawW, drawH)
+            }
         }
         val count = doc.numberOfPages
         doc.save(outputFile)
@@ -665,6 +755,75 @@ class PdfMonkEngine(private val context: Context) {
                 }
             }
         }
+        recognizer.close()
+        sb.toString().trim()
+    }
+
+    suspend fun createSearchableOcrPdf(
+        sourceFile: File,
+        outputFile: File,
+        onProgress: (Float) -> Unit = {}
+    ): String = withContext(Dispatchers.IO) {
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val sb = StringBuilder()
+        val outDoc = PDDocument()
+        val font = PDType1Font.HELVETICA
+        ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                val total = renderer.pageCount
+                for (i in 0 until total) {
+                    renderer.openPage(i).use { page ->
+                        val scale = 1400f / page.width.coerceAtLeast(1)
+                        val w = (page.width * scale).toInt().coerceIn(400, 2000)
+                        val h = (page.height * scale).toInt().coerceIn(400, 2800)
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        Canvas(bmp).drawColor(android.graphics.Color.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+
+                        val visionResult = suspendCancellableCoroutine<com.google.mlkit.vision.text.Text> { cont ->
+                            recognizer.process(InputImage.fromBitmap(bmp, 0))
+                                .addOnSuccessListener { result -> cont.resume(result) }
+                                .addOnFailureListener { err -> cont.resumeWithException(err) }
+                        }
+
+                        val ptW = page.width.toFloat()
+                        val ptH = page.height.toFloat()
+                        val outPage = PDPage(PDRectangle(ptW, ptH))
+                        outDoc.addPage(outPage)
+                        val pdImg = JPEGFactory.createFromImage(outDoc, bmp, 0.88f)
+
+                        PDPageContentStream(outDoc, outPage).use { cs ->
+                            // Draw OCR searchable text layer aligned under scan image
+                            visionResult.textBlocks.forEach { block ->
+                                block.lines.forEach { line ->
+                                    val box = line.boundingBox ?: return@forEach
+                                    val clean = line.text.replace(Regex("[^\\x20-\\x7E]"), " ").trim()
+                                    if (clean.isNotEmpty()) {
+                                        val pdfX = (box.left.toFloat() / w) * ptW
+                                        val pdfY = ptH - ((box.bottom.toFloat() / h) * ptH)
+                                        val fontSize = ((box.height().toFloat() / h) * ptH * 0.72f).coerceIn(6f, 28f)
+                                        cs.beginText()
+                                        cs.setFont(font, fontSize)
+                                        cs.newLineAtOffset(pdfX.coerceIn(4f, ptW - 20f), pdfY.coerceIn(6f, ptH - 12f))
+                                        cs.showText(clean)
+                                        cs.endText()
+                                    }
+                                }
+                            }
+                            // Visual scan page renders cleanly on top while embedded text stays extractable/searchable
+                            cs.drawImage(pdImg, 0f, 0f, ptW, ptH)
+                        }
+                        bmp.recycle()
+                        sb.appendLine("=== Page ${i + 1} ===")
+                        sb.appendLine(visionResult.text.ifBlank { "(No text detected on this page)" })
+                        sb.appendLine()
+                        onProgress((i + 1).toFloat() / total.coerceAtLeast(1))
+                    }
+                }
+            }
+        }
+        outDoc.save(outputFile)
+        outDoc.close()
         recognizer.close()
         sb.toString().trim()
     }
@@ -825,5 +984,38 @@ class PdfMonkEngine(private val context: Context) {
         canvas.drawBitmap(src, 0f, 0f, paint)
         src.recycle()
         return out
+    }
+
+    private fun invertBitmapPreserve(src: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint()
+        val invert = ColorMatrix(
+            floatArrayOf(
+                -1f, 0f, 0f, 0f, 255f,
+                0f, -1f, 0f, 0f, 255f,
+                0f, 0f, -1f, 0f, 255f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        paint.colorFilter = ColorMatrixColorFilter(invert)
+        canvas.drawBitmap(src, 0f, 0f, paint)
+        return out
+    }
+
+    private fun thresholdOneBitBitmap(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+        for (idx in pixels.indices) {
+            val c = pixels[idx]
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            val lum = (r * 299 + g * 587 + b * 114) / 1000
+            pixels[idx] = if (lum < 142) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        }
+        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
     }
 }

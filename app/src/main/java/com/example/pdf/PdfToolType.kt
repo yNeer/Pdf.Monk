@@ -1,11 +1,13 @@
 package com.example.pdf
 
 enum class ToolCategory(val title: String) {
-    ORGANIZE("Organize & Structure"),
-    CONVERT_TO("Convert To PDF"),
-    CONVERT_FROM("Convert From PDF"),
-    OPTIMIZE_SECURITY("Optimize & Security"),
-    SIGN_INSPECT("Sign, Stamp & Inspect")
+    ORGANIZE_PAGES("Organize & Pages"),
+    EDIT_REDACT("Edit, Annotate & Redact"),
+    SIGN_FORMS("Signatures & Forms"),
+    CONVERT("Convert To & From PDF"),
+    CREATE_DESIGN("Create & Design"),
+    OCR_OPTIMIZE("OCR, Color & Optimize"),
+    SECURITY_COMPARE("Security & Compare")
 }
 
 enum class MonkRole {
@@ -29,99 +31,216 @@ enum class PdfToolType(
     val monkRole: MonkRole,
     val badge: String
 ) {
+    // 1. Organize & Pages
     MERGE(
         title = "Merge PDFs",
         shortTitle = "Merge",
         subtitle = "Combine multiple PDFs in any custom order",
-        category = ToolCategory.ORGANIZE,
+        category = ToolCategory.ORGANIZE_PAGES,
         monkRole = MonkRole.MERGE_TWINS,
         badge = "PDFBox"
     ),
     SPLIT(
         title = "Split & Extract",
         shortTitle = "Split",
-        subtitle = "Split by range, fixed interval, or burst every page",
-        category = ToolCategory.ORGANIZE,
+        subtitle = "Split by range, fixed interval, even/odd, or manual points",
+        category = ToolCategory.ORGANIZE_PAGES,
         monkRole = MonkRole.SPLIT_CHOP,
-        badge = "Ranges"
+        badge = "Even/Odd"
     ),
     ORGANIZE(
         title = "Page Organizer",
         shortTitle = "Organize",
-        subtitle = "Reorder, rotate 90/180/270, duplicate or delete pages",
-        category = ToolCategory.ORGANIZE,
+        subtitle = "Reorder, rotate single or all pages, duplicate or delete",
+        category = ToolCategory.ORGANIZE_PAGES,
         monkRole = MonkRole.ORGANIZE_ARCHITECT,
         badge = "Visual"
     ),
+    RESIZE_NUP(
+        title = "Resize & N-Up Pages",
+        shortTitle = "Resize / N-Up",
+        subtitle = "Convert to A4, Letter, custom size or 2-up / 4-up sheets",
+        category = ToolCategory.ORGANIZE_PAGES,
+        monkRole = MonkRole.ORGANIZE_ARCHITECT,
+        badge = "N-Up"
+    ),
+    BOOKLET_POSTER(
+        title = "Booklet & Poster Print",
+        shortTitle = "Booklet",
+        subtitle = "Create folded saddle-stitch booklets or 2x2 poster tile prints",
+        category = ToolCategory.ORGANIZE_PAGES,
+        monkRole = MonkRole.SPLIT_CHOP,
+        badge = "Impose"
+    ),
+
+    // 2. Edit, Annotate & Redact
+    REDACT(
+        title = "Redact PDF",
+        shortTitle = "Redact",
+        subtitle = "Burn permanent black or white redaction boxes over sensitive areas",
+        category = ToolCategory.EDIT_REDACT,
+        monkRole = MonkRole.LOCK_GUARDIAN,
+        badge = "Permanent"
+    ),
+    WATERMARK(
+        title = "Watermark Studio",
+        shortTitle = "Watermark",
+        subtitle = "Overlay angled translucent text stamps with custom opacity",
+        category = ToolCategory.EDIT_REDACT,
+        monkRole = MonkRole.SIGN_SCRIBE,
+        badge = "Stamp"
+    ),
+    PAGE_NUMBERS(
+        title = "Header, Footer & Numbers",
+        shortTitle = "Numbering",
+        subtitle = "Stamp Page X of Y and custom header/footer across pages",
+        category = ToolCategory.EDIT_REDACT,
+        monkRole = MonkRole.ORGANIZE_ARCHITECT,
+        badge = "Layout"
+    ),
+    BOOKMARKS_TOC(
+        title = "Bookmarks & TOC",
+        shortTitle = "Bookmarks",
+        subtitle = "Generate PDF outline bookmarks and an optional Table of Contents page",
+        category = ToolCategory.EDIT_REDACT,
+        monkRole = MonkRole.ORGANIZE_ARCHITECT,
+        badge = "Outline"
+    ),
+
+    // 3. Signatures & Forms
+    SIGN(
+        title = "Sign PDF",
+        shortTitle = "Sign PDF",
+        subtitle = "Draw, type, or pick a signature image with copy-to-all pages",
+        category = ToolCategory.SIGN_FORMS,
+        monkRole = MonkRole.SIGN_SCRIBE,
+        badge = "3 Modes"
+    ),
+    FORMS_STUDIO(
+        title = "Forms Fill & Builder",
+        shortTitle = "PDF Forms",
+        subtitle = "Fill or flatten existing fields and add text, checkbox or date fields",
+        category = ToolCategory.SIGN_FORMS,
+        monkRole = MonkRole.SIGN_SCRIBE,
+        badge = "AcroForm"
+    ),
+
+    // 4. Convert To & From PDF
     IMAGES_TO_PDF(
-        title = "Images & Scan to PDF",
+        title = "Images to PDF",
         shortTitle = "Img -> PDF",
-        subtitle = "Turn photos into crisp PDFs with scan contrast & B&W filters",
-        category = ToolCategory.CONVERT_TO,
+        subtitle = "JPG, PNG, WebP to PDF with margin, orientation & scan filters",
+        category = ToolCategory.CONVERT,
         monkRole = MonkRole.CONVERT_JUGGLER,
         badge = "Scanner"
+    ),
+    PDF_TO_IMAGES(
+        title = "PDF to Images / ZIP",
+        shortTitle = "PDF -> Img",
+        subtitle = "Render PNG or JPG pages with DPI control & grayscale toggle",
+        category = ToolCategory.CONVERT,
+        monkRole = MonkRole.CONVERT_JUGGLER,
+        badge = "PNG/JPG"
     ),
     DOC_TO_PDF(
         title = "Docs to PDF",
         shortTitle = "Doc -> PDF",
         subtitle = "Convert DOCX, ODT, EPUB, Markdown, HTML, CSV, JSON, TXT",
-        category = ToolCategory.CONVERT_TO,
+        category = ToolCategory.CONVERT,
         monkRole = MonkRole.CONVERT_JUGGLER,
         badge = "8 Formats"
+    ),
+    PDF_TO_DOCS(
+        title = "Extract & Export Text",
+        shortTitle = "PDF -> Text",
+        subtitle = "Export PDF content to DOCX, Markdown, HTML, TXT, CSV, or JSON",
+        category = ToolCategory.CONVERT,
+        monkRole = MonkRole.CONVERT_JUGGLER,
+        badge = "6 Formats"
+    ),
+    IMAGE_CONVERTER(
+        title = "Image Format Converter",
+        shortTitle = "Img Convert",
+        subtitle = "Batch convert JPG, PNG, and WebP images offline with quality slider",
+        category = ToolCategory.CONVERT,
+        monkRole = MonkRole.CONVERT_JUGGLER,
+        badge = "PNG/WebP"
+    ),
+
+    // 5. Create & Design
+    CAMERA_SCAN(
+        title = "Live Camera Page Scanner",
+        shortTitle = "Camera Scan",
+        subtitle = "CameraX viewfinder with automatic document edge crop to PDF",
+        category = ToolCategory.CREATE_DESIGN,
+        monkRole = MonkRole.OCR_DETECTIVE,
+        badge = "CameraX"
     ),
     LETTER_STUDIO(
         title = "Word & Canvas Studio",
         shortTitle = "Write & Design",
         subtitle = "Create letters, applications & flyers with Word text, photos & signatures",
-        category = ToolCategory.CONVERT_TO,
+        category = ToolCategory.CREATE_DESIGN,
         monkRole = MonkRole.SIGN_SCRIBE,
-        badge = "Word+Canva"
+        badge = "Rich Studio"
     ),
     CREATE_PDF(
-        title = "Create PDF Document",
+        title = "Write PDF from Scratch",
         shortTitle = "Create PDF",
         subtitle = "Author styled PDFs from templates or rich Markdown offline",
-        category = ToolCategory.CONVERT_TO,
+        category = ToolCategory.CREATE_DESIGN,
         monkRole = MonkRole.SIGN_SCRIBE,
         badge = "Markdown"
     ),
-    PDF_TO_IMAGES(
-        title = "PDF to Images / ZIP",
-        shortTitle = "PDF -> Img",
-        subtitle = "Render high-DPI PNG or JPG pages into Vault & ZIP bundle",
-        category = ToolCategory.CONVERT_FROM,
-        monkRole = MonkRole.CONVERT_JUGGLER,
-        badge = "PNG/ZIP"
+    PHOTO_COLLAGE(
+        title = "Passport & Photo Grid",
+        shortTitle = "Photo Grid",
+        subtitle = "Arrange passport ID photos with cut marks or 2x2 / 3x2 collages",
+        category = ToolCategory.CREATE_DESIGN,
+        monkRole = MonkRole.PACKS_CARRIER,
+        badge = "Cut Marks"
     ),
-    PDF_TO_DOCS(
-        title = "PDF to Word / MD / HTML",
-        shortTitle = "PDF -> Doc",
-        subtitle = "Export PDF text & structure to DOCX, Markdown, HTML, or TXT",
-        category = ToolCategory.CONVERT_FROM,
-        monkRole = MonkRole.CONVERT_JUGGLER,
-        badge = "DOCX/MD"
+    QR_STAMP(
+        title = "QR Code Generator & Stamp",
+        shortTitle = "QR Stamp",
+        subtitle = "Create UPI payment or URL QR codes and embed onto any PDF",
+        category = ToolCategory.CREATE_DESIGN,
+        monkRole = MonkRole.PACKS_CARRIER,
+        badge = "UPI + QR"
+    ),
+
+    // 6. OCR, Color & Optimization
+    COMPRESS(
+        title = "Compress PDF",
+        shortTitle = "Compress",
+        subtitle = "Reduce PDF size via quality & DPI resampling offline",
+        category = ToolCategory.OCR_OPTIMIZE,
+        monkRole = MonkRole.COMPRESS_SQUISH,
+        badge = "Size Saver"
     ),
     OCR_SCAN(
         title = "Offline OCR & Searchable",
         shortTitle = "OCR Scan",
-        subtitle = "Extract text from scanned image PDFs & build text PDFs",
-        category = ToolCategory.CONVERT_FROM,
+        subtitle = "Recognize text in scans via ML Kit and build searchable PDFs",
+        category = ToolCategory.OCR_OPTIMIZE,
         monkRole = MonkRole.OCR_DETECTIVE,
-        badge = "On-Device"
+        badge = "ML Kit"
     ),
-    COMPRESS(
-        title = "Compress & Shrink",
-        shortTitle = "Compress",
-        subtitle = "Reduce PDF size via stream packing or DPI resampling",
-        category = ToolCategory.OPTIMIZE_SECURITY,
+    FLATTEN(
+        title = "Color Modes & Flatten",
+        shortTitle = "Color Modes",
+        subtitle = "Flatten layers or convert to Grayscale, 1-bit B&W, or Inverted Dark PDF",
+        category = ToolCategory.OCR_OPTIMIZE,
         monkRole = MonkRole.COMPRESS_SQUISH,
-        badge = "Size Saver"
+        badge = "4 Modes"
     ),
+
+    // 7. Security & Compare
     PROTECT(
-        title = "Encrypt & Lock PDF",
+        title = "Protect PDF",
         shortTitle = "Lock PDF",
         subtitle = "AES-128 password lock with print, copy & edit permissions",
-        category = ToolCategory.OPTIMIZE_SECURITY,
+        category = ToolCategory.SECURITY_COMPARE,
         monkRole = MonkRole.LOCK_GUARDIAN,
         badge = "AES-128"
     ),
@@ -129,64 +248,24 @@ enum class PdfToolType(
         title = "Unlock PDF",
         shortTitle = "Unlock",
         subtitle = "Decrypt password-protected PDFs when authorized",
-        category = ToolCategory.OPTIMIZE_SECURITY,
+        category = ToolCategory.SECURITY_COMPARE,
         monkRole = MonkRole.LOCK_GUARDIAN,
         badge = "Decrypt"
-    ),
-    FLATTEN(
-        title = "Flatten & Grayscale",
-        shortTitle = "Flatten",
-        subtitle = "Bake forms/annotations & convert to print-ready grayscale",
-        category = ToolCategory.OPTIMIZE_SECURITY,
-        monkRole = MonkRole.COMPRESS_SQUISH,
-        badge = "Print Safe"
-    ),
-    SIGN(
-        title = "Sign & Draw on PDF",
-        shortTitle = "Sign PDF",
-        subtitle = "Sketch crisp handwritten signatures and stamp onto any page",
-        category = ToolCategory.SIGN_INSPECT,
-        monkRole = MonkRole.SIGN_SCRIBE,
-        badge = "Ink Pad"
-    ),
-    WATERMARK(
-        title = "Watermark Studio",
-        shortTitle = "Watermark",
-        subtitle = "Overlay angled translucent text stamps with custom opacity",
-        category = ToolCategory.SIGN_INSPECT,
-        monkRole = MonkRole.SIGN_SCRIBE,
-        badge = "Stamp"
-    ),
-    PAGE_NUMBERS(
-        title = "Page Numbers & Header",
-        shortTitle = "Numbering",
-        subtitle = "Stamp Page X of Y and custom header/footer across pages",
-        category = ToolCategory.SIGN_INSPECT,
-        monkRole = MonkRole.ORGANIZE_ARCHITECT,
-        badge = "Layout"
-    ),
-    QR_STAMP(
-        title = "QR Code Stamp",
-        shortTitle = "QR Stamp",
-        subtitle = "Embed offline ZXing QR codes on any PDF page",
-        category = ToolCategory.SIGN_INSPECT,
-        monkRole = MonkRole.PACKS_CARRIER,
-        badge = "ZXing"
     ),
     METADATA(
         title = "Metadata & Inspector",
         shortTitle = "Inspect",
         subtitle = "Inspect PDF internals and edit Title, Author & Keywords",
-        category = ToolCategory.SIGN_INSPECT,
+        category = ToolCategory.SECURITY_COMPARE,
         monkRole = MonkRole.OCR_DETECTIVE,
         badge = "Metadata"
     ),
     COMPARE(
         title = "Compare Two PDFs",
         shortTitle = "Compare",
-        subtitle = "Offline line-by-line text & page count diff between two PDFs",
-        category = ToolCategory.SIGN_INSPECT,
+        subtitle = "Visual side-by-side page diff & line-by-line text comparison",
+        category = ToolCategory.SECURITY_COMPARE,
         monkRole = MonkRole.OCR_DETECTIVE,
-        badge = "Diff"
+        badge = "Visual Diff"
     )
 }

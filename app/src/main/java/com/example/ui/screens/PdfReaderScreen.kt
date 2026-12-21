@@ -48,6 +48,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -55,13 +58,19 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.StickyNote2
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.TextSnippet
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -100,8 +109,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -109,10 +120,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.example.data.local.PdfAnnotationEntity
 import com.example.data.local.VaultEntity
 import com.example.pdf.DoodleStroke
 import com.example.pdf.MonkRole
+import com.example.pdf.NormalizedTextRun
 import com.example.pdf.PdfMonkEngine
+import com.example.pdf.PdfTextOverlayExtractor
 import com.example.pdf.PdfToolType
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkPrimaryButton
@@ -139,14 +153,21 @@ fun PdfReaderScreen(
     doc: VaultEntity?,
     folders: List<String>,
     engine: PdfMonkEngine,
+    annotations: List<PdfAnnotationEntity> = emptyList(),
     nightInvert: Boolean,
+    embeddedTwoPane: Boolean = false,
     onToggleNightInvert: (Boolean) -> Unit,
     onBack: () -> Unit,
+    onExpandFullScreen: (() -> Unit)? = null,
     onShare: (VaultEntity) -> Unit,
     onSaveToDownloads: (VaultEntity) -> Unit,
     onSaveToAppFolder: (VaultEntity, String, Boolean) -> Unit,
     onOpenToolWithDoc: (PdfToolType, Long) -> Unit,
-    onSaveDoodles: (VaultEntity, Map<Int, List<DoodleStroke>>, Boolean, (VaultEntity?) -> Unit) -> Unit
+    onSaveDoodles: (VaultEntity, Map<Int, List<DoodleStroke>>, Boolean, (VaultEntity?) -> Unit) -> Unit,
+    onAddHighlight: (pageIndex: Int, left: Float, top: Float, right: Float, bottom: Float, text: String, colorArgb: Int) -> Unit = { _, _, _, _, _, _, _ -> },
+    onAddStickyNote: (pageIndex: Int, normX: Float, normY: Float, noteText: String, colorArgb: Int) -> Unit = { _, _, _, _, _ -> },
+    onUpdateStickyNote: (annotationId: Long, noteText: String, colorArgb: Int) -> Unit = { _, _, _ -> },
+    onDeleteAnnotation: (annotationId: Long) -> Unit = {}
 ) {
     if (doc == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -189,6 +210,16 @@ fun PdfReaderScreen(
     var searchQuery by remember { mutableStateOf("") }
     var searchMatches by remember { mutableStateOf<List<Int>>(emptyList()) }
     var currentMatchCursor by remember { mutableIntStateOf(0) }
+
+    // Annotations & Text Selection state
+    var interactionMode by remember(activeDoc.id) { mutableStateOf(ReaderInteractionMode.VIEW) }
+    val pageTextRuns = remember(activeDoc.id, renderRevision) { mutableStateMapOf<Int, List<NormalizedTextRun>>() }
+    var selectedTextRun by remember { mutableStateOf<Pair<Int, NormalizedTextRun>?>(null) }
+    var pendingNewNotePos by remember { mutableStateOf<Triple<Int, Float, Float>?>(null) }
+    var editingNote by remember { mutableStateOf<PdfAnnotationEntity?>(null) }
+    var deletingHighlightPrompt by remember { mutableStateOf<PdfAnnotationEntity?>(null) }
+    var sideNotesOpen by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
 
     // Doodle Annotation state
     var doodleMode by remember { mutableStateOf(false) }
@@ -239,9 +270,13 @@ fun PdfReaderScreen(
         }
     }
 
-    BackHandler(enabled = doodleMode || searchActive) {
+    BackHandler(enabled = !embeddedTwoPane && (doodleMode || searchActive || interactionMode != ReaderInteractionMode.VIEW)) {
         when {
             doodleMode -> exitDoodleAttempt()
+            interactionMode != ReaderInteractionMode.VIEW -> {
+                interactionMode = ReaderInteractionMode.VIEW
+                selectedTextRun = null
+            }
             searchActive -> {
                 searchActive = false
                 searchQuery = ""
@@ -322,11 +357,18 @@ fun PdfReaderScreen(
 
     val canvasBackdrop = if (glass.isDark) Color(0xFF141518) else Color(0xFFECEEF2)
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(canvasBackdrop)
     ) {
+        val isWideTablet = maxWidth >= 720.dp
+        Row(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
         // Main PDF Reader Canvas (Full-bleed behind Drive-style translucent bars)
         when {
             activeDoc.isEncrypted -> {
@@ -455,6 +497,9 @@ fun PdfReaderScreen(
                                         pageBitmaps[pageIdx] = bmp
                                     }
                                 }
+                                if (interactionMode == ReaderInteractionMode.SELECT_TEXT && pageTextRuns[pageIdx] == null) {
+                                    pageTextRuns[pageIdx] = PdfTextOverlayExtractor.extractPageTextRuns(file, pageIdx)
+                                }
                             }
 
                             val aspectRatio = remember(bitmap) {
@@ -504,6 +549,20 @@ fun PdfReaderScreen(
                                     }
                                 }
 
+                                // Selectable Text Highlights & Anchored Sticky Notes overlay
+                                PageAnnotationsOverlay(
+                                    pageIndex = pageIdx,
+                                    mode = if (doodleMode) ReaderInteractionMode.VIEW else interactionMode,
+                                    textRuns = pageTextRuns[pageIdx].orEmpty(),
+                                    annotations = annotations,
+                                    selectedRun = selectedTextRun?.takeIf { it.first == pageIdx }?.second,
+                                    onSelectTextRun = { run -> selectedTextRun = pageIdx to run },
+                                    onTapAddStickyNote = { nx, ny -> pendingNewNotePos = Triple(pageIdx, nx, ny) },
+                                    onTapExistingNote = { note -> editingNote = note },
+                                    onTapHighlight = { hl -> deletingHighlightPrompt = hl },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
                                 // Transparent per-page Doodle Canvas overlay
                                 PageDoodleCanvasOverlay(
                                     pageIndex = pageIdx,
@@ -523,43 +582,99 @@ fun PdfReaderScreen(
             }
         }
 
-        // Google Drive-style Floating Page Counter Pill ("1 / 12")
+        // High-Contrast Floating Page Counter, Prev/Next & Zoom Pill
         if (!activeDoc.isEncrypted && pageCount > 0) {
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = showChrome || doodleMode,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(start = 14.dp, top = 72.dp)
+                    .padding(start = 10.dp, end = 10.dp, top = 68.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = glass.navIslandSurface.copy(alpha = 0.92f),
-                    shadowElevation = 4.dp,
+                    shape = RoundedCornerShape(16.dp),
+                    color = glass.navIslandSurface.copy(alpha = 0.96f),
+                    shadowElevation = 6.dp,
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .border(1.dp, glass.glassBorder, RoundedCornerShape(14.dp))
-                        .clickable { jumpToPageDialogOpen = true }
+                        .border(1.dp, glass.glassBorder, RoundedCornerShape(16.dp))
                         .testTag("drive_page_counter_pill")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
+                        IconButton(
+                            onClick = {
+                                val prev = (currentVisiblePage - 1).coerceAtLeast(0)
+                                scope.launch { listState.animateScrollToItem(prev) }
+                            },
+                            enabled = currentVisiblePage > 0,
+                            modifier = Modifier.testTag("reader_prev_page_button")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Previous page",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                         Text(
                             text = "${currentVisiblePage + 1} / $pageCount",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { jumpToPageDialogOpen = true }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
                         )
-                        if (zoomScale > 1.05f) {
-                            Text(
-                                text = "${(zoomScale * 100).roundToInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
+                        IconButton(
+                            onClick = {
+                                val next = (currentVisiblePage + 1).coerceAtMost(pageCount - 1)
+                                scope.launch { listState.animateScrollToItem(next) }
+                            },
+                            enabled = currentVisiblePage < pageCount - 1,
+                            modifier = Modifier.testTag("reader_next_page_button")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "Next page",
+                                modifier = Modifier.size(20.dp)
                             )
+                        }
+                        IconButton(
+                            onClick = {
+                                val nextZoom = (zoomScale - 0.25f).coerceIn(1f, 3.6f)
+                                zoomScale = nextZoom
+                                if (nextZoom <= 1.03f) panOffset = Offset.Zero
+                            },
+                            enabled = zoomScale > 1.05f,
+                            modifier = Modifier.testTag("reader_zoom_out_button")
+                        ) {
+                            Icon(Icons.Rounded.Remove, contentDescription = "Zoom out", modifier = Modifier.size(18.dp))
+                        }
+                        Text(
+                            text = "${(zoomScale * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    zoomScale = 1f
+                                    panOffset = Offset.Zero
+                                }
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                        )
+                        IconButton(
+                            onClick = {
+                                zoomScale = (zoomScale + 0.25f).coerceIn(1f, 3.6f)
+                            },
+                            enabled = zoomScale < 3.55f,
+                            modifier = Modifier.testTag("reader_zoom_in_button")
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Zoom in", modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -581,7 +696,7 @@ fun PdfReaderScreen(
         }
 
         // Top Bar (Switches cleanly between Drive Reader Bar, Find-in-PDF Bar, and Annotate/Doodle Bar)
-        AnimatedVisibility(
+        androidx.compose.animation.AnimatedVisibility(
             visible = showChrome || doodleMode || searchActive,
             enter = slideInVertically { -it } + fadeIn(),
             exit = slideOutVertically { -it } + fadeOut(),
@@ -711,14 +826,25 @@ fun PdfReaderScreen(
                             }
                         },
                         navigationIcon = {
-                            MonkSquircleIconButton(
-                                onClick = onBack,
-                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Back",
-                                modifier = Modifier
-                                    .padding(start = 6.dp)
-                                    .testTag("reader_back")
-                            )
+                            if (!embeddedTwoPane) {
+                                MonkSquircleIconButton(
+                                    onClick = onBack,
+                                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Back",
+                                    modifier = Modifier
+                                        .padding(start = 6.dp)
+                                        .testTag("reader_back")
+                                )
+                            } else if (onExpandFullScreen != null) {
+                                MonkSquircleIconButton(
+                                    onClick = onExpandFullScreen,
+                                    icon = Icons.Rounded.OpenInFull,
+                                    contentDescription = "Open full screen reader",
+                                    modifier = Modifier
+                                        .padding(start = 6.dp)
+                                        .testTag("reader_expand_fullscreen")
+                                )
+                            }
                         },
                         actions = {
                             if (!activeDoc.isEncrypted) {
@@ -728,6 +854,15 @@ fun PdfReaderScreen(
                                     contentDescription = "Find in PDF",
                                     modifier = Modifier.testTag("reader_find")
                                 )
+                                if (isWideTablet || annotations.isNotEmpty()) {
+                                    MonkSquircleIconButton(
+                                        onClick = { sideNotesOpen = !sideNotesOpen },
+                                        icon = Icons.Rounded.StickyNote2,
+                                        contentDescription = "Notes & Highlights Panel",
+                                        active = sideNotesOpen,
+                                        modifier = Modifier.testTag("reader_toggle_notes_pane")
+                                    )
+                                }
                             }
                             MonkSquircleIconButton(
                                 onClick = { onToggleNightInvert(!nightInvert) },
@@ -790,7 +925,10 @@ fun PdfReaderScreen(
                                         listOf(
                                             PdfToolType.SPLIT,
                                             PdfToolType.ORGANIZE,
+                                            PdfToolType.RESIZE_NUP,
+                                            PdfToolType.REDACT,
                                             PdfToolType.SIGN,
+                                            PdfToolType.FORMS_STUDIO,
                                             PdfToolType.WATERMARK,
                                             PdfToolType.COMPRESS,
                                             PdfToolType.OCR_SCAN,
@@ -818,9 +956,98 @@ fun PdfReaderScreen(
             }
         }
 
+        // Bottom-Left Select Text & Sticky Note Mode Pills
+        if (!activeDoc.isEncrypted && selectedTextRun == null) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showChrome && !doodleMode,
+                enter = fadeIn() + slideInVertically { it },
+                exit = fadeOut() + slideOutVertically { it },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(start = 14.dp, bottom = 20.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = glass.navIslandSurface.copy(alpha = 0.94f),
+                    shadowElevation = 8.dp,
+                    modifier = Modifier.border(1.dp, glass.glassBorder, RoundedCornerShape(18.dp))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = interactionMode == ReaderInteractionMode.SELECT_TEXT,
+                            onClick = {
+                                interactionMode = if (interactionMode == ReaderInteractionMode.SELECT_TEXT) {
+                                    selectedTextRun = null
+                                    ReaderInteractionMode.VIEW
+                                } else {
+                                    ReaderInteractionMode.SELECT_TEXT
+                                }
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.TextFields, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("Select") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White,
+                                selectedLeadingIconColor = Color.White
+                            ),
+                            modifier = Modifier.testTag("reader_select_text_chip")
+                        )
+                        FilterChip(
+                            selected = interactionMode == ReaderInteractionMode.STICKY_NOTE,
+                            onClick = {
+                                selectedTextRun = null
+                                interactionMode = if (interactionMode == ReaderInteractionMode.STICKY_NOTE) {
+                                    ReaderInteractionMode.VIEW
+                                } else {
+                                    ReaderInteractionMode.STICKY_NOTE
+                                }
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.StickyNote2, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("Note") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White,
+                                selectedLeadingIconColor = Color.White
+                            ),
+                            modifier = Modifier.testTag("reader_sticky_note_chip")
+                        )
+                    }
+                }
+            }
+        }
+
+        // Floating Action Bar for Selected PDF Text Run
+        selectedTextRun?.let { (selPageIdx, selRun) ->
+            SelectedTextActionBar(
+                selectedRun = selRun,
+                onHighlight = { colorArgb ->
+                    onAddHighlight(selPageIdx, selRun.left, selRun.top, selRun.right, selRun.bottom, selRun.text, colorArgb)
+                    selectedTextRun = null
+                },
+                onCopy = {
+                    clipboard.setText(AnnotatedString(selRun.text))
+                    selectedTextRun = null
+                },
+                onConvertToNote = {
+                    onAddStickyNote(selPageIdx, selRun.left, selRun.top, selRun.text, NotePaletteArgb.first())
+                    selectedTextRun = null
+                },
+                onDismiss = { selectedTextRun = null },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(bottom = 8.dp)
+            )
+        }
+
         // Google Drive Signature Bottom-Right Floating Doodle / Annotate Button
-        if (!activeDoc.isEncrypted) {
-            AnimatedVisibility(
+        if (!activeDoc.isEncrypted && selectedTextRun == null) {
+            androidx.compose.animation.AnimatedVisibility(
                 visible = showChrome && !doodleMode,
                 enter = fadeIn() + slideInVertically { it },
                 exit = fadeOut() + slideOutVertically { it },
@@ -832,6 +1059,7 @@ fun PdfReaderScreen(
                 Surface(
                     onClick = {
                         doodleMode = true
+                        interactionMode = ReaderInteractionMode.VIEW
                         doodleTool = DriveDoodleTool.PEN
                         zoomScale = 1f
                         panOffset = Offset.Zero
@@ -881,6 +1109,19 @@ fun PdfReaderScreen(
             onSelectWidth = { doodleWidthFrac = it },
             modifier = Modifier.align(Alignment.BottomCenter)
         )
+            }
+
+            // Canonical Tablet Two-Pane Notes & Highlights Side Pane
+            if (sideNotesOpen && !activeDoc.isEncrypted && !doodleMode) {
+                ReaderAnnotationsSidePane(
+                    annotations = annotations,
+                    onJumpToPage = { p -> scope.launch { listState.animateScrollToItem(p) } },
+                    onEditNote = { note -> editingNote = note },
+                    onDeleteAnnotation = onDeleteAnnotation,
+                    modifier = Modifier.width(if (isWideTablet) 300.dp else 240.dp)
+                )
+            }
+        }
     }
 
     if (jumpToPageDialogOpen) {
@@ -966,6 +1207,63 @@ fun PdfReaderScreen(
                     onClick = { extractedTextDialog = null },
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
                 ) { Text("Close") }
+            }
+        )
+    }
+
+    pendingNewNotePos?.let { (pIdx, nx, ny) ->
+        StickyNoteEditorDialog(
+            pageOneBased = pIdx + 1,
+            onDismiss = { pendingNewNotePos = null },
+            onSave = { text, colorArgb ->
+                onAddStickyNote(pIdx, nx, ny, text, colorArgb)
+                pendingNewNotePos = null
+            }
+        )
+    }
+
+    editingNote?.let { note ->
+        StickyNoteEditorDialog(
+            pageOneBased = note.pageIndex + 1,
+            initialText = note.noteText,
+            initialColorArgb = note.colorArgb,
+            isEditing = true,
+            onDismiss = { editingNote = null },
+            onSave = { text, colorArgb ->
+                onUpdateStickyNote(note.id, text, colorArgb)
+                editingNote = null
+            },
+            onDelete = {
+                onDeleteAnnotation(note.id)
+                editingNote = null
+            }
+        )
+    }
+
+    deletingHighlightPrompt?.let { hl ->
+        AlertDialog(
+            onDismissRequest = { deletingHighlightPrompt = null },
+            title = { Text("Highlighted Text") },
+            text = { Text("\"${hl.selectedText}\" on page ${hl.pageIndex + 1}") },
+            confirmButton = {
+                MonkPrimaryButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(hl.selectedText))
+                        deletingHighlightPrompt = null
+                    },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                ) { Text("Copy") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        onDeleteAnnotation(hl.id)
+                        deletingHighlightPrompt = null
+                    }) {
+                        Text("Remove", color = MaterialTheme.colorScheme.error)
+                    }
+                    TextButton(onClick = { deletingHighlightPrompt = null }) { Text("Close") }
+                }
             }
         )
     }

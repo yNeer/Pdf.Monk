@@ -336,7 +336,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab("home") }
                     )
                     NavigationDrawerItem(
-                        label = { Text("All 20 PDF Tools") },
+                        label = { Text("All 28 PDF Tools") },
                         selected = currentTabId == "tools",
                         icon = { Icon(MonkUiIcons.LotusTools, contentDescription = null) },
                         colors = drawerItemColors,
@@ -514,6 +514,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
 
                         composable<RouteVault> {
                             VaultScreen(
+                                viewModel = viewModel,
                                 documents = documents,
                                 folders = appFolders,
                                 initialSelectedFolder = vaultInitialFolder,
@@ -526,14 +527,11 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                     openAfterImport = false
                                     importPdfLauncher.launch(arrayOf("application/pdf"))
                                 },
-                                onToggleFavorite = { viewModel.toggleFavorite(it) },
-                                onRename = { doc, newName -> viewModel.renameDocument(doc, newName) },
-                                onMoveToAppFolder = { doc, folder -> viewModel.moveDocumentToAppFolder(doc, folder) },
-                                onSaveCopyToAppFolder = { doc, folder -> viewModel.saveCopyToAppFolder(doc, folder) },
-                                onCreateAppFolder = { folderName -> viewModel.createAppFolder(folderName) },
-                                onDelete = { viewModel.deleteDocument(it) },
                                 onShare = { doc -> shareFile(File(doc.filePath), "application/pdf") },
                                 onSaveToDownloads = { doc -> viewModel.saveToDownloads(File(doc.filePath)) },
+                                onOpenToolWithDoc = { tool, docId ->
+                                    navController.navigate(RouteToolStudio(tool.name, docId))
+                                },
                                 contentPadding = innerPadding
                             )
                         }
@@ -552,10 +550,12 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         composable<RouteReader> { backStack ->
                             val route = backStack.toRoute<RouteReader>()
                             val doc = documents.firstOrNull { it.id == route.docId }
+                            val annots by viewModel.observeAnnotationsForDoc(route.docId).collectAsStateWithLifecycle(emptyList())
                             PdfReaderScreen(
                                 doc = doc,
                                 folders = appFolders,
                                 engine = viewModel.engine,
+                                annotations = annots,
                                 nightInvert = prefs.readerNightInvert,
                                 onToggleNightInvert = { viewModel.setReaderNightInvert(it) },
                                 onBack = { navController.popBackStack() },
@@ -573,6 +573,22 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                 },
                                 onSaveDoodles = { targetDoc, strokesByPage, saveAsCopy, onComplete ->
                                     viewModel.saveDoodlesToPdf(targetDoc, strokesByPage, saveAsCopy, onComplete)
+                                },
+                                onAddHighlight = { pageIdx, l, t, r, b, text, colorArgb ->
+                                    doc?.let { d ->
+                                        viewModel.addHighlightAnnotation(d.id, pageIdx, l, t, r, b, text, colorArgb)
+                                    }
+                                },
+                                onAddStickyNote = { pageIdx, nx, ny, noteText, colorArgb ->
+                                    doc?.let { d ->
+                                        viewModel.addStickyNote(d.id, pageIdx, nx, ny, noteText, colorArgb)
+                                    }
+                                },
+                                onUpdateStickyNote = { annId, text, color ->
+                                    viewModel.updateStickyNote(annId, text, color)
+                                },
+                                onDeleteAnnotation = { annId ->
+                                    viewModel.deleteAnnotation(annId)
                                 }
                             )
                         }

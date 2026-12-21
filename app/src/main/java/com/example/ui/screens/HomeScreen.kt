@@ -179,7 +179,7 @@ fun HomeScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "20 TOOLS  •  100% OFFLINE",
+                                text = "28 TOOLS  •  100% OFFLINE",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White
                             )
@@ -518,7 +518,7 @@ fun HomeScreen(
                     onClick = onOpenAllTools,
                     modifier = Modifier.testTag("home_all_tools_button")
                 ) {
-                    Text("All 20 Tools")
+                    Text("All 28 Tools")
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
@@ -528,8 +528,8 @@ fun HomeScreen(
         item {
             val topTools = listOf(
                 PdfToolType.LETTER_STUDIO,
+                PdfToolType.CAMERA_SCAN,
                 PdfToolType.MERGE,
-                PdfToolType.SPLIT,
                 PdfToolType.IMAGES_TO_PDF
             )
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -25,7 +25,10 @@ data class UserPreferences(
     val compressionQuality: Int = 78,
     val keepOriginalOnEdit: Boolean = true,
     val readerNightInvert: Boolean = false,
-    val customFolders: Set<String> = emptySet()
+    val customFolders: Set<String> = emptySet(),
+    val protectedFolders: Set<String> = emptySet(),
+    val folderPinHash: String = "",
+    val biometricUnlockEnabled: Boolean = true
 )
 
 class MonkPreferences(private val context: Context) {
@@ -36,6 +39,9 @@ class MonkPreferences(private val context: Context) {
         val KEEP_ORIGINAL = booleanPreferencesKey("keep_original")
         val READER_INVERT = booleanPreferencesKey("reader_invert")
         val CUSTOM_FOLDERS = stringSetPreferencesKey("custom_folders")
+        val PROTECTED_FOLDERS = stringSetPreferencesKey("protected_folders")
+        val FOLDER_PIN_HASH = stringPreferencesKey("folder_pin_hash")
+        val BIOMETRIC_UNLOCK = booleanPreferencesKey("biometric_unlock")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.monkDataStore.data.map { prefs ->
@@ -52,7 +58,10 @@ class MonkPreferences(private val context: Context) {
             compressionQuality = prefs[Keys.COMPRESSION_QUALITY] ?: 78,
             keepOriginalOnEdit = prefs[Keys.KEEP_ORIGINAL] ?: true,
             readerNightInvert = prefs[Keys.READER_INVERT] ?: false,
-            customFolders = prefs[Keys.CUSTOM_FOLDERS] ?: emptySet()
+            customFolders = prefs[Keys.CUSTOM_FOLDERS] ?: emptySet(),
+            protectedFolders = prefs[Keys.PROTECTED_FOLDERS] ?: emptySet(),
+            folderPinHash = prefs[Keys.FOLDER_PIN_HASH] ?: "",
+            biometricUnlockEnabled = prefs[Keys.BIOMETRIC_UNLOCK] ?: true
         )
     }
 
@@ -79,5 +88,22 @@ class MonkPreferences(private val context: Context) {
             val current = prefs[Keys.CUSTOM_FOLDERS].orEmpty()
             prefs[Keys.CUSTOM_FOLDERS] = current + clean
         }
+    }
+
+    suspend fun setFolderProtected(folderName: String, isProtected: Boolean) {
+        val clean = folderName.trim()
+        if (clean.isEmpty()) return
+        context.monkDataStore.edit { prefs ->
+            val current = prefs[Keys.PROTECTED_FOLDERS].orEmpty()
+            prefs[Keys.PROTECTED_FOLDERS] = if (isProtected) current + clean else current.filterNot { it.equals(clean, ignoreCase = true) }.toSet()
+        }
+    }
+
+    suspend fun setFolderPinHash(saltedHash: String) {
+        context.monkDataStore.edit { it[Keys.FOLDER_PIN_HASH] = saltedHash }
+    }
+
+    suspend fun setBiometricUnlockEnabled(enabled: Boolean) {
+        context.monkDataStore.edit { it[Keys.BIOMETRIC_UNLOCK] = enabled }
     }
 }

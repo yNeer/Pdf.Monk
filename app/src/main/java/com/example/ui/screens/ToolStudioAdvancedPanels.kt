@@ -1,18 +1,33 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -22,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,20 +46,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.local.VaultEntity
 import com.example.pdf.PageNumberPosition
+import com.example.pdf.PdfColorTransformMode
 import com.example.pdf.PdfToolType
 import com.example.ui.MainViewModel
 import com.example.ui.ToolUiFeedback
 import com.example.ui.components.GlassBentoCard
+import com.example.ui.components.MonkGlassButton
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.formatBytes
 import com.example.ui.theme.MonkInkDark
 import com.example.ui.theme.MonkOrangePrimary
+import java.io.File
 import kotlin.math.roundToInt
+
+private enum class SignInputMode(val label: String) {
+    DRAW("Draw"),
+    TYPE("Type"),
+    IMAGE("Upload Photo")
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -56,6 +85,8 @@ fun AdvancedToolPanels(
     onImportExternal: () -> Unit,
     viewModel: MainViewModel
 ) {
+    val context = LocalContext.current
+
     when (tool) {
         PdfToolType.COMPRESS -> {
             var quality by remember { mutableFloatStateOf(68f) }
@@ -81,28 +112,34 @@ fun AdvancedToolPanels(
         }
 
         PdfToolType.FLATTEN -> {
-            var grayscale by remember { mutableStateOf(false) }
+            var mode by remember { mutableStateOf(PdfColorTransformMode.GRAYSCALE) }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                VaultPdfPickerCard("PDF to Flatten", selectedDoc, documents, onSelectDoc, onImportExternal)
+                VaultPdfPickerCard("PDF for Color Mode / Flatten", selectedDoc, documents, onSelectDoc, onImportExternal)
                 GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Convert to Print Grayscale", style = MaterialTheme.typography.titleSmall)
-                            Text("Saves ink & enforces uniform B&W output", style = MaterialTheme.typography.bodySmall)
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Color Transform & Flatten Mode", style = MaterialTheme.typography.titleSmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PdfColorTransformMode.entries.forEach { m ->
+                                FilterChip(
+                                    selected = mode == m,
+                                    onClick = { mode = m },
+                                    label = { Text(m.label) }
+                                )
+                            }
                         }
-                        Switch(checked = grayscale, onCheckedChange = { grayscale = it })
+                        Text(
+                            text = mode.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 MonkPrimaryButton(
-                    onClick = { selectedDoc?.let { viewModel.runFlatten(it, grayscale) } },
+                    onClick = { selectedDoc?.let { viewModel.runFlattenWithMode(it, mode) } },
                     enabled = selectedDoc != null,
                     modifier = Modifier.fillMaxWidth().testTag("execute_flatten")
                 ) {
-                    Text(if (grayscale) "Flatten & Convert Grayscale" else "Flatten PDF Layers")
+                    Text("Apply ${mode.label}")
                 }
             }
         }
@@ -180,39 +217,151 @@ fun AdvancedToolPanels(
         }
 
         PdfToolType.SIGN -> {
+            var signMode by remember { mutableStateOf(SignInputMode.DRAW) }
             var inkColor by remember { mutableStateOf(MonkInkDark) }
+            var typedText by remember { mutableStateOf("A. Sharma") }
+            var serifTyped by remember { mutableStateOf(true) }
+            var uploadedBmp by remember { mutableStateOf<Bitmap?>(null) }
             var pageIdx by remember { mutableFloatStateOf(0f) }
+            var applyAllPages by remember { mutableStateOf(false) }
             var posX by remember { mutableFloatStateOf(0.72f) }
             var posY by remember { mutableFloatStateOf(0.84f) }
             var widthFrac by remember { mutableFloatStateOf(0.28f) }
+
+            val sigImagePicker = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.PickVisualMedia()
+            ) { uri ->
+                if (uri != null) {
+                    uploadedBmp = runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    }.getOrNull()
+                }
+            }
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VaultPdfPickerCard("PDF to Sign", selectedDoc, documents, onSelectDoc, onImportExternal)
                 GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Ink Color", style = MaterialTheme.typography.labelLarge)
+                        Text("Signature Input Method", style = MaterialTheme.typography.labelLarge)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = inkColor == MonkInkDark, onClick = { inkColor = MonkInkDark }, label = { Text("Charcoal") })
-                            FilterChip(selected = inkColor == Color(0xFF1447B8), onClick = { inkColor = Color(0xFF1447B8) }, label = { Text("Royal Blue") })
-                            FilterChip(selected = inkColor == MonkOrangePrimary, onClick = { inkColor = MonkOrangePrimary }, label = { Text("Monk Orange") })
+                            SignInputMode.entries.forEach { m ->
+                                FilterChip(selected = signMode == m, onClick = { signMode = m }, label = { Text(m.label) })
+                            }
                         }
+                        if (signMode != SignInputMode.IMAGE) {
+                            Text("Ink Color", style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = inkColor == MonkInkDark, onClick = { inkColor = MonkInkDark }, label = { Text("Charcoal") })
+                                FilterChip(selected = inkColor == Color(0xFF1447B8), onClick = { inkColor = Color(0xFF1447B8) }, label = { Text("Royal Blue") })
+                                FilterChip(selected = inkColor == MonkOrangePrimary, onClick = { inkColor = MonkOrangePrimary }, label = { Text("Monk Orange") })
+                            }
+                        }
+
                         if ((selectedDoc?.pageCount ?: 1) > 1) {
-                            Text("Target Page: ${pageIdx.roundToInt() + 1}", style = MaterialTheme.typography.titleSmall)
-                            Slider(
-                                value = pageIdx,
-                                onValueChange = { pageIdx = it },
-                                valueRange = 0f..(selectedDoc?.pageCount?.minus(1)?.coerceAtLeast(1)?.toFloat() ?: 1f)
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Copy signature to ALL ${selectedDoc?.pageCount} pages", style = MaterialTheme.typography.bodyMedium)
+                                Switch(checked = applyAllPages, onCheckedChange = { applyAllPages = it })
+                            }
+                            if (!applyAllPages) {
+                                Text("Target Page: ${pageIdx.roundToInt() + 1}", style = MaterialTheme.typography.titleSmall)
+                                Slider(
+                                    value = pageIdx,
+                                    onValueChange = { pageIdx = it },
+                                    valueRange = 0f..(selectedDoc?.pageCount?.minus(1)?.coerceAtLeast(1)?.toFloat() ?: 1f)
+                                )
+                            }
                         }
-                        Text("Horizontal Position: ${(posX * 100).roundToInt()}% | Vertical: ${(posY * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall)
+
+                        Text("Horizontal: ${(posX * 100).roundToInt()}% | Vertical: ${(posY * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall)
                         Slider(value = posX, onValueChange = { posX = it }, valueRange = 0f..1f)
                         Slider(value = posY, onValueChange = { posY = it }, valueRange = 0f..1f)
                         Text("Signature Width: ${(widthFrac * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall)
                         Slider(value = widthFrac, onValueChange = { widthFrac = it }, valueRange = 0.14f..0.55f)
 
-                        SignatureDrawPad(inkColor = inkColor) { bmp ->
-                            selectedDoc?.let {
-                                viewModel.runSignPdf(it, bmp, pageIdx.roundToInt(), posX, posY, widthFrac)
+                        when (signMode) {
+                            SignInputMode.DRAW -> {
+                                SignatureDrawPad(inkColor = inkColor) { bmp ->
+                                    selectedDoc?.let {
+                                        viewModel.runSignPdf(it, bmp, pageIdx.roundToInt(), posX, posY, widthFrac, applyAllPages)
+                                    }
+                                }
+                            }
+                            SignInputMode.TYPE -> {
+                                val typedPreview = remember(typedText, inkColor, serifTyped) {
+                                    viewModel.advancedEngine.renderTypedSignatureBitmap(typedText, inkColor.toArgb(), serifTyped)
+                                }
+                                OutlinedTextField(
+                                    value = typedText,
+                                    onValueChange = { typedText = it },
+                                    label = { Text("Type Signature Name") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = serifTyped, onClick = { serifTyped = true }, label = { Text("Classic Serif") })
+                                    FilterChip(selected = !serifTyped, onClick = { serifTyped = false }, label = { Text("Modern Italic") })
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(92.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White)
+                                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                                        .padding(6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(bitmap = typedPreview.asImageBitmap(), contentDescription = "Typed signature preview", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                                }
+                                MonkPrimaryButton(
+                                    onClick = {
+                                        selectedDoc?.let {
+                                            viewModel.runSignPdf(it, typedPreview, pageIdx.roundToInt(), posX, posY, widthFrac, applyAllPages)
+                                        }
+                                    },
+                                    enabled = selectedDoc != null && typedText.isNotBlank(),
+                                    modifier = Modifier.fillMaxWidth().testTag("execute_typed_sign")
+                                ) {
+                                    Text(if (applyAllPages) "Stamp Typed Signature on All Pages" else "Stamp Typed Signature")
+                                }
+                            }
+                            SignInputMode.IMAGE -> {
+                                MonkGlassButton(
+                                    onClick = { sigImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (uploadedBmp == null) "Pick Signature Image" else "Change Signature Image")
+                                }
+                                uploadedBmp?.let { bmp ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(100.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color.White)
+                                            .padding(6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Image(bitmap = bmp.asImageBitmap(), contentDescription = "Uploaded signature preview", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                                    }
+                                    MonkPrimaryButton(
+                                        onClick = {
+                                            selectedDoc?.let {
+                                                viewModel.runSignPdf(it, bmp, pageIdx.roundToInt(), posX, posY, widthFrac, applyAllPages)
+                                            }
+                                        },
+                                        enabled = selectedDoc != null,
+                                        modifier = Modifier.fillMaxWidth().testTag("execute_image_sign")
+                                    ) {
+                                        Text(if (applyAllPages) "Stamp Signature Image on All Pages" else "Stamp Signature Image")
+                                    }
+                                }
                             }
                         }
                     }
@@ -287,35 +436,58 @@ fun AdvancedToolPanels(
         }
 
         PdfToolType.QR_STAMP -> {
+            var upiMode by remember { mutableStateOf(false) }
             var qrContent by remember { mutableStateOf("https://pdfmonk.local/verified") }
+            var upiId by remember { mutableStateOf("merchant@upi") }
+            var upiName by remember { mutableStateOf("PDF Monk") }
+            var upiAmount by remember { mutableStateOf("") }
             var pageIdx by remember { mutableFloatStateOf(0f) }
-            val previewBmp = remember(qrContent) {
-                if (qrContent.isNotBlank()) viewModel.engine.generateQrBitmap(qrContent, 240) else null
+
+            val effectivePayload = remember(upiMode, qrContent, upiId, upiName, upiAmount) {
+                if (!upiMode) qrContent
+                else buildString {
+                    append("upi://pay?pa=${upiId.trim()}&pn=${upiName.trim().replace(" ", "%20")}")
+                    if (upiAmount.trim().isNotEmpty()) append("&am=${upiAmount.trim()}&cu=INR")
+                }
             }
+            val previewBmp = remember(effectivePayload) {
+                if (effectivePayload.isNotBlank()) viewModel.engine.generateQrBitmap(effectivePayload, 240) else null
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                VaultPdfPickerCard("Target PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
+                VaultPdfPickerCard("Target PDF (Optional for Standalone PNG)", selectedDoc, documents, onSelectDoc, onImportExternal)
                 GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        OutlinedTextField(
-                            value = qrContent,
-                            onValueChange = { qrContent = it },
-                            label = { Text("QR Code URL or Text") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = !upiMode, onClick = { upiMode = false }, label = { Text("URL / Text QR") })
+                            FilterChip(selected = upiMode, onClick = { upiMode = true }, label = { Text("UPI Payment QR") })
+                        }
+                        if (!upiMode) {
+                            OutlinedTextField(
+                                value = qrContent,
+                                onValueChange = { qrContent = it },
+                                label = { Text("QR Code URL or Text") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            OutlinedTextField(value = upiId, onValueChange = { upiId = it }, label = { Text("UPI ID (e.g. name@bank)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = upiName, onValueChange = { upiName = it }, label = { Text("Payee Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = upiAmount, onValueChange = { upiAmount = it }, label = { Text("Amount (INR, optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        }
                         previewBmp?.let {
                             Box(
                                 modifier = Modifier
-                                    .size(120.dp)
+                                    .size(128.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(Color.White)
                                     .padding(8.dp)
                             ) {
-                                Image(bitmap = it.asImageBitmap(), contentDescription = "QR Preview")
+                                Image(bitmap = it.asImageBitmap(), contentDescription = "QR Preview", modifier = Modifier.fillMaxSize())
                             }
                         }
                         if ((selectedDoc?.pageCount ?: 1) > 1) {
@@ -328,12 +500,21 @@ fun AdvancedToolPanels(
                         }
                     }
                 }
-                MonkPrimaryButton(
-                    onClick = { selectedDoc?.let { viewModel.runQrStamp(it, qrContent, pageIdx.roundToInt(), 0.90f, 0.88f, 0.16f) } },
-                    enabled = selectedDoc != null && qrContent.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth().testTag("execute_qr_stamp")
-                ) {
-                    Text("Stamp QR Code on Bottom-Right")
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MonkGlassButton(
+                        onClick = { viewModel.runExportQrPng(effectivePayload, if (upiMode) "UPI_QR" else "Monk_QR") },
+                        enabled = effectivePayload.isNotBlank(),
+                        modifier = Modifier.weight(0.46f).testTag("execute_qr_png")
+                    ) {
+                        Text("Save PNG")
+                    }
+                    MonkPrimaryButton(
+                        onClick = { selectedDoc?.let { viewModel.runQrStamp(it, effectivePayload, pageIdx.roundToInt(), 0.90f, 0.88f, 0.16f) } },
+                        enabled = selectedDoc != null && effectivePayload.isNotBlank(),
+                        modifier = Modifier.weight(0.54f).testTag("execute_qr_stamp")
+                    ) {
+                        Text("Stamp onto PDF")
+                    }
                 }
             }
         }
@@ -377,9 +558,62 @@ fun AdvancedToolPanels(
 
         PdfToolType.COMPARE -> {
             var rightDoc by remember(documents) { mutableStateOf(documents.getOrNull(1) ?: documents.firstOrNull()) }
+            var diffPageIdx by remember { mutableIntStateOf(0) }
+            var visualTriple by remember(selectedDoc?.id, rightDoc?.id, diffPageIdx) {
+                mutableStateOf<Triple<Bitmap?, Bitmap?, Bitmap?>?>(null)
+            }
+
+            LaunchedEffect(selectedDoc?.id, rightDoc?.id, diffPageIdx) {
+                if (selectedDoc != null && rightDoc != null && !selectedDoc.isEncrypted && !rightDoc!!.isEncrypted) {
+                    visualTriple = viewModel.advancedEngine.renderVisualDiffOverlay(
+                        File(selectedDoc.filePath),
+                        File(rightDoc!!.filePath),
+                        diffPageIdx
+                    )
+                }
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VaultPdfPickerCard("Baseline PDF (Left)", selectedDoc, documents, onSelectDoc, onImportExternal)
                 VaultPdfPickerCard("Revised PDF (Right)", rightDoc, documents, { rightDoc = it }, onImportExternal)
+
+                visualTriple?.let { (leftBmp, rightBmp, diffBmp) ->
+                    val maxPages = maxOf(selectedDoc?.pageCount ?: 1, rightDoc?.pageCount ?: 1)
+                    GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Side-by-Side Visual Diff (Page ${diffPageIdx + 1}/$maxPages)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FilterChip(selected = false, onClick = { if (diffPageIdx > 0) diffPageIdx-- }, label = { Text("Prev") })
+                                    FilterChip(selected = false, onClick = { if (diffPageIdx < maxPages - 1) diffPageIdx++ }, label = { Text("Next") })
+                                }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Left" to leftBmp, "Right" to rightBmp, "Diff Overlay" to diffBmp).forEach { (title, bmp) ->
+                                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(title, style = MaterialTheme.typography.labelSmall)
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(0.72f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color.White)
+                                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (bmp != null) {
+                                                Image(bitmap = bmp.asImageBitmap(), contentDescription = title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                                            } else {
+                                                Text("N/A", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 MonkPrimaryButton(
                     onClick = {
                         if (selectedDoc != null && rightDoc != null) {
@@ -389,11 +623,18 @@ fun AdvancedToolPanels(
                     enabled = selectedDoc != null && rightDoc != null,
                     modifier = Modifier.fillMaxWidth().testTag("execute_compare")
                 ) {
-                    Text("Run Offline Text & Page Diff")
+                    Text("Run Visual + Text Diff")
                 }
             }
         }
 
-        else -> Unit
+        else -> UtilityToolPanels(
+            tool = tool,
+            selectedDoc = selectedDoc,
+            documents = documents,
+            onSelectDoc = onSelectDoc,
+            onImportExternal = onImportExternal,
+            viewModel = viewModel
+        )
     }
 }

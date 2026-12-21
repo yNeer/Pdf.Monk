@@ -71,8 +71,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import com.example.data.local.VaultEntity
 import com.example.pdf.PdfMonkEngine
+import com.example.pdf.PdfToolRegistry
+import com.example.pdf.PdfToolType
 import com.example.ui.ToolUiFeedback
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkGlassButton
@@ -230,10 +235,28 @@ fun PageOrganizerGrid(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = "Pages (${itemsList.size}) - Tap actions below each thumbnail",
-            style = MaterialTheme.typography.titleSmall
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Pages (${itemsList.size})",
+                style = MaterialTheme.typography.titleSmall
+            )
+            FilterChip(
+                selected = false,
+                onClick = {
+                    for (i in itemsList.indices) {
+                        val cur = itemsList[i]
+                        itemsList[i] = cur.copy(rotationDegrees = (cur.rotationDegrees + 90) % 360)
+                    }
+                },
+                leadingIcon = { Icon(Icons.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Rotate All +90°") },
+                modifier = Modifier.testTag("organize_rotate_all_button")
+            )
+        }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             itemsIndexed(itemsList, key = { _, it -> "${it.uid}_${it.rotationDegrees}" }) { idx, item ->
                 val bmp = remember(thumbTick, item.originalIndex) { thumbnails[item.originalIndex] }
@@ -459,12 +482,15 @@ fun SignatureDrawPad(
 fun ToolResultFeedbackCard(
     feedback: ToolUiFeedback,
     folders: List<String>,
+    currentTool: PdfToolType? = null,
     onOpenReader: (Long) -> Unit,
     onShareFile: (File, String) -> Unit,
     onSaveToDownloads: (File, String) -> Unit,
-    onSaveToAppFolder: (VaultEntity, String) -> Unit
+    onSaveToAppFolder: (VaultEntity, String) -> Unit,
+    onChainToTool: ((PdfToolType, VaultEntity) -> Unit)? = null
 ) {
     val glass = LocalMonkGlass.current
+    val clipboard = LocalClipboardManager.current
     var appFolderPickerOpen by remember { mutableStateOf(false) }
 
     if (feedback.busy) {
@@ -500,11 +526,24 @@ fun ToolResultFeedbackCard(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = glass.successText)
-                    Text("Completed Offline", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = glass.successText)
+                        Text("Completed Offline", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    feedback.summaryText?.takeIf { it.length > 18 }?.let { txt ->
+                        TextButton(onClick = { clipboard.setText(AnnotatedString(txt)) }) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Copy")
+                        }
+                    }
                 }
                 feedback.summaryText?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall)
@@ -559,6 +598,33 @@ fun ToolResultFeedbackCard(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.testTag("result_share")
                         )
+                    }
+                }
+
+                // Pipeline / Chaining: send output directly to another tool without re-uploading
+                val resultPdf = feedback.resultDoc
+                if (resultPdf != null && !resultPdf.isEncrypted && onChainToTool != null) {
+                    val suggestions = if (currentTool != null) {
+                        PdfToolRegistry.descriptorFor(currentTool).chainTargets
+                    } else {
+                        listOf(PdfToolType.COMPRESS, PdfToolType.SIGN, PdfToolType.WATERMARK, PdfToolType.PROTECT)
+                    }
+                    if (suggestions.isNotEmpty()) {
+                        Text(
+                            text = "Chain to Next Tool (Zero Re-upload):",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(suggestions) { nextTool ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { onChainToTool(nextTool, resultPdf) },
+                                    label = { Text("-> ${nextTool.shortTitle}") },
+                                    modifier = Modifier.testTag("chain_to_${nextTool.name.lowercase()}")
+                                )
+                            }
+                        }
                     }
                 }
             }

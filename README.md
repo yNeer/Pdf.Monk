@@ -31,9 +31,9 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/images/banana_monk_tools_alchemy.jpg" alt="Nano Banana Monk 20 PDF Tools" width="100%" />
-      <br /><strong>20 Offline PDF Tools + Word &amp; Canvas Studio</strong><br />
-      <sub>Design letters &amp; applications with styled text and photos, merge scrolls, split ranges, scan OCR, compress streams, and seal with AES-128 — all on-device.</sub>
+      <img src="docs/images/banana_monk_tools_alchemy.jpg" alt="Nano Banana Monk 28 PDF Tools" width="100%" />
+      <br /><strong>28 Offline PDF Tools + Word &amp; Canvas Studio</strong><br />
+      <sub>Modular 7-category suite with zero-reupload pipeline chaining: design letters, organize, impose booklets, redact, fill forms, OCR, compress, and seal with AES-128 on-device.</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/banana_monk_doodle_studio.jpg" alt="Nano Banana Monk Doodle Studio" width="100%" />
@@ -67,9 +67,9 @@
       <sub>Bento overview, quick search pill, App Folders &amp; floating island bar</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/images/screen_tools_hub.jpg" alt="20 PDF Tools Bento Hub" width="100%" />
-      <br /><strong>20 PDF Tools Hub</strong><br />
-      <sub>Category pills &amp; responsive Bento cards paired with Monk companions</sub>
+      <img src="docs/images/screen_tools_hub.jpg" alt="28 PDF Tools Bento Hub" width="100%" />
+      <br /><strong>28 PDF Tools Hub</strong><br />
+      <sub>7-category Bento grid pairing every PDF utility with zero-reupload pipeline chaining</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/images/screen_reader_doodle.jpg" alt="Google Drive-Style PDF Reader and Doodle Overlay" width="100%" />
@@ -104,24 +104,25 @@
 
 | Status | Experience | Highlights |
 | :---: | :--- | :--- |
+| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Live Camera Page Scanner** | `CameraScannerScreen` powered by CameraX viewfinder (`PreviewView` + `ImageCapture`), torch toggle, Sobel luminance auto document edge detection, interactive crop trim, and direct multi-page assembly via `IMAGES_TO_PDF` |
+| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Biometric Folder Sanctuary** | `BiometricPrompt` fingerprint unlock & SHA-256 salted Sanctuary PIN protection (`FolderSanctuaryHelper`) gating private App Folders and masking locked docs across Vault views |
+| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Selectable Text &amp; Sticky Notes** | Interactive word bounding-box extraction (`PdfTextOverlayExtractor`), highlight bar (Highlight / Copy / Note), and anchored margin sticky note pins saved in Room (`pdf_annotations`) |
+| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Folder Batch Workflows** | One-tap Compress, Watermark, or AES-128 Encrypt pipelines running across all unlocked PDFs inside any selected App Folder with live progress |
+| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Tablet Two-Pane Reader** | Canonical List-Detail split view in `VaultScreen` on tablets & foldables (`>= 700.dp`) plus a collapsible Notes &amp; Highlights Side Inspector inside `PdfReaderScreen` |
+| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Encrypted `.monkvault` Archive** | Offline PBKDF2 + AES-256-GCM single-file export &amp; cross-device restore (`MonkVaultArchiveManager`) preserving PDFs, App Folders, lock states, highlights &amp; sticky notes without cloud servers |
 | <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Word &amp; Canvas Studio** | Interactive page designer (`DocumentStudioScreen`) to craft applications, formal letters, notices, and profile sheets with draggable text boxes, Sans/Serif/Mono fonts, Bold/Italic, alignment, color swatches, card fills, Gallery photos, drawn signatures, A4/Letter letterhead frames, and 1-tap PDF or Word (`.docx`) export |
-| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **20 On-Device PDF Tools** | Word &amp; Canvas Studio, Merge, Split, Page Organizer, Scan-filtered Images -> PDF, 8 Docs -> PDF (DOCX/ODT/EPUB/MD/HTML/CSV/JSON/TXT), Markdown Authoring, PDF -> PNG/ZIP, PDF -> DOCX/MD/HTML/TXT, ML Kit OCR, Compress, AES-128 Lock & Unlock, Flatten, Signature Pad, Watermark, Page Numbers, QR Stamp, Metadata Editor, Line Diff |
-| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Drive-Style Reader & Doodle** | Pinch/double-tap zoom, right-edge scrubber, floating page counter pill, Find-in-PDF text search, night invert toggle, and vector Doodle overlay (`Pen`, `Highlighter`, `Eraser`, `Pan`, colors, width dots, undo/redo, save copy or overwrite) |
+| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **28 On-Device PDF Tools (7 Categories)** | **Organize &amp; Pages**: Merge, Split (range / every-N / even-odd), Visual Page Organizer (+ bulk Rotate All), Resize (A4/Letter/Legal/A5) &amp; N-Up (2-up/4-up), Saddle-Stitch Booklet &amp; 2x2 Poster Print &bull; **Edit &amp; Redact**: Permanent Black/White Redact + rasterize, Watermark, Header/Footer/Numbers, Outline Bookmarks &amp; TOC page &bull; **Signatures &amp; Forms**: Draw / Type / Image Signature (with Copy to All Pages), Fill/Flatten &amp; Add Text/Date/Checkbox AcroFields &bull; **Convert**: Images <-> PDF (margin/orientation/scan filters, DPI/grayscale), 8 Docs -> PDF, PDF -> DOCX/MD/HTML/TXT/CSV/JSON, Batch PNG/JPG/WebP Converter &bull; **Create &amp; Design**: CameraX Scanner, Word &amp; Canvas Studio, Markdown PDF, Passport Cut-Mark &amp; Collage Grid, UPI QR Generator &amp; Stamp &bull; **OCR &amp; Optimize**: Compress, ML Kit Searchable OCR, 4 Color Modes (Flatten, Grayscale, 1-Bit B&amp;W, Dark Invert) &bull; **Security &amp; Compare**: AES-128 Protect, Unlock, Metadata Inspector, Side-by-Side Visual Diff Overlay + Line Diff &bull; **Zero-Reupload Pipeline Chaining**: Chain outputs cleanly across tools (`Merge -> Compress -> Sign -> Protect`) without re-uploading |
+| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Drive-Style Reader & Doodle** | Pinch/double-tap zoom, right-edge scrubber, high-contrast Prev/Next page &amp; Zoom (`-` / `100%` / `+`) dock, Find-in-PDF text search, night invert toggle, and vector Doodle overlay (`Pen`, `Highlighter`, `Eraser`, `Pan`, colors, width dots, undo/redo, save copy or overwrite) |
 | <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Clean App Folders & Vault** | Starts completely empty with zero bundled sample clutter — local Room SQLite catalog, custom & built-in folders (`Quick Access`, `Work`, `Study`, `Receipts`, `Personal`), instant search, favorites, `FileProvider` share, `Downloads/PDFMonk` export |
 | <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Zero-Dep MCP Connector** | Embedded `java.net.ServerSocket` HTTP/SSE JSON-RPC 2.0 server, Bearer token protection, loopback & Wi-Fi LAN modes, 9 live PDF tools, live request log, self-test & built-in client console |
 | <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Light & Dark Glass UI** | Seamless Light Sanctuary & high-contrast Dark Obsidian themes, edge-to-edge bars, `FloatingIslandBottomBar`, slide-out drawer preferences, custom `MonkUiIcons` & 10 Nano Banana Monk artworks |
 | <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **Support Packs & CI Builds** | Optional one-click installer for JetBrainsMono fonts, Markdown letter templates & license manual, plus automated GitHub Actions builds & versioned releases |
 
-### In Plan
+### Future Exploration Queue
 
-| Status | Upcoming Milestone | Direction |
+| Status | Direction | Notes |
 | :---: | :--- | :--- |
-| <img src="docs/images/badge_planned.svg" alt="In Plan" width="88" /> | **Biometric Folder Sanctuary** | Optional `BiometricPrompt` & PIN protection for private App Folders |
-| <img src="docs/images/badge_planned.svg" alt="In Plan" width="88" /> | **Selectable Text & Sticky Notes** | Interactive text selection highlights and anchored margin notes in `PdfReaderScreen` |
-| <img src="docs/images/badge_planned.svg" alt="In Plan" width="88" /> | **Live Camera Page Scanner** | CameraX viewfinder with automatic document edge crop before `IMAGES_TO_PDF` |
-| <img src="docs/images/badge_planned.svg" alt="In Plan" width="88" /> | **Folder Batch Workflows** | One-tap compress, watermark, or encrypt across an entire App Folder |
-| <img src="docs/images/badge_planned.svg" alt="In Plan" width="88" /> | **Tablet Two-Pane Reader** | Canonical List-Detail split view on tablets & foldables |
-| <img src="docs/images/badge_planned.svg" alt="In Plan" width="88" /> | **Encrypted `.monkvault` Archive** | Offline single-file export & restore across devices without cloud servers |
+| <img src="docs/images/badge_working.svg" alt="Working" width="88" /> | **All 6 v1.1 Planned Milestones Delivered** | Biometric Folder Sanctuary, Selectable Text & Sticky Notes, Live CameraX Scanner, Batch Folder Workflows, Tablet Two-Pane Reader, and `.monkvault` Archive are all live in this build. |
 
 <p align="center"><img src="docs/images/monk_lotus_divider.svg" alt="Section divider" width="100%" /></p>
 
@@ -132,7 +133,7 @@
   <br /><br />
   <img src="docs/images/monk_icons_showcase.svg" alt="MonkUiIcons Custom Vector Iconography" width="100%" />
   <br /><br />
-  <img src="docs/images/monk_tool_categories.svg" alt="19 Offline PDF Tools Overview" width="100%" />
+  <img src="docs/images/monk_tool_categories.svg" alt="28 Offline PDF Tools Overview" width="100%" />
 </div>
 
 ### Meet the 10 Nano Banana Monk Companions
@@ -183,10 +184,11 @@ Each tool inside PDF Monk pairs with its own illustrated helper (`app/src/main/r
 flowchart LR
     U([Open PDF Monk]) --> H[Home Sanctuary]
     U -->|ACTION_VIEW PDF| R[Drive-Style Reader]
-    H -->|Browse 20 Tools| T[Tools Hub] --> TS[Tool & Word/Canvas Studio]
+    H -->|Browse 28 Tools| T[7-Category Tools Hub] --> TS[Tool & Word/Canvas Studio]
     H -->|App Folders| V[Vault] --> R
     R -->|Pen & Highlighter| D[Doodle Overlay] -->|Save Copy / Overwrite| V
-    TS -->|PdfBox / ML Kit / ZXing| OUT[Result Card] --> V
+    TS -->|PdfMonkEngine + PdfMonkAdvancedEngine| OUT[Result Card] --> V
+    OUT -->|Zero-Reupload Pipeline Chain| TS
     OUT -->|Export| DL[Downloads / Share]
 ```
 
@@ -196,11 +198,11 @@ flowchart LR
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
-| **UI & Motion** | Jetpack Compose + Material 3 + `MonkGlassPalette` | Responsive Bento cards, spring physics, custom `MonkUiIcons`, Light & Dark themes |
+| **UI & Motion** | Jetpack Compose + Material 3 + `MonkGlassPalette` | Responsive Bento cards, Tablet Two-Pane List-Detail Vault+Reader, spring physics, custom `MonkUiIcons` |
 | **Word & Canvas** | `DocumentStudioScreen` + `DocumentStudioEngine` | Interactive Canva/Word page studio with draggable text/photos/signatures & PDF/DOCX export |
-| **PDF & Conversion** | `PdfBox-Android 2.0.27.0` + Android `PdfRenderer` + `DocumentFormatConverter` | Pure on-device PDF manipulation & DOCX/ODT/EPUB/MD/HTML/CSV/JSON conversion |
-| **Vision & Barcodes** | ML Kit Text Recognition + ZXing Core | Offline OCR into searchable PDFs & deterministic QR stamps |
-| **Local Persistence** | Room (`pdf_monk_vault.db`) + DataStore (`pdf_monk_prefs`) | Local document/folder index & appearance/compression preferences |
+| **Camera & Scan** | CameraX (`camera-core`, `camera-view`) + `DocumentEdgeDetector` | Live viewfinder, torch control, Sobel document boundary auto-crop -> multi-page PDF |
+| **PDF & Conversion** | `PdfBox-Android 2.0.27.0` + Android `PdfRenderer` + `DocumentFormatConverter` | Pure on-device PDF manipulation, text bounding-box extraction & 8 document format conversions |
+| **Security & Vault** | `BiometricPrompt` + `MonkVaultArchiveManager` (AES-256-GCM) + Room v3 | Private Biometric/PIN Folder Sanctuary & encrypted `.monkvault` backup export/restore |
 | **Local MCP Bridge** | `MonkMcpLocalServer` (`ServerSocket`) + `MonkMcpJsonRpc` + `MonkMcpClient` | Zero-dependency JSON-RPC 2.0 (`2024-11-05`) bridge over `127.0.0.1` or Wi-Fi LAN |
 
 <details>
@@ -211,27 +213,30 @@ flowchart LR
 | Route Key | Screen | Purpose |
 | :--- | :--- | :--- |
 | `RouteHome` | `HomeScreen` | Hero sanctuary, folder strip, Quick Access docs, search & featured tools |
-| `RouteTools` | `ToolsHubScreen` | Searchable Bento catalog of all 20 PDF tools |
-| `RouteVault` | `VaultScreen` | Clean empty-start Vault with folder chips, tag filters, Favorites, rename/move/copy & Downloads export |
+| `RouteTools` | `ToolsHubScreen` | Searchable 7-category Bento catalog of all 28 PDF tools (`PdfToolRegistry`) |
+| `RouteVault` | `VaultScreen` | Biometric Sanctuary Vault, Batch Folder workflows, `.monkvault` archive & Tablet Two-Pane Preview |
 | `RoutePacks` | `SupportPacksScreen` | Optional one-click installer for JetBrainsMono fonts, templates & license manual |
 | `RouteMcpConnector` | `McpConnectorScreen` | Local MCP server controls, Bearer token guard, logs & test client |
-| `RouteReader(docId)` | `PdfReaderScreen` | Full-screen Drive-style reader, text search, night invert & Doodle canvas |
-| `RouteToolStudio(toolName, docId)` | `ToolStudioScreen` / `DocumentStudioScreen` | Interactive Word+Canva layout studio or tailored `PdfToolType` workspace |
+| `RouteReader(docId)` | `PdfReaderScreen` | Drive-style reader, selectable text highlights, anchored sticky notes, Doodle canvas & Notes inspector |
+| `RouteToolStudio(toolName, docId)` | `ToolStudioScreen` / `DocumentStudioScreen` / `CameraScannerScreen` | Live CameraX scanner, Word+Canva layout studio, or tailored `PdfToolType` workspace |
 
 ### Local Storage Layout
 
-- **Room Table `vault_documents`** (`MonkDatabase` v2): `id`, `fileName`, `filePath`, `pageCount`, `sizeBytes`, `actionTag`, `folderName`, `isEncrypted`, `isFavorite`, `createdAt`.
-- **DataStore `pdf_monk_prefs`**: `theme_mode`, `page_preset`, `compression_quality`, `keep_original`, `reader_invert`, `custom_folders`.
-- **Device Directories**: `files/vault/`, `files/support_packs/`, `cache/exports/` (scoped via `FileProvider`), and `Downloads/PDFMonk/` (`MediaStore.Downloads`).
+- **Room Tables (`MonkDatabase` v3)**:
+  - `vault_documents`: `id`, `fileName`, `filePath`, `pageCount`, `sizeBytes`, `actionTag`, `folderName`, `isEncrypted`, `isFavorite`, `createdAt`.
+  - `pdf_annotations`: `id`, `documentId`, `pageIndex`, `kind` (`HIGHLIGHT` / `NOTE`), `normLeft`, `normTop`, `normRight`, `normBottom`, `selectedText`, `noteText`, `colorArgb`, `createdAt`.
+- **DataStore `pdf_monk_prefs`**: `theme_mode`, `page_preset`, `compression_quality`, `keep_original`, `reader_invert`, `custom_folders`, `protected_folders`, `folder_pin_hash`, `biometric_unlock`.
+- **Device Directories**: `files/vault/`, `files/support_packs/`, `cache/exports/`, `cache/camera_scans/` (scoped via `FileProvider`), and `Downloads/PDFMonk/` (`MediaStore.Downloads`).
 
 ```mermaid
 flowchart TD
     UI[Compose Screens] <-->|StateFlow| VM[MainViewModel]
     VM <--> REPO[PdfVaultRepository]
-    REPO <--> ROOM[(Room: pdf_monk_vault.db)]
+    REPO <--> ROOM[(Room v3: pdf_monk_vault.db)]
     REPO <--> FS[(files/vault/)]
     VM <--> PREF[(DataStore: pdf_monk_prefs)]
-    VM --> ENG[PdfMonkEngine / DocumentFormatConverter] --> FS
+    VM <--> SEC[FolderSanctuaryHelper + MonkVaultArchiveManager]
+    VM --> ENG[PdfMonkEngine / DocumentEdgeDetector] --> FS
     MCP[Local / LAN Client] -->|HTTP + Bearer Token| SRV[MonkMcpLocalServer] --> RPC[MonkMcpJsonRpc] --> REPO
 ```
 

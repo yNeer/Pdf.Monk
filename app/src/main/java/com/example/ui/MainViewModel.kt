@@ -5,9 +5,11 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.AnnotationKind
 import com.example.data.local.MonkDatabase
 import com.example.data.local.MonkPreferences
 import com.example.data.local.PagePreset
+import com.example.data.local.PdfAnnotationEntity
 import com.example.data.local.UserPreferences
 import com.example.data.local.VaultEntity
 import com.example.data.repository.PdfVaultRepository
@@ -21,20 +23,37 @@ import com.example.mcp.McpServerState
 import com.example.mcp.MonkMcpClient
 import com.example.mcp.MonkMcpJsonRpc
 import com.example.mcp.MonkMcpLocalServer
+import com.example.pdf.BookmarkEntrySpec
+import com.example.pdf.CollageLayoutMode
 import com.example.pdf.DoodleStroke
 import com.example.pdf.DocumentFormatConverter
 import com.example.pdf.DocumentStudioEngine
+import com.example.pdf.ImageMarginMode
+import com.example.pdf.ImageOrientationMode
+import com.example.pdf.ImageTargetFormat
+import com.example.pdf.NewFormFieldSpec
 import com.example.pdf.PageNumberPosition
+import com.example.pdf.PdfColorTransformMode
 import com.example.pdf.PdfComparisonResult
+import com.example.pdf.PdfFormFieldInfo
 import com.example.pdf.PdfMetadataInfo
+import com.example.pdf.PdfMonkAdvancedEngine
 import com.example.pdf.PdfMonkEngine
+import com.example.pdf.PdfTargetSize
+import com.example.pdf.PdfToolType
+import com.example.pdf.RedactionBoxSpec
 import com.example.pdf.ScanFilterMode
 import com.example.pdf.StudioElement
 import com.example.pdf.StudioPageSize
 import com.example.pdf.StudioPaperStyle
+import com.example.security.FolderSanctuaryHelper
+import com.example.security.MonkVaultArchiveManager
 import com.example.ui.components.formatBytes
 import com.example.ui.theme.ThemeMode
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +63,25 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+
+enum class BatchFolderAction(val label: String) {
+    COMPRESS("Compress PDFs"),
+    WATERMARK("Watermark PDFs"),
+    ENCRYPT("Encrypt AES-128")
+}
+
+data class BatchWorkflowProgress(
+    val busy: Boolean = false,
+    val label: String = "",
+    val current: Int = 0,
+    val total: Int = 0
+)
+
+data class PipelineChainStep(
+    val tool: PdfToolType,
+    val outputName: String,
+    val docId: Long
+)
 
 data class ToolUiFeedback(
     val busy: Boolean = false,
@@ -63,8 +101,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val db = MonkDatabase.getInstance(application)
     val prefs = MonkPreferences(application)
     val engine = PdfMonkEngine(application)
+    val advancedEngine = PdfMonkAdvancedEngine(application, engine)
     val repository = PdfVaultRepository(application, db.vaultDao(), engine)
+    val annotationDao = db.annotationDao()
     val supportPackManager = SupportPackManager(application)
+
+    private val _unlockedFolders = MutableStateFlow<Set<String>>(emptySet())
+    val unlockedFolders: StateFlow<Set<String>> = _unlockedFolders.asStateFlow()
+
+    private val _batchProgress = MutableStateFlow(BatchWorkflowProgress())
+    val batchProgress: StateFlow<BatchWorkflowProgress> = _batchProgress.asStateFlow()
+
+    private val _pipelineHistory = MutableStateFlow<List<PipelineChainStep>>(emptyList())
+    val pipelineHistory: StateFlow<List<PipelineChainStep>> = _pipelineHistory.asStateFlow()
 
     val documents: StateFlow<List<VaultEntity>> = repository.allDocuments
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -115,10 +164,253 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _toolFeedback.value = ToolUiFeedback()
     }
 
+    fun recordPipelineChainStep(sourceTool: PdfToolType, doc: VaultEntity) {
+        _pipelineHistory.update { current ->
+            (current + PipelineChainStep(sourceTool, doc.fileName, doc.id)).takeLast(6)
+        }
+    }
+
+    fun clearPipelineHistory() {
+        _pipelineHistory.value = emptyList()
+    }
+
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefs.setThemeMode(mode) }
     fun setPagePreset(preset: PagePreset) = viewModelScope.launch { prefs.setDefaultPagePreset(preset) }
     fun setCompressionQuality(q: Int) = viewModelScope.launch { prefs.setCompressionQuality(q) }
     fun setReaderNightInvert(enabled: Boolean) = viewModelScope.launch { prefs.setReaderNightInvert(enabled) }
+    fun setBiometricUnlockEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setBiometricUnlockEnabled(enabled) }
+
+    // --- BIOMETRIC FOLDER SANCTUARY ---
+
+    fun setSanctuaryPin(pin: String) = viewModelScope.launch {
+        runCatching {
+            val hash = FolderSanctuaryHelper.createSaltedPinHash(pin)
+            prefs.setFolderPinHash(hash)
+        }.onSuccess {
+            _snackbarMessage.value = "Folder Sanctuary PIN saved"
+        }.onFailure {
+            _snackbarMessage.value = it.message ?: "PIN must be at least 4 digits"
+        }
+    }
+
+    fun toggleFolderProtected(folderName: String, protect: Boolean) = viewModelScope.launch {
+        prefs.setFolderProtected(folderName, protect)
+        if (!protect) {
+            _unlockedFolders.update { it - folderName }
+        } else {
+            _unlockedFolders.update { it + folderName }
+        }
+        _snackbarMessage.value = if (protect) {
+            "Locked \"$folderName\" inside Folder Sanctuary"
+        } else {
+            "Removed Sanctuary lock from \"$folderName\""
+        }
+    }
+
+    fun markFolderUnlocked(folderName: String) {
+        _unlockedFolders.update { it + folderName }
+    }
+
+    fun verifyFolderPinAndUnlock(folderName: String, pin: String): Boolean {
+        val stored = userPreferences.value.folderPinHash
+        val ok = FolderSanctuaryHelper.verifyPin(pin, stored)
+        if (ok) {
+            _unlockedFolders.update { it + folderName }
+            _snackbarMessage.value = "Unlocked \"$folderName\""
+        }
+        return ok
+    }
+
+    fun lockAllSanctuaryFolders() {
+        _unlockedFolders.value = emptySet()
+        _snackbarMessage.value = "Protected App Folders locked"
+    }
+
+    // --- SELECTABLE TEXT & ANCHORED STICKY NOTES ---
+
+    fun observeAnnotationsForDoc(docId: Long): Flow<List<PdfAnnotationEntity>> =
+        annotationDao.observeForDocument(docId)
+
+    fun addHighlightAnnotation(
+        docId: Long,
+        pageIndex: Int,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        selectedText: String,
+        colorArgb: Int
+    ) = viewModelScope.launch {
+        annotationDao.insert(
+            PdfAnnotationEntity(
+                documentId = docId,
+                pageIndex = pageIndex,
+                kind = AnnotationKind.HIGHLIGHT,
+                normLeft = left,
+                normTop = top,
+                normRight = right,
+                normBottom = bottom,
+                selectedText = selectedText,
+                colorArgb = colorArgb
+            )
+        )
+        _snackbarMessage.value = "Highlighted \"${selectedText.take(28)}\""
+    }
+
+    fun addStickyNote(
+        docId: Long,
+        pageIndex: Int,
+        normX: Float,
+        normY: Float,
+        noteText: String,
+        colorArgb: Int
+    ) = viewModelScope.launch {
+        val clean = noteText.trim()
+        if (clean.isEmpty()) return@launch
+        annotationDao.insert(
+            PdfAnnotationEntity(
+                documentId = docId,
+                pageIndex = pageIndex,
+                kind = AnnotationKind.NOTE,
+                normLeft = normX.coerceIn(0.05f, 0.92f),
+                normTop = normY.coerceIn(0.05f, 0.92f),
+                normRight = normX,
+                normBottom = normY,
+                noteText = clean,
+                colorArgb = colorArgb
+            )
+        )
+        _snackbarMessage.value = "Pinned sticky note on page ${pageIndex + 1}"
+    }
+
+    fun updateStickyNote(annotationId: Long, noteText: String, colorArgb: Int) = viewModelScope.launch {
+        val clean = noteText.trim()
+        if (clean.isEmpty()) return@launch
+        annotationDao.updateNote(annotationId, clean, colorArgb)
+        _snackbarMessage.value = "Updated sticky note"
+    }
+
+    fun deleteAnnotation(annotationId: Long) = viewModelScope.launch {
+        annotationDao.deleteById(annotationId)
+        _snackbarMessage.value = "Removed annotation"
+    }
+
+    // --- FOLDER BATCH WORKFLOWS ---
+
+    fun runBatchFolderWorkflow(
+        folderName: String,
+        action: BatchFolderAction,
+        compressQuality: Int = 72,
+        watermarkText: String = "CONFIDENTIAL",
+        encryptPassword: String = ""
+    ) = viewModelScope.launch {
+        if (_batchProgress.value.busy) return@launch
+        val allDocs = repository.getAllDocuments()
+        val targets = allDocs.filter { doc ->
+            val inFolder = if (folderName.equals("Quick Access", ignoreCase = true)) {
+                doc.isFavorite || doc.folderName.equals("Quick Access", ignoreCase = true)
+            } else {
+                doc.folderName.equals(folderName, ignoreCase = true)
+            }
+            inFolder && !doc.isEncrypted
+        }
+        if (targets.isEmpty()) {
+            _snackbarMessage.value = "No unlocked PDFs in \"$folderName\" to process"
+            return@launch
+        }
+        if (action == BatchFolderAction.WATERMARK && watermarkText.isBlank()) {
+            _snackbarMessage.value = "Enter watermark text first"
+            return@launch
+        }
+        if (action == BatchFolderAction.ENCRYPT && encryptPassword.length < 2) {
+            _snackbarMessage.value = "Enter an encryption password first"
+            return@launch
+        }
+
+        _batchProgress.value = BatchWorkflowProgress(
+            busy = true,
+            label = "${action.label} in $folderName",
+            current = 0,
+            total = targets.size
+        )
+
+        var succeeded = 0
+        runCatching {
+            targets.forEachIndexed { idx, doc ->
+                _batchProgress.update { it.copy(current = idx + 1, label = "${action.label}: ${doc.fileName}") }
+                val base = doc.fileName.substringBeforeLast('.')
+                val src = File(doc.filePath)
+                when (action) {
+                    BatchFolderAction.COMPRESS -> {
+                        val outFile = repository.createVaultFile("${base}_cmp", "pdf", doc.folderName)
+                        engine.compressPdf(src, outFile, compressQuality, 1150)
+                        repository.registerOutputPdf(outFile, "Compressed", folderName = doc.folderName)
+                        succeeded++
+                    }
+                    BatchFolderAction.WATERMARK -> {
+                        val outFile = repository.createVaultFile("${base}_wm", "pdf", doc.folderName)
+                        engine.stampWatermark(src, outFile, watermarkText.trim(), 0.28f, 38f, 44f)
+                        repository.registerOutputPdf(outFile, "Watermarked", folderName = doc.folderName)
+                        succeeded++
+                    }
+                    BatchFolderAction.ENCRYPT -> {
+                        val outFile = repository.createVaultFile("${base}_lock", "pdf", doc.folderName)
+                        engine.encryptPdf(src, outFile, encryptPassword, encryptPassword, true, true, false)
+                        repository.registerOutputPdf(outFile, "Protected", isEncrypted = true, folderName = doc.folderName)
+                        succeeded++
+                    }
+                }
+            }
+        }.onSuccess {
+            _snackbarMessage.value = "Batch complete: processed $succeeded PDF(s) in $folderName"
+        }.onFailure { err ->
+            _snackbarMessage.value = err.message ?: "Batch workflow failed"
+        }
+
+        _batchProgress.value = BatchWorkflowProgress(busy = false)
+    }
+
+    // --- ENCRYPTED .MONKVAULT ARCHIVE ---
+
+    fun exportMonkVaultArchive(destUri: Uri, password: String) = viewModelScope.launch {
+        _batchProgress.value = BatchWorkflowProgress(busy = true, label = "Encrypting .monkvault archive...", current = 1, total = 1)
+        runCatching {
+            val docs = repository.getAllDocuments()
+            val annotations = annotationDao.getAllOnce()
+            val protected = userPreferences.value.protectedFolders
+            getApplication<Application>().contentResolver.openOutputStream(destUri)?.use { out ->
+                MonkVaultArchiveManager.exportEncryptedArchive(docs, annotations, protected, password, out)
+            } ?: throw IllegalStateException("Cannot write selected destination file.")
+        }.onSuccess { summary ->
+            _snackbarMessage.value = "Exported ${summary.docCount} PDFs & ${summary.annotationCount} notes (${formatBytes(summary.archiveSizeBytes)})"
+        }.onFailure { err ->
+            _snackbarMessage.value = err.message ?: "Archive export failed"
+        }
+        _batchProgress.value = BatchWorkflowProgress(busy = false)
+    }
+
+    fun importMonkVaultArchive(srcUri: Uri, password: String) = viewModelScope.launch {
+        _batchProgress.value = BatchWorkflowProgress(busy = true, label = "Decrypting .monkvault archive...", current = 1, total = 1)
+        runCatching {
+            getApplication<Application>().contentResolver.openInputStream(srcUri)?.use { input ->
+                MonkVaultArchiveManager.importEncryptedArchive(
+                    inputStream = input,
+                    password = password,
+                    repository = repository,
+                    annotationDao = annotationDao,
+                    onFolderRestored = { folder, isProtected ->
+                        prefs.addCustomFolder(folder)
+                        if (isProtected) prefs.setFolderProtected(folder, true)
+                    }
+                )
+            } ?: throw IllegalStateException("Cannot open selected .monkvault file.")
+        }.onSuccess { summary ->
+            _snackbarMessage.value = "Restored ${summary.restoredDocs} PDFs & ${summary.restoredAnnotations} notes across ${summary.foldersTouched} folder(s)"
+        }.onFailure { err ->
+            _snackbarMessage.value = err.message ?: "Archive restore failed"
+        }
+        _batchProgress.value = BatchWorkflowProgress(busy = false)
+    }
 
     fun importPdf(
         uri: Uri,
@@ -251,25 +543,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun runSplit(doc: VaultEntity, splitByRanges: Boolean, rangeSpec: String, everyN: Int) = viewModelScope.launch {
+    fun runSplit(
+        doc: VaultEntity,
+        splitByRanges: Boolean,
+        rangeSpec: String,
+        everyN: Int,
+        evenOddMode: Boolean? = null
+    ) = viewModelScope.launch {
         runToolJob("Splitting ${doc.fileName}...") {
             val src = File(doc.filePath)
             val base = doc.fileName.substringBeforeLast('.')
-            val created = if (splitByRanges) {
-                engine.splitByRanges(src, rangeSpec, repository.vaultDir, base)
+            if (evenOddMode != null) {
+                val outFile = repository.createVaultFile("${base}_${if (evenOddMode) "even" else "odd"}")
+                val pages = engine.splitEvenOdd(src, evenOddMode, outFile)
+                val reg = repository.registerOutputPdf(outFile, "Split")
+                _toolFeedback.value = ToolUiFeedback(
+                    resultDoc = reg,
+                    resultFile = outFile,
+                    summaryText = "Extracted $pages ${if (evenOddMode) "even" else "odd"} page(s) into Vault."
+                )
             } else {
-                engine.splitEveryNPages(src, everyN, repository.vaultDir, base)
+                val created = if (splitByRanges) {
+                    engine.splitByRanges(src, rangeSpec, repository.vaultDir, base)
+                } else {
+                    engine.splitEveryNPages(src, everyN, repository.vaultDir, base)
+                }
+                var firstDoc: VaultEntity? = null
+                created.forEachIndexed { idx, file ->
+                    val reg = repository.registerOutputPdf(file, "Split")
+                    if (idx == 0) firstDoc = reg
+                }
+                _toolFeedback.value = ToolUiFeedback(
+                    resultDoc = firstDoc,
+                    resultFile = created.firstOrNull(),
+                    summaryText = "Created ${created.size} split PDF(s) in your Vault."
+                )
             }
-            var firstDoc: VaultEntity? = null
-            created.forEachIndexed { idx, file ->
-                val reg = repository.registerOutputPdf(file, "Split")
-                if (idx == 0) firstDoc = reg
-            }
-            _toolFeedback.value = ToolUiFeedback(
-                resultDoc = firstDoc,
-                resultFile = created.firstOrNull(),
-                summaryText = "Created ${created.size} split PDF(s) in your Vault."
-            )
         }
     }
 
@@ -295,7 +604,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         outputName: String,
         preset: PagePreset,
         filterMode: ScanFilterMode,
-        quality: Int
+        quality: Int,
+        marginMode: ImageMarginMode = ImageMarginMode.NARROW,
+        orientationMode: ImageOrientationMode = ImageOrientationMode.AUTO
     ) = viewModelScope.launch {
         runToolJob("Converting ${uris.size} image(s)...") {
             val outFile = repository.createVaultFile(outputName.ifBlank { "Scan_Document" })
@@ -304,12 +615,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 PagePreset.LETTER -> PDRectangle.LETTER
                 PagePreset.FIT -> null
             }
-            val pages = engine.imagesToPdf(uris, outFile, rect, filterMode, quality) { p -> updateProgress(p) }
+            val pages = engine.imagesToPdf(uris, outFile, rect, filterMode, quality, marginMode, orientationMode) { p -> updateProgress(p) }
             val saved = repository.registerOutputPdf(outFile, "Converted")
             _toolFeedback.value = ToolUiFeedback(
                 resultDoc = saved,
                 resultFile = outFile,
-                summaryText = "Created $pages-page PDF (${filterMode.label}, ${formatBytes(outFile.length())})."
+                summaryText = "Created $pages-page PDF (${filterMode.label}, ${marginMode.label}, ${formatBytes(outFile.length())})."
             )
         }
     }
@@ -391,15 +702,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun runPdfToImagesZip(doc: VaultEntity, asPng: Boolean, dpiWidth: Int) = viewModelScope.launch {
+    fun runPdfToImagesZip(doc: VaultEntity, asPng: Boolean, dpiWidth: Int, grayscale: Boolean = false) = viewModelScope.launch {
         runToolJob("Rendering PDF pages to ${if (asPng) "PNG" else "JPG"}...") {
             val base = doc.fileName.substringBeforeLast('.')
             val zipFile = File(repository.exportsDir, "${base}_images.zip")
-            val count = engine.pdfToImagesZip(File(doc.filePath), zipFile, asPng, dpiWidth) { p -> updateProgress(p) }
+            val count = engine.pdfToImagesZip(File(doc.filePath), zipFile, asPng, dpiWidth, grayscale) { p -> updateProgress(p) }
             _toolFeedback.value = ToolUiFeedback(
                 resultFile = zipFile,
                 resultMimeType = "application/zip",
-                summaryText = "Exported $count page image(s) into ${zipFile.name} (${formatBytes(zipFile.length())}). Tap Save or Share below."
+                summaryText = "Exported $count ${if (grayscale) "grayscale " else ""}page image(s) into ${zipFile.name} (${formatBytes(zipFile.length())})."
             )
         }
     }
@@ -423,6 +734,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     outFile.writeText("# $base\n\n$text")
                     "text/markdown"
                 }
+                "csv" -> {
+                    val lines = text.lines().mapIndexed { idx, line ->
+                        val escaped = line.trim().replace("\"", "\"\"")
+                        "${idx + 1},\"$escaped\""
+                    }.joinToString("\n")
+                    outFile.writeText("line,content\n$lines")
+                    "text/csv"
+                }
+                "json" -> {
+                    val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    val payload = Json.encodeToString(mapOf("fileName" to doc.fileName, "lineCount" to lines.size.toString(), "text" to text))
+                    outFile.writeText(payload)
+                    "application/json"
+                }
                 else -> {
                     outFile.writeText(text)
                     "text/plain"
@@ -438,16 +763,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runOcrScan(doc: VaultEntity, alsoCreateTextPdf: Boolean) = viewModelScope.launch {
         runToolJob("Running on-device OCR across ${doc.pageCount} page(s)...") {
-            val ocrText = engine.runOfflineOcr(File(doc.filePath)) { p -> updateProgress(p) }
             var created: VaultEntity? = null
             var createdFile: File? = null
-            if (alsoCreateTextPdf) {
-                val base = "${doc.fileName.substringBeforeLast('.')}_OCR"
+            val ocrText = if (alsoCreateTextPdf) {
+                val base = "${doc.fileName.substringBeforeLast('.')}_OCR_Searchable"
                 val outFile = repository.createVaultFile(base)
-                val blocks = DocumentFormatConverter.parseToBlocks(ocrText.toByteArray(Charsets.UTF_8), "ocr.txt")
-                DocumentFormatConverter.renderBlocksToPdf(blocks, outFile, base)
-                created = repository.registerOutputPdf(outFile, "OCR")
+                val extracted = engine.createSearchableOcrPdf(File(doc.filePath), outFile) { p -> updateProgress(p) }
+                created = repository.registerOutputPdf(outFile, "OCR Searchable")
                 createdFile = outFile
+                extracted
+            } else {
+                engine.runOfflineOcr(File(doc.filePath)) { p -> updateProgress(p) }
             }
             _toolFeedback.value = ToolUiFeedback(
                 resultDoc = created,
@@ -474,18 +800,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun runFlatten(doc: VaultEntity, grayscale: Boolean) = viewModelScope.launch {
-        runToolJob(if (grayscale) "Flattening to print grayscale..." else "Flattening PDF layers...") {
-            val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_${if (grayscale) "gray" else "flat"}")
-            val pages = engine.flattenAndGrayscalePdf(File(doc.filePath), outFile, grayscale) { p -> updateProgress(p) }
-            val saved = repository.registerOutputPdf(outFile, if (grayscale) "Grayscale" else "Flattened")
+    fun runFlattenWithMode(doc: VaultEntity, mode: PdfColorTransformMode) = viewModelScope.launch {
+        runToolJob("Applying ${mode.label}...") {
+            val suffix = when (mode) {
+                PdfColorTransformMode.STANDARD_FLAT -> "flat"
+                PdfColorTransformMode.GRAYSCALE -> "gray"
+                PdfColorTransformMode.BLACK_WHITE_1BIT -> "bw1bit"
+                PdfColorTransformMode.INVERT_DARK_MODE -> "darkinvert"
+            }
+            val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_$suffix")
+            val pages = engine.flattenWithColorMode(File(doc.filePath), outFile, mode) { p -> updateProgress(p) }
+            val saved = repository.registerOutputPdf(outFile, mode.label)
             _toolFeedback.value = ToolUiFeedback(
                 resultDoc = saved,
                 resultFile = outFile,
-                summaryText = "Flattened $pages page(s) safely (${formatBytes(outFile.length())})."
+                summaryText = "Processed $pages page(s) in ${mode.label} (${formatBytes(outFile.length())})."
             )
         }
     }
+
+    fun runFlatten(doc: VaultEntity, grayscale: Boolean) = runFlattenWithMode(
+        doc,
+        if (grayscale) PdfColorTransformMode.GRAYSCALE else PdfColorTransformMode.STANDARD_FLAT
+    )
 
     fun runProtect(
         doc: VaultEntity,
@@ -564,16 +901,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         pageIndexZeroBased: Int,
         normX: Float,
         normY: Float,
-        widthFraction: Float
+        widthFraction: Float,
+        applyToAllPages: Boolean = false
     ) = viewModelScope.launch {
-        runToolJob("Embedding signature on page ${pageIndexZeroBased + 1}...") {
+        runToolJob(if (applyToAllPages) "Signing all ${doc.pageCount} page(s)..." else "Embedding signature on page ${pageIndexZeroBased + 1}...") {
             val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_signed")
-            engine.stampBitmapOnPage(File(doc.filePath), outFile, signatureBitmap, pageIndexZeroBased, normX, normY, widthFraction)
+            val targetPages = if (applyToAllPages) (0 until doc.pageCount.coerceAtLeast(1)).toList() else listOf(pageIndexZeroBased)
+            engine.stampBitmapOnPages(File(doc.filePath), outFile, signatureBitmap, targetPages, normX, normY, widthFraction)
             val saved = repository.registerOutputPdf(outFile, "Signed")
             _toolFeedback.value = ToolUiFeedback(
                 resultDoc = saved,
                 resultFile = outFile,
-                summaryText = "Handwritten signature stamped on page ${pageIndexZeroBased + 1}."
+                summaryText = if (applyToAllPages) {
+                    "Signature stamped across all ${targetPages.size} page(s)."
+                } else {
+                    "Signature stamped on page ${pageIndexZeroBased + 1}."
+                }
             )
         }
     }
@@ -597,6 +940,176 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 resultDoc = saved,
                 resultFile = outFile,
                 summaryText = "ZXing QR code stamped on page ${pageIndexZeroBased + 1}."
+            )
+        }
+    }
+
+    fun runExportQrPng(qrContent: String, name: String) = viewModelScope.launch {
+        runToolJob("Generating standalone QR PNG...") {
+            require(qrContent.isNotBlank()) { "Enter URL, text, or UPI link first." }
+            val qrBmp = engine.generateQrBitmap(qrContent, 720)
+            val clean = name.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "Monk_QR" }
+            val outFile = File(repository.exportsDir, "$clean.png")
+            java.io.FileOutputStream(outFile).use { fos ->
+                qrBmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+            }
+            qrBmp.recycle()
+            _toolFeedback.value = ToolUiFeedback(
+                resultFile = outFile,
+                resultMimeType = "image/png",
+                summaryText = "Saved standalone QR image (${outFile.name}, ${formatBytes(outFile.length())})."
+            )
+        }
+    }
+
+    // --- 7 NEW MODULAR PDF OPERATIONS ---
+
+    fun runResizeAndNup(
+        doc: VaultEntity,
+        targetSize: PdfTargetSize,
+        pagesPerSheet: Int,
+        landscapeSheet: Boolean
+    ) = viewModelScope.launch {
+        runToolJob("Resizing & arranging ${pagesPerSheet}-up sheets...") {
+            val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_${targetSize.name.lowercase()}_${pagesPerSheet}up")
+            val sheets = advancedEngine.resizeAndNupPdf(File(doc.filePath), outFile, targetSize, pagesPerSheet, landscapeSheet) { p -> updateProgress(p) }
+            val saved = repository.registerOutputPdf(outFile, "${pagesPerSheet}-Up")
+            _toolFeedback.value = ToolUiFeedback(
+                resultDoc = saved,
+                resultFile = outFile,
+                summaryText = "Built $sheets sheet(s) (${targetSize.label}, ${pagesPerSheet}-up, ${formatBytes(outFile.length())})."
+            )
+        }
+    }
+
+    fun runBookletOrPoster(
+        doc: VaultEntity,
+        bookletMode: Boolean
+    ) = viewModelScope.launch {
+        runToolJob(if (bookletMode) "Building saddle-stitch booklet..." else "Generating 2x2 poster print tiles...") {
+            val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_${if (bookletMode) "booklet" else "poster2x2"}")
+            val pages = if (bookletMode) {
+                advancedEngine.buildBookletPdf(File(doc.filePath), outFile) { p -> updateProgress(p) }
+            } else {
+                advancedEngine.buildPosterTilePdf(File(doc.filePath), outFile) { p -> updateProgress(p) }
+            }
+            val saved = repository.registerOutputPdf(outFile, if (bookletMode) "Booklet" else "Poster")
+            _toolFeedback.value = ToolUiFeedback(
+                resultDoc = saved,
+                resultFile = outFile,
+                summaryText = "Created $pages ${if (bookletMode) "booklet spread(s)" else "2x2 poster tile(s)"} (${formatBytes(outFile.length())})."
+            )
+        }
+    }
+
+    fun runRedactPdf(
+        doc: VaultEntity,
+        boxes: List<RedactionBoxSpec>,
+        blackBox: Boolean
+    ) = viewModelScope.launch {
+        runToolJob("Burning permanent redactions & rasterizing...") {
+            val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_redacted")
+            val pages = advancedEngine.redactPdf(File(doc.filePath), outFile, boxes, blackBox) { p -> updateProgress(p) }
+            val saved = repository.registerOutputPdf(outFile, "Redacted")
+            _toolFeedback.value = ToolUiFeedback(
+                resultDoc = saved,
+                resultFile = outFile,
+                summaryText = "Permanently burned ${boxes.size} redaction box(es) across $pages page(s)."
+            )
+        }
+    }
+
+    fun runBookmarksAndToc(
+        doc: VaultEntity,
+        entries: List<BookmarkEntrySpec>,
+        prependTocPage: Boolean
+    ) = viewModelScope.launch {
+        runToolJob("Embedding outline bookmarks & TOC...") {
+            val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_bookmarked")
+            val pages = advancedEngine.applyBookmarksAndToc(File(doc.filePath), outFile, entries, prependTocPage)
+            val saved = repository.registerOutputPdf(outFile, "Bookmarked")
+            _toolFeedback.value = ToolUiFeedback(
+                resultDoc = saved,
+                resultFile = outFile,
+                summaryText = "Embedded ${entries.size} outline bookmark(s)${if (prependTocPage) " + Table of Contents page" else ""} ($pages pages)."
+            )
+        }
+    }
+
+    suspend fun inspectPdfForms(doc: VaultEntity): List<PdfFormFieldInfo> =
+        runCatching { advancedEngine.inspectAcroFields(File(doc.filePath)) }.getOrDefault(emptyList())
+
+    fun runFillOrFlattenForms(
+        doc: VaultEntity,
+        textValues: Map<String, String>,
+        checkValues: Map<String, Boolean>,
+        flatten: Boolean
+    ) = viewModelScope.launch {
+        runToolJob(if (flatten) "Filling & flattening form fields..." else "Saving filled form values...") {
+            val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_${if (flatten) "form_flat" else "form_filled"}")
+            val pages = advancedEngine.fillOrFlattenAcroForm(File(doc.filePath), outFile, textValues, checkValues, flatten)
+            val saved = repository.registerOutputPdf(outFile, if (flatten) "Flattened Form" else "Filled Form")
+            _toolFeedback.value = ToolUiFeedback(
+                resultDoc = saved,
+                resultFile = outFile,
+                summaryText = "${if (flatten) "Filled and flattened" else "Updated"} AcroForm across $pages page(s)."
+            )
+        }
+    }
+
+    fun runAddFillableFields(
+        doc: VaultEntity,
+        specs: List<NewFormFieldSpec>
+    ) = viewModelScope.launch {
+        runToolJob("Adding ${specs.size} fillable field(s)...") {
+            val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_fillable")
+            val pages = advancedEngine.addFillableFieldsToPdf(File(doc.filePath), outFile, specs)
+            val saved = repository.registerOutputPdf(outFile, "Fillable")
+            _toolFeedback.value = ToolUiFeedback(
+                resultDoc = saved,
+                resultFile = outFile,
+                summaryText = "Added ${specs.size} interactive form field(s) across $pages page(s)."
+            )
+        }
+    }
+
+    fun runImageFormatConverter(
+        uris: List<Uri>,
+        targetFormat: ImageTargetFormat,
+        quality: Int,
+        baseName: String
+    ) = viewModelScope.launch {
+        runToolJob("Converting ${uris.size} image(s) to ${targetFormat.label}...") {
+            val (outFile, mime) = advancedEngine.convertImagesBatch(
+                imageUris = uris,
+                targetFormat = targetFormat,
+                qualityPercent = quality,
+                exportsDir = repository.exportsDir,
+                baseName = baseName
+            ) { p -> updateProgress(p) }
+            _toolFeedback.value = ToolUiFeedback(
+                resultFile = outFile,
+                resultMimeType = mime,
+                summaryText = "Converted ${uris.size} image(s) into ${outFile.name} (${formatBytes(outFile.length())})."
+            )
+        }
+    }
+
+    fun runPhotoCollagePdf(
+        uris: List<Uri>,
+        layoutMode: CollageLayoutMode,
+        preset: PagePreset,
+        outputName: String
+    ) = viewModelScope.launch {
+        runToolJob("Building ${layoutMode.label}...") {
+            val outFile = repository.createVaultFile(outputName.ifBlank { "Monk_Photo_Grid" })
+            val rect = if (preset == PagePreset.LETTER) PDRectangle.LETTER else PDRectangle.A4
+            val pages = advancedEngine.buildPhotoCollagePdf(uris, outFile, layoutMode, rect) { p -> updateProgress(p) }
+            val saved = repository.registerOutputPdf(outFile, "Photo Grid")
+            _toolFeedback.value = ToolUiFeedback(
+                resultDoc = saved,
+                resultFile = outFile,
+                summaryText = "Created $pages-page ${layoutMode.label} (${formatBytes(outFile.length())})."
             )
         }
     }

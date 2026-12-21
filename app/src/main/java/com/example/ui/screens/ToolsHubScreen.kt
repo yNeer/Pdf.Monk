@@ -15,7 +15,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -33,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.pdf.PdfToolRegistry
 import com.example.pdf.PdfToolType
 import com.example.pdf.ToolCategory
 import com.example.ui.components.GlassBentoCard
@@ -41,6 +47,7 @@ import com.example.ui.components.MonkTagBadge
 import com.example.ui.components.MonkUiIcons
 import com.example.ui.components.PlayfulBabyMonkVector
 import com.example.ui.theme.InfoCobalt
+import com.example.ui.theme.MonkAmberAccent
 import com.example.ui.theme.MonkOrangeDeep
 import com.example.ui.theme.MonkOrangePrimary
 import com.example.ui.theme.SuccessEmerald
@@ -57,12 +64,7 @@ fun ToolsHubScreen(
     val filteredTools = remember(searchQuery, selectedCategory) {
         PdfToolType.entries.filter { tool ->
             val matchesCat = selectedCategory == null || tool.category == selectedCategory
-            val q = searchQuery.trim().lowercase()
-            val matchesQuery = q.isEmpty() ||
-                tool.title.lowercase().contains(q) ||
-                tool.subtitle.lowercase().contains(q) ||
-                tool.badge.lowercase().contains(q)
-            matchesCat && matchesQuery
+            matchesCat && PdfToolRegistry.matchesQuery(tool, searchQuery)
         }
     }
 
@@ -80,7 +82,7 @@ fun ToolsHubScreen(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("PDF Monk Studio", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "20 offline utilities powered locally with zero cloud uploads",
+                    "${PdfToolType.entries.size} modular offline tools with zero cloud uploads & pipeline chaining",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -91,7 +93,7 @@ fun ToolsHubScreen(
             MonkSearchPill(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = "Search 20 offline PDF tools...",
+                placeholder = "Search ${PdfToolType.entries.size} tools (N-up, Redact, UPI, Forms)...",
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "tools_search_input"
             )
@@ -118,10 +120,13 @@ fun ToolsHubScreen(
                 }
                 items(ToolCategory.entries) { cat ->
                     val catIcon = when (cat) {
-                        ToolCategory.ORGANIZE -> MonkUiIcons.PdfScroll
-                        ToolCategory.CONVERT_TO, ToolCategory.CONVERT_FROM -> Icons.Rounded.SwapHoriz
-                        ToolCategory.OPTIMIZE_SECURITY -> MonkUiIcons.TempleLock
-                        ToolCategory.SIGN_INSPECT -> MonkUiIcons.CalligraphyNib
+                        ToolCategory.ORGANIZE_PAGES -> MonkUiIcons.PdfScroll
+                        ToolCategory.EDIT_REDACT -> Icons.Rounded.EditNote
+                        ToolCategory.SIGN_FORMS -> MonkUiIcons.CalligraphyNib
+                        ToolCategory.CONVERT -> Icons.Rounded.SwapHoriz
+                        ToolCategory.CREATE_DESIGN -> Icons.Rounded.Brush
+                        ToolCategory.OCR_OPTIMIZE -> Icons.Rounded.Tune
+                        ToolCategory.SECURITY_COMPARE -> MonkUiIcons.TempleLock
                     }
                     FilterChip(
                         selected = selectedCategory == cat,
@@ -145,11 +150,13 @@ fun ToolsHubScreen(
         val grouped = filteredTools.groupBy { it.category }
         grouped.forEach { (category, toolsInCat) ->
             val catAccent = when (category) {
-                ToolCategory.ORGANIZE -> MonkOrangePrimary
-                ToolCategory.CONVERT_TO -> WarningAmber
-                ToolCategory.CONVERT_FROM -> InfoCobalt
-                ToolCategory.OPTIMIZE_SECURITY -> SuccessEmerald
-                ToolCategory.SIGN_INSPECT -> MonkOrangeDeep
+                ToolCategory.ORGANIZE_PAGES -> MonkOrangePrimary
+                ToolCategory.EDIT_REDACT -> MonkOrangeDeep
+                ToolCategory.SIGN_FORMS -> MonkAmberAccent
+                ToolCategory.CONVERT -> InfoCobalt
+                ToolCategory.CREATE_DESIGN -> WarningAmber
+                ToolCategory.OCR_OPTIMIZE -> SuccessEmerald
+                ToolCategory.SECURITY_COMPARE -> MonkOrangeDeep
             }
             item(key = "header_${category.name}") {
                 Row(
@@ -212,6 +219,26 @@ fun ToolsHubScreen(
                     }
                     if (pair.size == 1) {
                         Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        item {
+            GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = SuccessEmerald)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("100% On-Device Privacy Guarantee", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Every operation runs locally without uploading files. Pre-press CMYK & archival PDF-A conversions stay offline via Android System Print.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

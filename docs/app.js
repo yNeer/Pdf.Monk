@@ -1,9 +1,10 @@
 (function () {
   const PDF_TOOLS = [
+    // 1. Organize & Pages
     {
       name: "Merge PDFs",
       cat: "organize",
-      catLabel: "Organize",
+      catLabel: "Organize & Pages",
       badge: "PDFBox",
       monk: "images/companions/monk_vec_merge.png",
       desc: "Combine multiple Vault PDFs in any custom order cleanly into a new local scroll."
@@ -11,87 +12,203 @@
     {
       name: "Split & Extract",
       cat: "organize",
-      catLabel: "Organize",
-      badge: "Ranges",
+      catLabel: "Organize & Pages",
+      badge: "Even/Odd",
       monk: "images/companions/monk_vec_split.png",
-      desc: "Extract custom page ranges ('1-3, 5'), split every N pages, or burst each page individually."
+      desc: "Split by range ('1-3, 5'), every N pages, even-only, or odd-only pages."
     },
     {
       name: "Page Organizer",
       cat: "organize",
-      catLabel: "Organize",
-      badge: "Visual Grid",
+      catLabel: "Organize & Pages",
+      badge: "Bulk Rotate",
       monk: "images/companions/monk_vec_organize.png",
-      desc: "Visually drag-reorder, rotate 90/180/270 degrees, duplicate, or delete pages."
+      desc: "Reorder thumbnails, rotate single or all pages +90 degrees, duplicate, or delete."
     },
     {
-      name: "Images & Scan to PDF",
-      cat: "convert_to",
-      catLabel: "Convert To",
-      badge: "Scanner",
+      name: "Resize & N-Up Pages",
+      cat: "organize",
+      catLabel: "Organize & Pages",
+      badge: "2-Up / 4-Up",
+      monk: "images/companions/monk_vec_organize.png",
+      desc: "Convert page dimensions to A4, Letter, Legal, or A5 and arrange 1, 2, or 4 pages per sheet."
+    },
+    {
+      name: "Booklet & Poster Print",
+      cat: "organize",
+      catLabel: "Organize & Pages",
+      badge: "Imposition",
+      monk: "images/companions/monk_vec_split.png",
+      desc: "Generate saddle-stitch folded booklets or 2x2 enlarged poster tiles across printable sheets."
+    },
+
+    // 2. Edit, Annotate & Redact
+    {
+      name: "Redact PDF",
+      cat: "edit",
+      catLabel: "Edit & Redact",
+      badge: "Permanent",
+      monk: "images/companions/monk_vec_lock.png",
+      desc: "Draw permanent black or white redaction boxes and rasterize pages so censored content cannot be extracted."
+    },
+    {
+      name: "Watermark Studio",
+      cat: "edit",
+      catLabel: "Edit & Redact",
+      badge: "Overlay",
+      monk: "images/companions/monk_vec_sign.png",
+      desc: "Overlay angled translucent text watermarks across pages with customizable opacity and size."
+    },
+    {
+      name: "Header, Footer & Numbers",
+      cat: "edit",
+      catLabel: "Edit & Redact",
+      badge: "Page X of Y",
+      monk: "images/companions/monk_vec_organize.png",
+      desc: "Stamp clean 'Page X of Y' numbering and custom header bands across every page."
+    },
+    {
+      name: "Bookmarks & TOC",
+      cat: "edit",
+      catLabel: "Edit & Redact",
+      badge: "Outline",
+      monk: "images/companions/monk_vec_organize.png",
+      desc: "Embed clickable PDF outline bookmarks and optionally prepend a formatted Table of Contents page."
+    },
+
+    // 3. Signatures & Forms
+    {
+      name: "Sign PDF (3 Modes)",
+      cat: "sign",
+      catLabel: "Signatures & Forms",
+      badge: "Copy to All",
+      monk: "images/companions/monk_vec_sign.png",
+      desc: "Draw on the ink pad, type stylized signatures, or pick a signature image — with an Apply to All Pages toggle."
+    },
+    {
+      name: "Forms Fill & Builder",
+      cat: "sign",
+      catLabel: "Signatures & Forms",
+      badge: "AcroForm",
+      monk: "images/companions/monk_vec_sign.png",
+      desc: "Fill or flatten existing PDF form fields, or add new interactive Text, Date, and Checkbox fields."
+    },
+
+    // 4. Convert To & From PDF
+    {
+      name: "Images to PDF",
+      cat: "convert",
+      catLabel: "Convert",
+      badge: "Margin/Orient",
       monk: "images/companions/monk_vec_convert.png",
-      desc: "Convert photos into crisp PDFs with document contrast enhancement & B&W scan filters."
+      desc: "Convert JPG, PNG, and WebP photos into PDF with margin presets, orientation, and scan contrast filters."
+    },
+    {
+      name: "PDF to Images / ZIP",
+      cat: "convert",
+      catLabel: "Convert",
+      badge: "DPI + Gray",
+      monk: "images/companions/monk_vec_convert.png",
+      desc: "Rasterize PDF pages at adjustable DPI into PNG or JPG archives with optional grayscale conversion."
     },
     {
       name: "Docs to PDF (8 Formats)",
-      cat: "convert_to",
-      catLabel: "Convert To",
+      cat: "convert",
+      catLabel: "Convert",
       badge: "DOCX/ODT/EPUB",
       monk: "images/companions/monk_vec_convert.png",
       desc: "Pure-Kotlin parsers transform DOCX, ODT, EPUB, Markdown, HTML, CSV, JSON, and TXT into PDFs."
     },
     {
+      name: "Extract & Export Text",
+      cat: "convert",
+      catLabel: "Convert",
+      badge: "6 Formats",
+      monk: "images/companions/monk_vec_convert.png",
+      desc: "Extract PDF text cleanly into DOCX, Markdown, HTML, TXT, CSV, or structured JSON files."
+    },
+    {
+      name: "Image Format Converter",
+      cat: "convert",
+      catLabel: "Convert",
+      badge: "PNG/JPG/WebP",
+      monk: "images/companions/monk_vec_convert.png",
+      desc: "Batch convert images offline between PNG, JPG, and WebP with adjustable compression quality."
+    },
+
+    // 5. Create & Design
+    {
+      name: "Live Camera Page Scanner",
+      cat: "create",
+      catLabel: "Create & Design",
+      badge: "CameraX",
+      monk: "images/companions/monk_vec_ocr.png",
+      desc: "CameraX viewfinder with torch toggle, Sobel document boundary auto-crop, and trim controls before PDF assembly."
+    },
+    {
       name: "Word & Canvas Studio",
-      cat: "convert_to",
-      catLabel: "Convert To",
-      badge: "Word+Canva",
+      cat: "create",
+      catLabel: "Create & Design",
+      badge: "Rich Studio",
       monk: "images/companions/monk_vec_sign.png",
       desc: "Drag-and-drop letter, application & flyer designer with styled text boxes, photos, signatures & DOCX/PDF export."
     },
     {
-      name: "Create PDF Document",
-      cat: "convert_to",
-      catLabel: "Convert To",
+      name: "Write PDF from Scratch",
+      cat: "create",
+      catLabel: "Create & Design",
       badge: "Markdown",
       monk: "images/companions/monk_vec_sign.png",
-      desc: "Author styled PDFs directly from built-in templates (Invoice, Resume, Notes) or Markdown."
+      desc: "Author styled PDFs directly from built-in templates or clean Markdown."
     },
     {
-      name: "PDF to Images / ZIP",
-      cat: "convert_from",
-      catLabel: "Convert From",
-      badge: "PNG/JPG ZIP",
-      monk: "images/companions/monk_vec_convert.png",
-      desc: "Rasterize PDF pages at high DPI into PNG/JPG images bundled inside a shareable ZIP archive."
+      name: "Passport & Photo Grid",
+      cat: "create",
+      catLabel: "Create & Design",
+      badge: "Cut Marks",
+      monk: "images/companions/monk_vec_packs.png",
+      desc: "Arrange repeatable passport ID photos with hairline cut marks, or build 2x2 and 3x2 photo collage pages."
     },
     {
-      name: "PDF to Word / MD / HTML",
-      cat: "convert_from",
-      catLabel: "Convert From",
-      badge: "4 Formats",
-      monk: "images/companions/monk_vec_convert.png",
-      desc: "Export structured PDF text cleanly into DOCX, Markdown, HTML, or plain TXT files."
+      name: "QR Generator & Stamp",
+      cat: "create",
+      catLabel: "Create & Design",
+      badge: "UPI + PNG",
+      monk: "images/companions/monk_vec_packs.png",
+      desc: "Create standard text/URL QR codes or UPI payment links, export standalone PNGs, or stamp onto any PDF."
     },
+
+    // 6. OCR, Color & Optimization
     {
-      name: "Offline OCR & Searchable",
-      cat: "convert_from",
-      catLabel: "Convert From",
-      badge: "ML Kit",
-      monk: "images/companions/monk_vec_ocr.png",
-      desc: "Recognize text from scanned image PDFs on-device with ML Kit and build searchable text PDFs."
-    },
-    {
-      name: "Compress & Shrink",
-      cat: "security",
-      catLabel: "Security",
+      name: "Compress PDF",
+      cat: "ocr",
+      catLabel: "OCR & Optimize",
       badge: "Size Saver",
       monk: "images/companions/monk_vec_compress.png",
       desc: "Shrink PDF file sizes locally using stream packing and adjustable image DPI resampling."
     },
     {
-      name: "Encrypt & Lock PDF",
+      name: "Offline OCR & Searchable",
+      cat: "ocr",
+      catLabel: "OCR & Optimize",
+      badge: "ML Kit",
+      monk: "images/companions/monk_vec_ocr.png",
+      desc: "Recognize text from scans via ML Kit and optionally embed an invisible searchable text layer."
+    },
+    {
+      name: "Color Modes & Flatten",
+      cat: "ocr",
+      catLabel: "OCR & Optimize",
+      badge: "4 Modes",
+      monk: "images/companions/monk_vec_compress.png",
+      desc: "Flatten layers or transform pages to Grayscale, 1-Bit B&W Threshold, or Dark-Mode Inverted PDF."
+    },
+
+    // 7. Security & Compare
+    {
+      name: "Protect PDF",
       cat: "security",
-      catLabel: "Security",
+      catLabel: "Security & Compare",
       badge: "AES-128",
       monk: "images/companions/monk_vec_lock.png",
       desc: "Protect sensitive PDFs with AES-128 password encryption plus print, copy, and edit permissions."
@@ -99,66 +216,26 @@
     {
       name: "Unlock PDF",
       cat: "security",
-      catLabel: "Security",
+      catLabel: "Security & Compare",
       badge: "Decrypt",
       monk: "images/companions/monk_vec_lock.png",
       desc: "Remove password protection offline when authorized by entering the document password."
     },
     {
-      name: "Flatten & Grayscale",
-      cat: "security",
-      catLabel: "Security",
-      badge: "Print Safe",
-      monk: "images/companions/monk_vec_compress.png",
-      desc: "Bake form fields and annotations permanently while optionally converting pages to grayscale."
-    },
-    {
-      name: "Sign & Draw on PDF",
-      cat: "sign",
-      catLabel: "Sign & Inspect",
-      badge: "Ink Pad",
-      monk: "images/companions/monk_vec_sign.png",
-      desc: "Sketch smooth handwritten signatures on the finger ink pad and stamp onto any PDF page."
-    },
-    {
-      name: "Watermark Studio",
-      cat: "sign",
-      catLabel: "Sign & Inspect",
-      badge: "Overlay",
-      monk: "images/companions/monk_vec_sign.png",
-      desc: "Overlay angled translucent text watermarks across pages with customizable opacity."
-    },
-    {
-      name: "Page Numbers & Header",
-      cat: "sign",
-      catLabel: "Sign & Inspect",
-      badge: "Layout",
-      monk: "images/companions/monk_vec_organize.png",
-      desc: "Stamp clean 'Page X of Y' numbering and custom header or footer bands across documents."
-    },
-    {
-      name: "QR Code Stamp",
-      cat: "sign",
-      catLabel: "Sign & Inspect",
-      badge: "ZXing",
-      monk: "images/companions/monk_vec_packs.png",
-      desc: "Generate crisp ZXing vector QR codes offline and place them onto any selected PDF page."
-    },
-    {
       name: "Metadata & Inspector",
-      cat: "sign",
-      catLabel: "Sign & Inspect",
+      cat: "security",
+      catLabel: "Security & Compare",
       badge: "Inspector",
       monk: "images/companions/monk_vec_ocr.png",
       desc: "Inspect internal PDF version, dimensions, and encryption status; edit Title, Author & Keywords."
     },
     {
       name: "Compare Two PDFs",
-      cat: "sign",
-      catLabel: "Sign & Inspect",
-      badge: "Line Diff",
+      cat: "security",
+      catLabel: "Security & Compare",
+      badge: "Visual Diff",
       monk: "images/companions/monk_vec_ocr.png",
-      desc: "Run a side-by-side offline text and page count diff between two Vault PDF versions."
+      desc: "Compare two PDFs side by side with pixel-level visual diff overlay and line-by-line text comparison."
     }
   ];
 

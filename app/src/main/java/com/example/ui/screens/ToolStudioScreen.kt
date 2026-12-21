@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,9 +54,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.PagePreset
 import com.example.data.local.UserPreferences
 import com.example.data.local.VaultEntity
+import com.example.pdf.ImageMarginMode
+import com.example.pdf.ImageOrientationMode
+import com.example.pdf.PdfToolRegistry
 import com.example.pdf.PdfToolType
 import com.example.pdf.ScanFilterMode
 import com.example.ui.MainViewModel
@@ -99,31 +104,58 @@ fun ToolStudioScreen(
         }
     }
 
-    if (tool == PdfToolType.LETTER_STUDIO) {
+    var activeTool by remember(tool) { mutableStateOf(tool) }
+    val pipelineHistory by viewModel.pipelineHistory.collectAsStateWithLifecycle()
+
+    if (activeTool == PdfToolType.LETTER_STUDIO) {
         DocumentStudioScreen(
             folders = folders,
             feedback = feedback,
             viewModel = viewModel,
-            onBack = onBack,
+            onBack = {
+                viewModel.clearPipelineHistory()
+                onBack()
+            },
             onOpenReader = onOpenReader,
             onShareFile = onShareFile
         )
         return
     }
 
-    LaunchedEffect(tool) {
+    if (activeTool == PdfToolType.CAMERA_SCAN) {
+        CameraScannerScreen(
+            folders = folders,
+            defaultPreset = prefs.defaultPagePreset,
+            defaultQuality = prefs.compressionQuality,
+            feedback = feedback,
+            viewModel = viewModel,
+            onBack = {
+                if (tool == PdfToolType.CAMERA_SCAN) onBack() else activeTool = tool
+            },
+            onOpenReader = onOpenReader,
+            onShareFile = onShareFile
+        )
+        return
+    }
+
+    LaunchedEffect(activeTool) {
         viewModel.resetToolFeedback()
     }
+
+    val descriptor = remember(activeTool) { PdfToolRegistry.descriptorFor(activeTool) }
 
     MonkBackgroundAura {
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
                 TopAppBar(
-                    title = { Text(tool.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    title = { Text(activeTool.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = {
                         MonkSquircleIconButton(
-                            onClick = onBack,
+                            onClick = {
+                                viewModel.clearPipelineHistory()
+                                onBack()
+                            },
                             icon = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             modifier = Modifier.padding(start = 6.dp).testTag("tool_back")
@@ -145,24 +177,16 @@ fun ToolStudioScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item {
-                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            PlayfulBabyMonkVector(role = tool.monkRole, size = 86.dp)
+                if (pipelineHistory.isNotEmpty()) {
+                    item {
+                        GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                             Column(
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                MonkTagBadge(text = "${tool.category.title}  |  ${tool.badge}")
-                                Text(tool.title, style = MaterialTheme.typography.titleLarge)
+                                Text("Pipeline Chain Active (Zero Re-upload)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 Text(
-                                    tool.subtitle,
+                                    text = pipelineHistory.joinToString(" -> ") { it.tool.shortTitle } + " -> ${activeTool.shortTitle}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -172,7 +196,38 @@ fun ToolStudioScreen(
                 }
 
                 item {
-                    when (tool) {
+                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            PlayfulBabyMonkVector(role = activeTool.monkRole, size = 86.dp)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                MonkTagBadge(text = "${activeTool.category.title}  |  ${activeTool.badge}")
+                                Text(activeTool.title, style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    activeTool.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    descriptor.stepHint,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    when (activeTool) {
                         PdfToolType.MERGE -> MergePanel(
                             documents = documents,
                             onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
@@ -184,8 +239,8 @@ fun ToolStudioScreen(
                             documents = documents,
                             onSelectDoc = { selectedDoc = it },
                             onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
-                            onExecute = { doc, byRange, rangeSpec, everyN ->
-                                viewModel.runSplit(doc, byRange, rangeSpec, everyN)
+                            onExecute = { doc, byRange, rangeSpec, everyN, evenOdd ->
+                                viewModel.runSplit(doc, byRange, rangeSpec, everyN, evenOdd)
                             }
                         )
 
@@ -210,11 +265,14 @@ fun ToolStudioScreen(
                             }
                         }
 
+                        PdfToolType.CAMERA_SCAN, PdfToolType.LETTER_STUDIO -> Unit
+
                         PdfToolType.IMAGES_TO_PDF -> ImagesToPdfPanel(
                             defaultPreset = prefs.defaultPagePreset,
                             defaultQuality = prefs.compressionQuality,
-                            onExecute = { uris, name, preset, filter, quality ->
-                                viewModel.runImagesToPdf(uris, name, preset, filter, quality)
+                            onLaunchCameraScanner = { activeTool = PdfToolType.CAMERA_SCAN },
+                            onExecute = { uris, name, preset, filter, quality, margin, orientation ->
+                                viewModel.runImagesToPdf(uris, name, preset, filter, quality, margin, orientation)
                             }
                         )
 
@@ -238,7 +296,7 @@ fun ToolStudioScreen(
                             documents = documents,
                             onSelectDoc = { selectedDoc = it },
                             onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
-                            onExecute = { doc, asPng, dpi -> viewModel.runPdfToImagesZip(doc, asPng, dpi) }
+                            onExecute = { doc, asPng, dpi, gray -> viewModel.runPdfToImagesZip(doc, asPng, dpi, gray) }
                         )
 
                         PdfToolType.PDF_TO_DOCS -> PdfToDocsPanel(
@@ -258,7 +316,7 @@ fun ToolStudioScreen(
                         )
 
                         else -> AdvancedToolPanels(
-                            tool = tool,
+                            tool = activeTool,
                             selectedDoc = selectedDoc,
                             documents = documents,
                             feedback = feedback,
@@ -273,11 +331,17 @@ fun ToolStudioScreen(
                     ToolResultFeedbackCard(
                         feedback = feedback,
                         folders = folders,
+                        currentTool = activeTool,
                         onOpenReader = onOpenReader,
                         onShareFile = onShareFile,
                         onSaveToDownloads = { file, mime -> viewModel.saveToDownloads(file, mime) },
                         onSaveToAppFolder = { resultDoc, targetFolder ->
                             viewModel.moveDocumentToAppFolder(resultDoc, targetFolder)
+                        },
+                        onChainToTool = { nextTool, producedDoc ->
+                            viewModel.recordPipelineChainStep(activeTool, producedDoc)
+                            selectedDoc = producedDoc
+                            activeTool = nextTool
                         }
                     )
                 }
@@ -389,15 +453,17 @@ private fun MergePanel(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SplitPanel(
     selectedDoc: VaultEntity?,
     documents: List<VaultEntity>,
     onSelectDoc: (VaultEntity) -> Unit,
     onImportExternal: () -> Unit,
-    onExecute: (VaultEntity, Boolean, String, Int) -> Unit
+    onExecute: (VaultEntity, Boolean, String, Int, Boolean?) -> Unit
 ) {
-    var byRanges by remember { mutableStateOf(true) }
+    // 0 = Custom Ranges, 1 = Fixed Interval, 2 = Even Pages, 3 = Odd Pages
+    var splitMode by remember { mutableStateOf(0) }
     var rangeSpec by remember { mutableStateOf("1-2, 3") }
     var everyN by remember { mutableFloatStateOf(1f) }
 
@@ -405,30 +471,44 @@ private fun SplitPanel(
         VaultPdfPickerCard("Source PDF to Split", selectedDoc, documents, onSelectDoc, onImportExternal)
         GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = byRanges, onClick = { byRanges = true }, label = { Text("Custom Ranges") })
-                    FilterChip(selected = !byRanges, onClick = { byRanges = false }, label = { Text("Every N Pages") })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = splitMode == 0, onClick = { splitMode = 0 }, label = { Text("Custom Ranges") })
+                    FilterChip(selected = splitMode == 1, onClick = { splitMode = 1 }, label = { Text("Every N Pages") })
+                    FilterChip(selected = splitMode == 2, onClick = { splitMode = 2 }, label = { Text("Even Pages") })
+                    FilterChip(selected = splitMode == 3, onClick = { splitMode = 3 }, label = { Text("Odd Pages") })
                 }
-                if (byRanges) {
-                    OutlinedTextField(
+                when (splitMode) {
+                    0 -> OutlinedTextField(
                         value = rangeSpec,
                         onValueChange = { rangeSpec = it },
-                        label = { Text("Page ranges (e.g. 1-2, 3, 4-5)") },
+                        label = { Text("Page ranges or manual split points (e.g. 1-2, 3, 4-5)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                } else {
-                    Text("Pages per split file: ${everyN.roundToInt()}", style = MaterialTheme.typography.titleSmall)
-                    Slider(
-                        value = everyN,
-                        onValueChange = { everyN = it },
-                        valueRange = 1f..(selectedDoc?.pageCount?.coerceAtLeast(2)?.toFloat() ?: 5f)
-                    )
+                    1 -> {
+                        Text("Pages per split file: ${everyN.roundToInt()}", style = MaterialTheme.typography.titleSmall)
+                        Slider(
+                            value = everyN,
+                            onValueChange = { everyN = it },
+                            valueRange = 1f..(selectedDoc?.pageCount?.coerceAtLeast(2)?.toFloat() ?: 5f)
+                        )
+                    }
+                    2 -> Text("Extracts pages 2, 4, 6, ... into a separate PDF.", style = MaterialTheme.typography.bodySmall)
+                    3 -> Text("Extracts pages 1, 3, 5, ... into a separate PDF.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
         MonkPrimaryButton(
-            onClick = { selectedDoc?.let { onExecute(it, byRanges, rangeSpec, everyN.roundToInt()) } },
+            onClick = {
+                selectedDoc?.let {
+                    val evenOdd: Boolean? = when (splitMode) {
+                        2 -> true
+                        3 -> false
+                        else -> null
+                    }
+                    onExecute(it, splitMode == 0, rangeSpec, everyN.roundToInt(), evenOdd)
+                }
+            },
             enabled = selectedDoc != null,
             modifier = Modifier.fillMaxWidth().testTag("execute_split_button")
         ) {
@@ -442,12 +522,15 @@ private fun SplitPanel(
 private fun ImagesToPdfPanel(
     defaultPreset: PagePreset,
     defaultQuality: Int,
-    onExecute: (List<Uri>, String, PagePreset, ScanFilterMode, Int) -> Unit
+    onLaunchCameraScanner: () -> Unit,
+    onExecute: (List<Uri>, String, PagePreset, ScanFilterMode, Int, ImageMarginMode, ImageOrientationMode) -> Unit
 ) {
     val pickedUris = remember { mutableStateListOf<Uri>() }
     var outName by remember { mutableStateOf("Scanned_Monk_PDF") }
     var preset by remember { mutableStateOf(defaultPreset) }
     var filterMode by remember { mutableStateOf(ScanFilterMode.MAGIC_CONTRAST) }
+    var marginMode by remember { mutableStateOf(ImageMarginMode.NARROW) }
+    var orientation by remember { mutableStateOf(ImageOrientationMode.AUTO) }
     var quality by remember { mutableFloatStateOf(defaultQuality.toFloat()) }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -459,22 +542,31 @@ private fun ImagesToPdfPanel(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Selected Photos (${pickedUris.size})", style = MaterialTheme.typography.titleMedium)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Selected Photos (${pickedUris.size})", style = MaterialTheme.typography.titleMedium)
                     MonkGlassButton(
                         onClick = {
                             photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         },
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        modifier = Modifier.testTag("pick_images_button")
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f).testTag("pick_images_button")
                     ) {
                         Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Pick Photos")
+                    }
+                    MonkGlassButton(
+                        onClick = onLaunchCameraScanner,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f).testTag("open_camera_scanner_from_images")
+                    ) {
+                        Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Scan Camera")
                     }
                 }
                 Text("Scan Enhancement Filter", style = MaterialTheme.typography.labelLarge)
@@ -487,10 +579,19 @@ private fun ImagesToPdfPanel(
                         )
                     }
                 }
-                Text("Page Size", style = MaterialTheme.typography.labelLarge)
+                Text("Page Size & Orientation", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PagePreset.entries.forEach { p ->
                         FilterChip(selected = preset == p, onClick = { preset = p }, label = { Text(p.name) })
+                    }
+                    ImageOrientationMode.entries.forEach { o ->
+                        FilterChip(selected = orientation == o, onClick = { orientation = o }, label = { Text(o.label) })
+                    }
+                }
+                Text("Page Margins", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ImageMarginMode.entries.forEach { m ->
+                        FilterChip(selected = marginMode == m, onClick = { marginMode = m }, label = { Text(m.label) })
                     }
                 }
                 Text("Image Quality: ${quality.roundToInt()}%", style = MaterialTheme.typography.labelLarge)
@@ -505,7 +606,7 @@ private fun ImagesToPdfPanel(
             modifier = Modifier.fillMaxWidth()
         )
         MonkPrimaryButton(
-            onClick = { onExecute(pickedUris.toList(), outName, preset, filterMode, quality.roundToInt()) },
+            onClick = { onExecute(pickedUris.toList(), outName, preset, filterMode, quality.roundToInt(), marginMode, orientation) },
             enabled = pickedUris.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().testTag("execute_images_to_pdf")
         ) {
@@ -625,10 +726,11 @@ private fun PdfToImagesPanel(
     documents: List<VaultEntity>,
     onSelectDoc: (VaultEntity) -> Unit,
     onImportExternal: () -> Unit,
-    onExecute: (VaultEntity, Boolean, Int) -> Unit
+    onExecute: (VaultEntity, Boolean, Int, Boolean) -> Unit
 ) {
     var asPng by remember { mutableStateOf(true) }
     var dpiWidth by remember { mutableFloatStateOf(1400f) }
+    var grayscale by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         VaultPdfPickerCard("Source PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
@@ -640,10 +742,14 @@ private fun PdfToImagesPanel(
                 }
                 Text("Render Width: ${dpiWidth.roundToInt()} px", style = MaterialTheme.typography.titleSmall)
                 Slider(value = dpiWidth, onValueChange = { dpiWidth = it }, valueRange = 720f..2200f)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Export in Grayscale", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = grayscale, onCheckedChange = { grayscale = it })
+                }
             }
         }
         MonkPrimaryButton(
-            onClick = { selectedDoc?.let { onExecute(it, asPng, dpiWidth.roundToInt()) } },
+            onClick = { selectedDoc?.let { onExecute(it, asPng, dpiWidth.roundToInt(), grayscale) } },
             enabled = selectedDoc != null,
             modifier = Modifier.fillMaxWidth().testTag("execute_pdf_to_images")
         ) {
@@ -662,7 +768,14 @@ private fun PdfToDocsPanel(
     onExecute: (VaultEntity, String) -> Unit
 ) {
     var format by remember { mutableStateOf("docx") }
-    val formats = listOf("docx" to "Word (.docx)", "md" to "Markdown (.md)", "html" to "Web (.html)", "txt" to "Plain Text (.txt)")
+    val formats = listOf(
+        "docx" to "Word (.docx)",
+        "md" to "Markdown (.md)",
+        "html" to "Web (.html)",
+        "txt" to "Plain Text (.txt)",
+        "csv" to "CSV Lines (.csv)",
+        "json" to "JSON Data (.json)"
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         VaultPdfPickerCard("Source PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
