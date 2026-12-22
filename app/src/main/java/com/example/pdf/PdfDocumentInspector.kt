@@ -122,9 +122,13 @@ class UserBookmarksStore(private val storageFile: File) {
             root.put(key, arr)
         }
         runCatching {
+            val payload = root.toString().toByteArray(Charsets.UTF_8)
+            if (PdfMonkCoreBridge.atomicWriteBytes(storageFile.absolutePath, payload)) {
+                return
+            }
             storageFile.parentFile?.mkdirs()
             val tmp = File(storageFile.parentFile, "${storageFile.name}.tmp")
-            tmp.writeText(root.toString())
+            tmp.writeBytes(payload)
             if (!tmp.renameTo(storageFile)) {
                 tmp.copyTo(storageFile, overwrite = true)
                 tmp.delete()
@@ -157,13 +161,55 @@ object PdfDocumentInspector {
     }
 
     /**
+     * Extracts document outline entries (title + 0-based page index), preferring pure Rust `extractOutlineNativeJson`.
+     */
+    suspend fun readOutline(file: File): List<UserPageBookmark> = withContext(Dispatchers.IO) {
+        if (!file.exists()) return@withContext emptyList()
+        PdfMonkCoreBridge.extractOutlineNativeJson(file.absolutePath)?.let { json ->
+            val parsed = runCatching {
+                val arr = JSONArray(json)
+                List(arr.length()) { i ->
+                    val obj = arr.getJSONObject(i)
+                    UserPageBookmark(
+                        name = obj.optString("title", "Section ${i + 1}").ifBlank { "Section ${i + 1}" },
+                        pageIndex = obj.optInt("page_index", 0).coerceAtLeast(0)
+                    )
+                }
+            }.getOrNull()
+            if (parsed != null) return@withContext parsed
+        }
+        runCatching {
+            PDDocument.load(file).use { doc ->
+                val out = mutableListOf<UserPageBookmark>()
+                var item = doc.documentCatalog.documentOutline?.firstChild
+                while (item != null) {
+                    val pageIdx = runCatching {
+                        val page = item.findDestinationPage(doc)
+                        if (page != null) doc.pages.indexOf(page).coerceAtLeast(0) else 0
+                    }.getOrDefault(0)
+                    out.add(UserPageBookmark(name = item.title?.ifBlank { "Section" } ?: "Section", pageIndex = pageIdx))
+                    item = item.nextSibling
+                }
+                out
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /**
      * Inspects rich document properties, access permissions, embedded attachments, tags,
      * outline presence, form counts, and SHA-256 fingerprint — mirroring pdfcraft-android's DocumentInfo.
+     * Prefers Rust `inspectPdfBytesJson` for SHA-256, structural flags, and Info metadata when available.
      */
     suspend fun inspectDetails(file: File): PdfDocumentDetails? = withContext(Dispatchers.IO) {
         if (!file.exists()) return@withContext null
         runCatching {
-            val shaShort = computeSha256Prefix(file)
+            val rustJson = if (PdfMonkCoreBridge.isNativeRustAvailable && file.length() in 1..64_000_000L) {
+                runCatching {
+                    PdfMonkCoreBridge.inspectPdfBytesJson(file.readBytes())?.let { JSONObject(it) }
+                }.getOrNull()
+            } else null
+            val shaShort = rustJson?.optString("contentSha256")?.takeIf { it.isNotBlank() }?.take(12)
+                ?: computeSha256Prefix(file)
             PDDocument.load(file).use { doc ->
                 val info = doc.documentInformation
                 val perm = doc.currentAccessPermission
@@ -190,20 +236,20 @@ object PdfDocumentInspector {
                 PdfDocumentDetails(
                     fileName = file.name,
                     fileSizeBytes = file.length(),
-                    pageCount = doc.numberOfPages,
-                    pdfVersion = "PDF ${doc.version}",
-                    title = info?.title.orEmpty(),
-                    author = info?.author.orEmpty(),
-                    subject = info?.subject.orEmpty(),
-                    keywords = info?.keywords.orEmpty(),
-                    creator = info?.creator.orEmpty(),
-                    producer = info?.producer.orEmpty(),
+                    pageCount = rustJson?.optInt("pageCount", doc.numberOfPages) ?: doc.numberOfPages,
+                    pdfVersion = "PDF ${rustJson?.optString("pdfVersion")?.ifBlank { doc.version.toString() } ?: doc.version}",
+                    title = rustJson?.optString("title")?.ifBlank { info?.title.orEmpty() } ?: info?.title.orEmpty(),
+                    author = rustJson?.optString("author")?.ifBlank { info?.author.orEmpty() } ?: info?.author.orEmpty(),
+                    subject = rustJson?.optString("subject")?.ifBlank { info?.subject.orEmpty() } ?: info?.subject.orEmpty(),
+                    keywords = rustJson?.optString("keywords")?.ifBlank { info?.keywords.orEmpty() } ?: info?.keywords.orEmpty(),
+                    creator = rustJson?.optString("creator")?.ifBlank { info?.creator.orEmpty() } ?: info?.creator.orEmpty(),
+                    producer = rustJson?.optString("producer")?.ifBlank { info?.producer.orEmpty() } ?: info?.producer.orEmpty(),
                     creationDate = formatPdfCalendar(info?.creationDate),
                     modDate = formatPdfCalendar(info?.modificationDate),
-                    isEncrypted = doc.isEncrypted,
-                    isTagged = runCatching { catalog.markInfo?.isMarked == true }.getOrDefault(false),
-                    hasOutline = catalog.documentOutline?.firstChild != null,
-                    formFieldCount = fieldCount,
+                    isEncrypted = rustJson?.optBoolean("isEncrypted", doc.isEncrypted) ?: doc.isEncrypted,
+                    isTagged = rustJson?.optBoolean("isTagged") ?: runCatching { catalog.markInfo?.isMarked == true }.getOrDefault(false),
+                    hasOutline = rustJson?.optBoolean("hasOutline") ?: (catalog.documentOutline?.firstChild != null),
+                    formFieldCount = maxOf(fieldCount, rustJson?.optInt("formFieldCount", 0) ?: 0),
                     signedCount = signedCount,
                     allowsPrint = perm?.canPrint() ?: true,
                     allowsCopy = perm?.canExtractContent() ?: true,

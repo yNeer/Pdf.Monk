@@ -243,11 +243,27 @@ class PdfMonkEngine(private val context: Context) {
         outputDir: File,
         baseName: String
     ): List<File> = withContext(Dispatchers.IO) {
-        val doc = PDDocument.load(sourceFile)
-        val total = doc.numberOfPages
+        val total = getPageCount(sourceFile)
         val groups = parseRangeGroups(rangeSpec, total)
         require(groups.isNotEmpty()) { "Invalid page range. Example: 1-3, 4, 5-7" }
 
+        if (PdfMonkCoreBridge.isNativeRustAvailable) {
+            val rustCreated = mutableListOf<File>()
+            var allOk = true
+            groups.forEachIndexed { idx, pages ->
+                val outFile = File(outputDir, "${baseName}_part${idx + 1}_p${pages.first()}-${pages.last()}.pdf")
+                val spec = pages.joinToString(",")
+                val count = PdfMonkCoreBridge.extractPagesNative(sourceFile.absolutePath, spec, outFile.absolutePath)
+                if (count > 0) {
+                    rustCreated.add(outFile)
+                } else {
+                    allOk = false
+                }
+            }
+            if (allOk && rustCreated.size == groups.size) return@withContext rustCreated
+        }
+
+        val doc = PDDocument.load(sourceFile)
         val created = mutableListOf<File>()
         groups.forEachIndexed { idx, pages ->
             val outDoc = PDDocument()
@@ -345,6 +361,33 @@ class PdfMonkEngine(private val context: Context) {
         outputFile: File
     ): Int = withContext(Dispatchers.IO) {
         require(transforms.isNotEmpty()) { "At least one page must remain." }
+        if (PdfMonkCoreBridge.isNativeRustAvailable) {
+            val total = getPageCount(sourceFile)
+            val indices = transforms.map { it.originalIndex }
+            val distinctRot = transforms.map { it.extraRotationDegrees }.distinct()
+            val isSameOrder = indices == (0 until total).toList()
+            val isStrictlyIncreasingSubset = indices.size < total && indices.zipWithNext().all { (a, b) -> a < b }
+            if (isSameOrder && distinctRot.size == 1 && distinctRot.first() != 0) {
+                val r = PdfMonkCoreBridge.rotatePagesNative(
+                    inputPath = sourceFile.absolutePath,
+                    pageSpec = "all",
+                    degrees = distinctRot.first(),
+                    outputPath = outputFile.absolutePath
+                )
+                if (r > 0) return@withContext r
+            } else if (isStrictlyIncreasingSubset && distinctRot.all { it == 0 }) {
+                val keep = indices.toSet()
+                val deleteSpec = (0 until total).filterNot { it in keep }.joinToString(",") { (it + 1).toString() }
+                if (deleteSpec.isNotEmpty()) {
+                    val d = PdfMonkCoreBridge.deletePagesNative(
+                        inputPath = sourceFile.absolutePath,
+                        pageSpec = deleteSpec,
+                        outputPath = outputFile.absolutePath
+                    )
+                    if (d > 0) return@withContext d
+                }
+            }
+        }
         val rustCount = PdfMonkCoreBridge.organizePagesNative(
             inputPath = sourceFile.absolutePath,
             outputPath = outputFile.absolutePath,
@@ -641,6 +684,17 @@ class PdfMonkEngine(private val context: Context) {
         dpiWidth: Int,
         onProgress: (Float) -> Unit = {}
     ): Int = withContext(Dispatchers.IO) {
+        if (qualityPercent >= 90 && dpiWidth >= 1400 && PdfMonkCoreBridge.isNativeRustAvailable) {
+            onProgress(0.3f)
+            val newSize = PdfMonkCoreBridge.optimizePdfNative(
+                inputPath = sourceFile.absolutePath,
+                outputPath = outputFile.absolutePath
+            )
+            if (newSize > 0L) {
+                onProgress(1f)
+                return@withContext getPageCount(outputFile)
+            }
+        }
         val outDoc = PDDocument()
         ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
             PdfRenderer(pfd).use { renderer ->
@@ -1160,7 +1214,61 @@ class PdfMonkEngine(private val context: Context) {
         sb.toString().trim()
     }
 
+    /**
+     * Creates a clean text PDF, preferring pure Rust `createTextPdfNative` via JNI.
+     */
+    suspend fun createTextPdf(
+        title: String,
+        bodyText: String,
+        outputFile: File
+    ): Long = withContext(Dispatchers.IO) {
+        val rustSize = PdfMonkCoreBridge.createTextPdfNative(title, bodyText, outputFile.absolutePath)
+        if (rustSize > 0L) return@withContext rustSize
+        val doc = PDDocument()
+        val font = PDType1Font.HELVETICA
+        val lines = bodyText.lines().ifEmpty { listOf("") }
+        lines.chunked(42).forEach { chunk ->
+            val page = PDPage(PDRectangle.A4)
+            doc.addPage(page)
+            PDPageContentStream(doc, page).use { cs ->
+                cs.beginText()
+                cs.setFont(font, 11f)
+                cs.newLineAtOffset(48f, PDRectangle.A4.height - 54f)
+                chunk.forEachIndexed { idx, line ->
+                    if (idx > 0) cs.newLineAtOffset(0f, -16f)
+                    val safe = line.filter { it.code in 32..126 }
+                    cs.showText(safe)
+                }
+                cs.endText()
+            }
+        }
+        doc.documentInformation.title = title
+        doc.save(outputFile)
+        doc.close()
+        outputFile.length()
+    }
+
     suspend fun inspectMetadata(file: File): PdfMetadataInfo = withContext(Dispatchers.IO) {
+        if (PdfMonkCoreBridge.isNativeRustAvailable && file.exists() && file.length() in 1..64_000_000L) {
+            val rustObj = runCatching {
+                PdfMonkCoreBridge.inspectPdfBytesJson(file.readBytes())?.let { org.json.JSONObject(it) }
+            }.getOrNull()
+            if (rustObj != null) {
+                return@withContext PdfMetadataInfo(
+                    pageCount = rustObj.optInt("pageCount", 0),
+                    isEncrypted = rustObj.optBoolean("isEncrypted", false),
+                    pdfVersion = rustObj.optString("pdfVersion", "1.4").toFloatOrNull() ?: 1.4f,
+                    title = rustObj.optString("title", ""),
+                    author = rustObj.optString("author", ""),
+                    subject = rustObj.optString("subject", ""),
+                    keywords = rustObj.optString("keywords", ""),
+                    creator = rustObj.optString("creator", ""),
+                    fileSizeBytes = file.length(),
+                    pageWidthPt = PDRectangle.A4.width,
+                    pageHeightPt = PDRectangle.A4.height
+                )
+            }
+        }
         try {
             val doc = PDDocument.load(file)
             val info = doc.documentInformation

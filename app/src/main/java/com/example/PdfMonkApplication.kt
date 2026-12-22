@@ -5,6 +5,10 @@ import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.util.LruCache
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 
 object MonkBitmapCache {
@@ -56,16 +60,23 @@ object MonkBitmapCache {
 }
 
 class PdfMonkApplication : Application() {
+    private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
-        // Initialize PdfBox-Android resource loader for offline PDF processing
-        PDFBoxResourceLoader.init(applicationContext)
-
-        // Ensure local offline directories exist
-        File(filesDir, "vault").mkdirs()
-        File(filesDir, "support_packs").mkdirs()
-        File(filesDir, "support_packs/tessdata").mkdirs()
-        File(cacheDir, "exports").mkdirs()
+        val appCtx = applicationContext
+        val localFiles = filesDir
+        val localCache = cacheDir
+        // Defer PdfBox resource loading and directory creation off the main thread for faster cold start.
+        initScope.launch {
+            runCatching {
+                PDFBoxResourceLoader.init(appCtx)
+            }
+            File(localFiles, "vault").mkdirs()
+            File(localFiles, "support_packs").mkdirs()
+            File(localFiles, "support_packs/tessdata").mkdirs()
+            File(localCache, "exports").mkdirs()
+        }
     }
 
     override fun onTrimMemory(level: Int) {

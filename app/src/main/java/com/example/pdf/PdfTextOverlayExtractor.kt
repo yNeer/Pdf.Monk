@@ -243,6 +243,11 @@ object PdfTextOverlayExtractor {
         val normQuery = normalizeWhitespace(query.trim())
         if (normQuery.isEmpty()) return false
         val normText = normalizeWhitespace(text)
+        PdfMonkCoreBridge.searchTextNormalizedJson(normText, normQuery, caseSensitive, wholeWords)?.let { json ->
+            runCatching {
+                return org.json.JSONArray(json).length() > 0
+            }
+        }
         var start = 0
         while (start <= normText.length - normQuery.length) {
             val idx = normText.indexOf(normQuery, startIndex = start, ignoreCase = !caseSensitive)
@@ -266,6 +271,16 @@ object PdfTextOverlayExtractor {
     ): List<IntRange> {
         val trimmed = query.trim()
         if (trimmed.isEmpty() || text.isEmpty()) return emptyList()
+        PdfMonkCoreBridge.searchTextNormalizedJson(text, trimmed, caseSensitive, wholeWords)?.let { json ->
+            val parsed = runCatching {
+                val arr = org.json.JSONArray(json)
+                List(arr.length()) { i ->
+                    val pair = arr.getJSONArray(i)
+                    pair.getInt(0) until pair.getInt(1)
+                }
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
         val ranges = mutableListOf<IntRange>()
         var start = 0
         while (start <= text.length - trimmed.length) {
