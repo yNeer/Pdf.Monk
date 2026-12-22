@@ -88,6 +88,40 @@ object PdfMonkCoreBridge {
         }.getOrDefault(-1)
     }
 
+    /**
+     * Prefers Rust's `lopdf` header/footer/page-number stamper when native library is loaded.
+     * Returns stamped page count on success, or `-1` when unavailable/failed so caller falls back.
+     */
+    fun stampHeaderFooterNative(
+        inputPath: String,
+        outputPath: String,
+        options: HeaderFooterOptions
+    ): Int {
+        if (!isNativeRustAvailable) return -1
+        val json = org.json.JSONObject().apply {
+            put("header_enabled", options.headerEnabled)
+            put("header_text", options.headerText)
+            put("header_alignment", options.headerAlignment.name)
+            put("show_header_divider", options.showHeaderDivider)
+            put("footer_enabled", options.footerEnabled)
+            put("footer_text", options.footerText)
+            put("footer_alignment", options.footerAlignment.name)
+            put("show_footer_divider", options.showFooterDivider)
+            put("page_numbers_enabled", options.pageNumbersEnabled)
+            put("number_position", options.numberPosition.name)
+            put("number_format", options.numberFormat.name)
+            put("start_number", options.startNumber)
+            put("skip_first_page", options.skipFirstPage)
+            put("font_size_pt", options.fontSizePt.toDouble())
+            put("margin_pt", options.marginPt.toDouble())
+            put("color_rgb", org.json.JSONArray(listOf(options.colorRgb.first.toDouble(), options.colorRgb.second.toDouble(), options.colorRgb.third.toDouble())))
+            put("accent_rgb", org.json.JSONArray(listOf(options.accentRgb.first.toDouble(), options.accentRgb.second.toDouble(), options.accentRgb.third.toDouble())))
+        }.toString()
+        return runCatching {
+            nativeStampHeaderFooterJson(inputPath, outputPath, json)
+        }.getOrDefault(-1)
+    }
+
     @JvmStatic
     private external fun nativeVersion(): String
 
@@ -114,5 +148,12 @@ object PdfMonkCoreBridge {
         pageSpec: String,
         degrees: Int,
         outputPath: String
+    ): Int
+
+    @JvmStatic
+    private external fun nativeStampHeaderFooterJson(
+        inputPath: String,
+        outputPath: String,
+        specJson: String
     ): Int
 }

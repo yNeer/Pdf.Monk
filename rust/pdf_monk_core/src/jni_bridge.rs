@@ -146,3 +146,22 @@ pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeRotatePages(
         .map(|n| n as jint)
         .unwrap_or(-1)
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeStampHeaderFooterJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    output_path: JString,
+    spec_json: JString,
+) -> jint {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let out = PathBuf::from(jstr_to_string(&mut env, output_path));
+    let json = jstr_to_string(&mut env, spec_json);
+    let Ok(spec) = serde_json::from_str::<ops::HeaderFooterSpec>(&json) else {
+        return -1;
+    };
+    ops::stamp_header_footer_and_numbers(&inp, &out, &spec)
+        .map(|n| n as jint)
+        .unwrap_or(-1)
+}

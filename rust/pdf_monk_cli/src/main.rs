@@ -104,6 +104,34 @@ enum Commands {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Stamp custom header, footer, hairline dividers, and page numbers
+    HeaderFooter {
+        file: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value = "")]
+        header: String,
+        #[arg(long, default_value = "LEFT")]
+        header_align: String,
+        #[arg(long)]
+        header_divider: bool,
+        #[arg(long, default_value = "")]
+        footer: String,
+        #[arg(long, default_value = "LEFT")]
+        footer_align: String,
+        #[arg(long)]
+        footer_divider: bool,
+        #[arg(long, default_value = "BOTTOM_CENTER")]
+        position: String,
+        #[arg(long, default_value = "PAGE_X_OF_Y")]
+        format: String,
+        #[arg(long, default_value_t = 1)]
+        start: u32,
+        #[arg(long)]
+        skip_first: bool,
+        #[arg(long)]
+        no_numbers: bool,
+    },
     /// List embedded outline bookmarks
     Outline { file: PathBuf },
     /// List embedded AcroForm fields
@@ -247,6 +275,44 @@ fn run() -> Result<(), String> {
             };
             let bytes = ops::set_metadata_to_file(&file, &upd, &out).map_err(|e| e.to_string())?;
             println!("Updated metadata -> {} ({bytes} bytes)", out.display());
+        }
+        Commands::HeaderFooter {
+            file,
+            out,
+            header,
+            header_align,
+            header_divider,
+            footer,
+            footer_align,
+            footer_divider,
+            position,
+            format,
+            start,
+            skip_first,
+            no_numbers,
+        } => {
+            let spec = ops::HeaderFooterSpec {
+                header_enabled: !header.trim().is_empty(),
+                header_text: header,
+                header_alignment: header_align,
+                show_header_divider: header_divider,
+                footer_enabled: !footer.trim().is_empty(),
+                footer_text: footer,
+                footer_alignment: footer_align,
+                show_footer_divider: footer_divider,
+                page_numbers_enabled: !no_numbers,
+                number_position: position,
+                number_format: format,
+                start_number: start,
+                skip_first_page: skip_first,
+                font_size_pt: 10.0,
+                margin_pt: 24.0,
+                color_rgb: [0.28, 0.22, 0.18],
+                accent_rgb: [0.85, 0.33, 0.06],
+            };
+            let stamped = ops::stamp_header_footer_and_numbers(&file, &out, &spec)
+                .map_err(|e| e.to_string())?;
+            println!("Stamped header/footer/numbers on {stamped} page(s) -> {}", out.display());
         }
         Commands::Outline { file } => {
             let entries = ops::extract_outline(&file).map_err(|e| e.to_string())?;
