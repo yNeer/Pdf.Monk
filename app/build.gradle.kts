@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
 
 plugins {
   alias(libs.plugins.android.application)
@@ -70,7 +71,21 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.systemProperty(
+          "java.library.path",
+          listOf(
+            "${rootDir}/rust/target/debug",
+            "${rootDir}/rust/target/release",
+            System.getProperty("java.library.path") ?: ""
+          ).filter { p -> p.isNotEmpty() }.joinToString(File.pathSeparator)
+        )
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true

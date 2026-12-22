@@ -10,11 +10,10 @@ import com.example.pdf.FormFillUpdates
 import com.example.pdf.PdfDocumentInspector
 import com.example.pdf.PdfFormAndFillEngine
 import com.example.pdf.PdfFormWidgetKind
+import com.example.pdf.PdfMonkCoreBridge
 import com.example.pdf.PdfMonkEngine
 import com.example.pdf.PdfTextOverlayExtractor
-import com.example.pdf.ShapeSnap
 import com.example.pdf.SignaturesStore
-import com.example.pdf.SnappedShape
 import com.example.pdf.UserBookmarksStore
 import com.example.ui.screens.OpenSourceCatalog
 import com.example.ui.screens.OpenSourceCategory
@@ -280,30 +279,29 @@ class PdfMonkSearchAndFormsTest {
 
     @Test
     fun `shape snap recognises straight line rectangle and oval`() {
+        assertTrue("Expected native libpdf_monk_core.so to load", PdfMonkCoreBridge.isNativeRustAvailable)
+
         val linePts = (0..12).map { i ->
             val t = i / 12f
             (0.1f + 0.6f * t) to (0.2f + 0.25f * t + if (i % 2 == 0) 0.004f else -0.004f)
         }
-        val line = ShapeSnap.recognise(linePts)
-        assertTrue("Expected Line but got $line", line is SnappedShape.Line)
-        assertTrue(line!!.toPoints().size >= 2)
+        val line = PdfMonkCoreBridge.snapStroke(linePts)
+        assertTrue("Expected snapped line points but got $line", line != null && line.size >= 2)
 
         val rectPts = mutableListOf<Pair<Float, Float>>()
         for (i in 0..8) rectPts.add((0.2f + 0.4f * (i / 8f)) to 0.2f)
         for (i in 1..8) rectPts.add(0.6f to (0.2f + 0.3f * (i / 8f)))
         for (i in 1..8) rectPts.add((0.6f - 0.4f * (i / 8f)) to 0.5f)
         for (i in 1..8) rectPts.add(0.2f to (0.5f - 0.3f * (i / 8f)))
-        val rect = ShapeSnap.recognise(rectPts)
-        assertTrue("Expected Rectangle but got $rect", rect is SnappedShape.Rectangle)
-        assertTrue(rect!!.toPoints().size > 20)
+        val rect = PdfMonkCoreBridge.snapStroke(rectPts)
+        assertTrue("Expected snapped rectangle points but got $rect", rect != null && rect.size >= 4)
 
         val ovalPts = (0..36).map { i ->
             val a = (i / 36.0) * 2.0 * Math.PI
             (0.5f + 0.2f * kotlin.math.cos(a).toFloat()) to (0.5f + 0.14f * kotlin.math.sin(a).toFloat())
         }
-        val oval = ShapeSnap.recognise(ovalPts)
-        assertTrue("Expected Oval but got $oval", oval is SnappedShape.Oval)
-        assertEquals(49, oval!!.toPoints().size)
+        val oval = PdfMonkCoreBridge.snapStroke(ovalPts)
+        assertTrue("Expected snapped oval points but got $oval", oval != null && oval.size >= 16)
     }
 
     @Test

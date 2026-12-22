@@ -463,37 +463,8 @@ class PdfMonkAdvancedEngine(
     }
 
     suspend fun inspectAcroFields(file: File): List<PdfFormFieldInfo> = withContext(Dispatchers.IO) {
-        PdfMonkCoreBridge.inspectFormsNative(file.absolutePath)?.let { return@withContext it }
-
-        val doc = PDDocument.load(file)
-        val result = mutableListOf<PdfFormFieldInfo>()
-        val acroForm = doc.documentCatalog.acroForm
-        if (acroForm != null) {
-            for (field in acroForm.fieldTree) {
-                when (field) {
-                    is PDCheckBox -> result.add(
-                        PdfFormFieldInfo(
-                            name = field.fullyQualifiedName,
-                            isCheckBox = true,
-                            textValue = field.valueAsString ?: "",
-                            isChecked = field.isChecked,
-                            isReadOnly = field.isReadOnly
-                        )
-                    )
-                    is PDTextField -> result.add(
-                        PdfFormFieldInfo(
-                            name = field.fullyQualifiedName,
-                            isCheckBox = false,
-                            textValue = field.value ?: "",
-                            isChecked = false,
-                            isReadOnly = field.isReadOnly
-                        )
-                    )
-                }
-            }
-        }
-        doc.close()
-        result
+        PdfMonkCoreBridge.inspectFormsNative(file.absolutePath)
+            ?: throw IllegalStateException("Rust core inspectFormsNative unavailable or failed for ${file.name}")
     }
 
     suspend fun fillOrFlattenAcroForm(
@@ -510,33 +481,10 @@ class PdfMonkAdvancedEngine(
             checkValues = checkValues,
             flatten = flatten
         )
-        if (rustPages >= 0 && outputFile.exists() && outputFile.length() > 0L) {
-            return@withContext rustPages
+        check(rustPages >= 0 && outputFile.exists() && outputFile.length() > 0L) {
+            "Rust core fillOrFlattenFormNative unavailable or failed"
         }
-
-        val doc = PDDocument.load(sourceFile)
-        val acroForm = doc.documentCatalog.acroForm
-        if (acroForm != null) {
-            acroForm.needAppearances = true
-            for (field in acroForm.fieldTree) {
-                val fqName = field.fullyQualifiedName
-                when (field) {
-                    is PDTextField -> textValues[fqName]?.let { v ->
-                        runCatching { field.setValue(v) }
-                    }
-                    is PDCheckBox -> checkValues[fqName]?.let { checked ->
-                        runCatching { if (checked) field.check() else field.unCheck() }
-                    }
-                }
-            }
-            if (flatten) {
-                runCatching { acroForm.flatten() }
-            }
-        }
-        val count = doc.numberOfPages
-        doc.save(outputFile)
-        doc.close()
-        count
+        rustPages
     }
 
     suspend fun addFillableFieldsToPdf(
@@ -550,71 +498,10 @@ class PdfMonkAdvancedEngine(
             outputPath = outputFile.absolutePath,
             specs = specs
         )
-        if (rustPages >= 0 && outputFile.exists() && outputFile.length() > 0L) {
-            return@withContext rustPages
+        check(rustPages >= 0 && outputFile.exists() && outputFile.length() > 0L) {
+            "Rust core addFillableFieldsNative unavailable or failed"
         }
-
-        val doc = PDDocument.load(sourceFile)
-        var acroForm = doc.documentCatalog.acroForm
-        if (acroForm == null) {
-            acroForm = PDAcroForm(doc)
-            doc.documentCatalog.acroForm = acroForm
-        }
-        val resources = acroForm.defaultResources ?: PDResources()
-        resources.put(COSName.getPDFName("Helv"), PDType1Font.HELVETICA)
-        acroForm.defaultResources = resources
-        acroForm.defaultAppearance = "/Helv 11 Tf 0.1 0.1 0.12 rg"
-
-        specs.forEachIndexed { idx, spec ->
-            val pageIdx = spec.pageIndex.coerceIn(0, doc.numberOfPages - 1)
-            val page = doc.getPage(pageIdx)
-            val box = page.mediaBox
-            val cleanName = spec.name.ifBlank { "field_${idx + 1}" }
-
-            when (spec.kind) {
-                NewFormFieldKind.TEXT, NewFormFieldKind.DATE -> {
-                    val tf = PDTextField(acroForm)
-                    tf.partialName = cleanName
-                    val w = (spec.normW.coerceIn(0.10f, 0.90f) * box.width).coerceAtLeast(64f)
-                    val h = (spec.normH.coerceIn(0.024f, 0.16f) * box.height).coerceAtLeast(20f)
-                    val x = (spec.normX.coerceIn(0f, 0.95f) * box.width).coerceAtMost((box.width - w - 4f).coerceAtLeast(4f))
-                    val topY = (spec.normY.coerceIn(0f, 0.95f) * box.height).coerceAtMost((box.height - h - 4f).coerceAtLeast(4f))
-                    val y = (box.height - topY - h).coerceAtLeast(4f)
-                    val widget = tf.widgets.firstOrNull() ?: PDAnnotationWidget().also { tf.widgets = listOf(it) }
-                    widget.rectangle = PDRectangle(x, y, w, h)
-                    widget.page = page
-                    val border = PDBorderStyleDictionary().apply { width = 1f }
-                    widget.borderStyle = border
-                    page.annotations.add(widget)
-                    acroForm.fields.add(tf)
-                    val initial = spec.defaultValue.ifBlank {
-                        if (spec.kind == NewFormFieldKind.DATE) "YYYY-MM-DD" else ""
-                    }
-                    if (initial.isNotBlank()) runCatching { tf.setValue(initial) }
-                }
-                NewFormFieldKind.CHECKBOX -> {
-                    val cb = PDCheckBox(acroForm)
-                    cb.partialName = cleanName
-                    val size = (spec.normH.coerceIn(0.022f, 0.08f) * box.height).coerceIn(16f, 32f)
-                    val x = (spec.normX.coerceIn(0f, 0.95f) * box.width).coerceAtMost((box.width - size - 4f).coerceAtLeast(4f))
-                    val topY = (spec.normY.coerceIn(0f, 0.95f) * box.height).coerceAtMost((box.height - size - 4f).coerceAtLeast(4f))
-                    val y = (box.height - topY - size).coerceAtLeast(4f)
-                    val widget = PDAnnotationWidget()
-                    widget.rectangle = PDRectangle(x, y, size, size)
-                    widget.page = page
-                    val border = PDBorderStyleDictionary().apply { width = 1.2f }
-                    widget.borderStyle = border
-                    page.annotations.add(widget)
-                    cb.widgets = listOf(widget)
-                    acroForm.fields.add(cb)
-                }
-            }
-        }
-        acroForm.needAppearances = true
-        val count = doc.numberOfPages
-        doc.save(outputFile)
-        doc.close()
-        count
+        rustPages
     }
 
     suspend fun convertImagesBatch(

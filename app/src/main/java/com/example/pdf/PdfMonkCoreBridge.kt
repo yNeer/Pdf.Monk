@@ -22,22 +22,18 @@ object PdfMonkCoreBridge {
         }
 
     /**
-     * Prefers Rust's `snap_stroke_points` over JNI when loaded; falls back to Kotlin `ShapeSnap.recognise`.
+     * Strictly executes Rust's `snap_stroke_points` over JNI (no Kotlin duplicate).
      */
     fun snapStroke(points: List<Pair<Float, Float>>): List<Pair<Float, Float>>? {
-        if (isNativeRustAvailable && points.size >= 4) {
-            val flat = FloatArray(points.size * 2)
-            points.forEachIndexed { idx, (x, y) ->
-                flat[idx * 2] = x
-                flat[idx * 2 + 1] = y
-            }
-            val snapped = runCatching { nativeSnapStroke(flat) }.getOrNull()
-            if (snapped != null && snapped.size >= 4 && snapped.size % 2 == 0) {
-                return List(snapped.size / 2) { i -> snapped[i * 2] to snapped[i * 2 + 1] }
-            }
-            return null
+        if (!isNativeRustAvailable || points.size < 4) return null
+        val flat = FloatArray(points.size * 2)
+        points.forEachIndexed { idx, (x, y) ->
+            flat[idx * 2] = x
+            flat[idx * 2 + 1] = y
         }
-        return ShapeSnap.recognise(points)?.toPoints()
+        val snapped = nativeSnapStroke(flat) ?: return null
+        if (snapped.size < 4 || snapped.size % 2 != 0) return null
+        return List(snapped.size / 2) { i -> snapped[i * 2] to snapped[i * 2 + 1] }
     }
 
     /**

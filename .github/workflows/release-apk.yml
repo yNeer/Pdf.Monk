@@ -64,6 +64,10 @@ jobs:
         working-directory: rust
         run: cargo test -p pdf_monk_core -p pdf_monk_cli
 
+      - name: Build host libpdf_monk_core.so for Android JVM unit tests
+        working-directory: rust
+        run: cargo build -p pdf_monk_core --features android-jni
+
       - name: Install Android NDK & cargo-ndk and bundle libpdf_monk_core.so
         run: |
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"

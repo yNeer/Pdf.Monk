@@ -123,15 +123,8 @@ class UserBookmarksStore(private val storageFile: File) {
         }
         runCatching {
             val payload = root.toString().toByteArray(Charsets.UTF_8)
-            if (PdfMonkCoreBridge.atomicWriteBytes(storageFile.absolutePath, payload)) {
-                return
-            }
-            storageFile.parentFile?.mkdirs()
-            val tmp = File(storageFile.parentFile, "${storageFile.name}.tmp")
-            tmp.writeBytes(payload)
-            if (!tmp.renameTo(storageFile)) {
-                tmp.copyTo(storageFile, overwrite = true)
-                tmp.delete()
+            check(PdfMonkCoreBridge.atomicWriteBytes(storageFile.absolutePath, payload)) {
+                "Rust core atomicWriteBytes unavailable"
             }
         }
     }
@@ -161,36 +154,20 @@ object PdfDocumentInspector {
     }
 
     /**
-     * Extracts document outline entries (title + 0-based page index), preferring pure Rust `extractOutlineNativeJson`.
+     * Extracts document outline entries (title + 0-based page index) strictly via pure Rust `extractOutlineNativeJson`.
      */
     suspend fun readOutline(file: File): List<UserPageBookmark> = withContext(Dispatchers.IO) {
         if (!file.exists()) return@withContext emptyList()
-        PdfMonkCoreBridge.extractOutlineNativeJson(file.absolutePath)?.let { json ->
-            val parsed = runCatching {
-                val arr = JSONArray(json)
-                List(arr.length()) { i ->
-                    val obj = arr.getJSONObject(i)
-                    UserPageBookmark(
-                        name = obj.optString("title", "Section ${i + 1}").ifBlank { "Section ${i + 1}" },
-                        pageIndex = obj.optInt("page_index", 0).coerceAtLeast(0)
-                    )
-                }
-            }.getOrNull()
-            if (parsed != null) return@withContext parsed
-        }
+        val json = PdfMonkCoreBridge.extractOutlineNativeJson(file.absolutePath)
+            ?: return@withContext emptyList()
         runCatching {
-            PDDocument.load(file).use { doc ->
-                val out = mutableListOf<UserPageBookmark>()
-                var item = doc.documentCatalog.documentOutline?.firstChild
-                while (item != null) {
-                    val pageIdx = runCatching {
-                        val page = item.findDestinationPage(doc)
-                        if (page != null) doc.pages.indexOf(page).coerceAtLeast(0) else 0
-                    }.getOrDefault(0)
-                    out.add(UserPageBookmark(name = item.title?.ifBlank { "Section" } ?: "Section", pageIndex = pageIdx))
-                    item = item.nextSibling
-                }
-                out
+            val arr = JSONArray(json)
+            List(arr.length()) { i ->
+                val obj = arr.getJSONObject(i)
+                UserPageBookmark(
+                    name = obj.optString("title", "Section ${i + 1}").ifBlank { "Section ${i + 1}" },
+                    pageIndex = obj.optInt("page_index", 0).coerceAtLeast(0)
+                )
             }
         }.getOrDefault(emptyList())
     }

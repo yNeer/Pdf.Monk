@@ -243,25 +243,14 @@ object PdfTextOverlayExtractor {
         val normQuery = normalizeWhitespace(query.trim())
         if (normQuery.isEmpty()) return false
         val normText = normalizeWhitespace(text)
-        PdfMonkCoreBridge.searchTextNormalizedJson(normText, normQuery, caseSensitive, wholeWords)?.let { json ->
-            runCatching {
-                return org.json.JSONArray(json).length() > 0
-            }
-        }
-        var start = 0
-        while (start <= normText.length - normQuery.length) {
-            val idx = normText.indexOf(normQuery, startIndex = start, ignoreCase = !caseSensitive)
-            if (idx < 0) return false
-            val end = idx + normQuery.length
-            if (!wholeWords || isWholeWordBoundary(normText, idx, end)) return true
-            start = idx + 1
-        }
-        return false
+        val json = PdfMonkCoreBridge.searchTextNormalizedJson(normText, normQuery, caseSensitive, wholeWords)
+            ?: return false
+        return runCatching { org.json.JSONArray(json).length() > 0 }.getOrDefault(false)
     }
 
     /**
-     * Finds all normalized match ranges (startInclusive..endExclusive) inside [text], useful for
-     * highlighting search hits inside Smart Text Reflow mode.
+     * Finds all normalized match ranges (startInclusive..endExclusive) inside [text],
+     * delegated directly to pure-Rust `search_text_normalized` (no Kotlin duplicate).
      */
     fun findMatchRanges(
         text: String,
@@ -271,30 +260,15 @@ object PdfTextOverlayExtractor {
     ): List<IntRange> {
         val trimmed = query.trim()
         if (trimmed.isEmpty() || text.isEmpty()) return emptyList()
-        PdfMonkCoreBridge.searchTextNormalizedJson(text, trimmed, caseSensitive, wholeWords)?.let { json ->
-            val parsed = runCatching {
-                val arr = org.json.JSONArray(json)
-                List(arr.length()) { i ->
-                    val pair = arr.getJSONArray(i)
-                    pair.getInt(0) until pair.getInt(1)
-                }
-            }.getOrNull()
-            if (parsed != null) return parsed
-        }
-        val ranges = mutableListOf<IntRange>()
-        var start = 0
-        while (start <= text.length - trimmed.length) {
-            val idx = text.indexOf(trimmed, startIndex = start, ignoreCase = !caseSensitive)
-            if (idx < 0) break
-            val end = idx + trimmed.length
-            if (!wholeWords || isWholeWordBoundary(text, idx, end)) {
-                ranges.add(idx until end)
-                start = end.coerceAtLeast(idx + 1)
-            } else {
-                start = idx + 1
+        val json = PdfMonkCoreBridge.searchTextNormalizedJson(text, trimmed, caseSensitive, wholeWords)
+            ?: return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(json)
+            List(arr.length()) { i ->
+                val pair = arr.getJSONArray(i)
+                pair.getInt(0) until pair.getInt(1)
             }
-        }
-        return ranges
+        }.getOrDefault(emptyList())
     }
 
     private fun Char.isPdfSpace(): Boolean = this.isWhitespace() || this == '\u00A0'
