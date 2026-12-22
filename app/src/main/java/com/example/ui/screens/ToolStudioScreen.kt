@@ -26,9 +26,19 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Filter1
+import androidx.compose.material.icons.rounded.Filter2
+import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -70,13 +80,19 @@ import com.example.ui.ToolUiFeedback
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkBackgroundAura
 import com.example.ui.components.MonkGlassButton
+import com.example.ui.components.MonkIconBadge
 import com.example.ui.components.MonkPrimaryButton
+import com.example.ui.components.MonkSelectableTile
 import com.example.ui.components.MonkSquircleIconButton
 import com.example.ui.components.MonkStepProgressHeader
 import com.example.ui.components.MonkTagBadge
 import com.example.ui.components.MonkUiIcons
+import com.example.ui.components.PdfToolIcons
 import com.example.ui.components.PlayfulBabyMonkVector
+import com.example.ui.theme.InfoCobalt
 import com.example.ui.theme.LocalMonkGlass
+import com.example.ui.theme.MonkOrangePrimary
+import com.example.ui.theme.SuccessEmerald
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -234,7 +250,22 @@ fun ToolStudioScreen(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                MonkTagBadge(text = "${activeTool.category.title}  |  ${activeTool.badge}")
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    MonkIconBadge(
+                                        icon = PdfToolIcons.forTool(activeTool),
+                                        contentDescription = null,
+                                        size = 28.dp,
+                                        iconSize = 15.dp,
+                                        accent = PdfToolIcons.accentForCategory(activeTool.category)
+                                    )
+                                    MonkTagBadge(
+                                        text = "${activeTool.category.title}  |  ${activeTool.badge}",
+                                        accent = PdfToolIcons.accentForCategory(activeTool.category)
+                                    )
+                                }
                                 Text(activeTool.title, style = MaterialTheme.typography.titleLarge)
                                 Text(
                                     activeTool.subtitle,
@@ -498,10 +529,30 @@ private fun SplitPanel(
         GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = splitMode == 0, onClick = { splitMode = 0 }, label = { Text("Custom Ranges") })
-                    FilterChip(selected = splitMode == 1, onClick = { splitMode = 1 }, label = { Text("Every N Pages") })
-                    FilterChip(selected = splitMode == 2, onClick = { splitMode = 2 }, label = { Text("Even Pages") })
-                    FilterChip(selected = splitMode == 3, onClick = { splitMode = 3 }, label = { Text("Odd Pages") })
+                    FilterChip(
+                        selected = splitMode == 0,
+                        onClick = { splitMode = 0 },
+                        leadingIcon = { Icon(Icons.Rounded.ContentCut, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Custom Ranges") }
+                    )
+                    FilterChip(
+                        selected = splitMode == 1,
+                        onClick = { splitMode = 1 },
+                        leadingIcon = { Icon(Icons.Rounded.FormatListNumbered, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Every N Pages") }
+                    )
+                    FilterChip(
+                        selected = splitMode == 2,
+                        onClick = { splitMode = 2 },
+                        leadingIcon = { Icon(Icons.Rounded.Filter2, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Even Pages") }
+                    )
+                    FilterChip(
+                        selected = splitMode == 3,
+                        onClick = { splitMode = 3 },
+                        leadingIcon = { Icon(Icons.Rounded.Filter1, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Odd Pages") }
+                    )
                 }
                 when (splitMode) {
                     0 -> OutlinedTextField(
@@ -538,6 +589,8 @@ private fun SplitPanel(
             enabled = selectedDoc != null,
             modifier = Modifier.fillMaxWidth().testTag("execute_split_button")
         ) {
+            Icon(Icons.Rounded.ContentCut, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
             Text("Split PDF Now")
         }
     }
@@ -660,23 +713,43 @@ private fun DocToPdfPanel(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Supported Offline Formats", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "DOCX, ODT, EPUB, Markdown (.md), HTML, CSV, JSON, and Plain Text (.txt).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("Supported Offline Formats (8)", style = MaterialTheme.typography.titleMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("docx", "odt", "epub", "md", "html", "csv", "json", "txt").forEach { ext ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = PdfToolIcons.forExportFormat(ext),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            MonkTagBadge(text = ext.uppercase(), accent = InfoCobalt)
+                        }
+                    }
+                }
                 MonkGlassButton(
                     onClick = { docPicker.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth().testTag("pick_doc_to_pdf_button")
                 ) {
                     Icon(MonkUiIcons.PdfScroll, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (pickedUri != null) "Document Selected (Tap to Change)" else "Choose Document File")
+                    Text(
+                        pickedUri?.lastPathSegment?.substringAfterLast('/')?.let { "Selected: $it" }
+                            ?: "Choose Document File"
+                    )
                 }
+                Text("Paper Size", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(PagePreset.A4, PagePreset.LETTER).forEach { p ->
-                        FilterChip(selected = preset == p, onClick = { preset = p }, label = { Text(p.label) })
+                    PagePreset.entries.forEach { p ->
+                        FilterChip(
+                            selected = preset == p,
+                            onClick = { preset = p },
+                            leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                            label = { Text(p.label) }
+                        )
                     }
                 }
             }
@@ -693,6 +766,8 @@ private fun DocToPdfPanel(
             enabled = pickedUri != null,
             modifier = Modifier.fillMaxWidth().testTag("execute_doc_to_pdf")
         ) {
+            Icon(Icons.Rounded.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
             Text("Convert Document to PDF")
         }
     }
@@ -741,6 +816,8 @@ private fun CreatePdfPanel(
             onClick = { onExecute(title, body, preset) },
             modifier = Modifier.fillMaxWidth().testTag("execute_create_pdf")
         ) {
+            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
             Text("Generate Styled PDF")
         }
     }
@@ -763,8 +840,18 @@ private fun PdfToImagesPanel(
         GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = asPng, onClick = { asPng = true }, label = { Text("PNG (Lossless)") })
-                    FilterChip(selected = !asPng, onClick = { asPng = false }, label = { Text("JPG (Compact)") })
+                    FilterChip(
+                        selected = asPng,
+                        onClick = { asPng = true },
+                        leadingIcon = { Icon(Icons.Rounded.Collections, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("PNG (Lossless)") }
+                    )
+                    FilterChip(
+                        selected = !asPng,
+                        onClick = { asPng = false },
+                        leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("JPG (Compact)") }
+                    )
                 }
                 Text("Render Width: ${dpiWidth.roundToInt()} px", style = MaterialTheme.typography.titleSmall)
                 Slider(value = dpiWidth, onValueChange = { dpiWidth = it }, valueRange = 720f..2200f)
@@ -779,6 +866,8 @@ private fun PdfToImagesPanel(
             enabled = selectedDoc != null,
             modifier = Modifier.fillMaxWidth().testTag("execute_pdf_to_images")
         ) {
+            Icon(Icons.Rounded.Collections, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
             Text("Export All Pages as ZIP")
         }
     }
@@ -795,24 +884,37 @@ private fun PdfToDocsPanel(
 ) {
     var format by remember { mutableStateOf("docx") }
     val formats = listOf(
-        "docx" to "Word (.docx)",
-        "md" to "Markdown (.md)",
-        "html" to "Web (.html)",
-        "txt" to "Plain Text (.txt)",
-        "csv" to "CSV Lines (.csv)",
-        "json" to "JSON Data (.json)"
+        Triple("docx", "Word (.docx)", "Editable document paragraphs"),
+        Triple("md", "Markdown (.md)", "Headings, lists & clean plain markup"),
+        Triple("html", "Web (.html)", "Self-contained styled web page"),
+        Triple("txt", "Plain Text (.txt)", "Raw universal UTF-8 text"),
+        Triple("csv", "CSV Lines (.csv)", "Line-by-line spreadsheet rows"),
+        Triple("json", "JSON Data (.json)", "Structured page-indexed JSON")
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         VaultPdfPickerCard("Source PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
-        GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Target Export Format", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    formats.forEach { (ext, label) ->
-                        FilterChip(selected = format == ext, onClick = { format = ext }, label = { Text(label) })
+                Text("Target Export Format (6)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    formats.forEach { (ext, label, _) ->
+                        FilterChip(
+                            selected = format == ext,
+                            onClick = { format = ext },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = PdfToolIcons.forExportFormat(ext),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(label) }
+                        )
                     }
                 }
+                val activeDesc = formats.firstOrNull { it.first == format }?.third.orEmpty()
+                Text(activeDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         MonkPrimaryButton(
@@ -820,6 +922,8 @@ private fun PdfToDocsPanel(
             enabled = selectedDoc != null,
             modifier = Modifier.fillMaxWidth().testTag("execute_pdf_to_doc")
         ) {
+            Icon(PdfToolIcons.forExportFormat(format), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
             Text("Convert PDF to .${format.uppercase()}")
         }
     }
@@ -836,19 +940,34 @@ private fun OcrPanel(
     var alsoBuildPdf by remember { mutableStateOf(true) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         VaultPdfPickerCard("Scanned / Image PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
-        GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Also create clean Text PDF", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text("Saves recognized text as a selectable PDF in Vault", style = MaterialTheme.typography.bodySmall)
+        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("OCR Output Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    MonkTagBadge(text = "TESSERACT • ENG", accent = SuccessEmerald)
                 }
-                Switch(checked = alsoBuildPdf, onCheckedChange = { alsoBuildPdf = it })
+                MonkSelectableTile(
+                    selected = alsoBuildPdf,
+                    onClick = { alsoBuildPdf = true },
+                    title = "Searchable 3 Tr PDF + Text",
+                    subtitle = "Saves recognized text as a selectable & searchable PDF in Vault",
+                    badge = "RECOMMENDED",
+                    icon = Icons.Rounded.DocumentScanner,
+                    accent = MonkOrangePrimary
+                )
+                MonkSelectableTile(
+                    selected = !alsoBuildPdf,
+                    onClick = { alsoBuildPdf = false },
+                    title = "Plain Text Extraction Only",
+                    subtitle = "Fast offline recognition returning copyable text summary",
+                    badge = "TEXT ONLY",
+                    icon = Icons.Rounded.TextFields,
+                    accent = InfoCobalt
+                )
             }
         }
         MonkPrimaryButton(
@@ -856,6 +975,8 @@ private fun OcrPanel(
             enabled = selectedDoc != null,
             modifier = Modifier.fillMaxWidth().testTag("execute_ocr")
         ) {
+            Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
             Text("Run Offline Tesseract OCR")
         }
     }

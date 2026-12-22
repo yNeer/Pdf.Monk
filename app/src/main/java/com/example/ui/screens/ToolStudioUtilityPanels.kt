@@ -27,10 +27,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DynamicForm
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -163,7 +165,7 @@ fun UtilityToolPanels(
                             title = "Folded Saddle-Stitch Booklet",
                             subtitle = "Orders pages 2-up double-sided so sheets fold cleanly down the middle",
                             badge = "BOOKLET",
-                            icon = Icons.Rounded.MenuBook,
+                            icon = Icons.AutoMirrored.Rounded.MenuBook,
                             accent = MonkOrangePrimary
                         )
                         MonkSelectableTile(
@@ -382,8 +384,18 @@ fun UtilityToolPanels(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VaultPdfPickerCard("Target Form PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !builderTab, onClick = { builderTab = false }, label = { Text("Fill Fields (${existingFields.size})") })
-                    FilterChip(selected = builderTab, onClick = { builderTab = true }, label = { Text("Create Fillable Fields") })
+                    FilterChip(
+                        selected = !builderTab,
+                        onClick = { builderTab = false },
+                        leadingIcon = { Icon(Icons.Rounded.DynamicForm, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Fill Fields (${existingFields.size})") }
+                    )
+                    FilterChip(
+                        selected = builderTab,
+                        onClick = { builderTab = true },
+                        leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Create Fillable Fields") }
+                    )
                 }
                 if (!builderTab) {
                     GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
@@ -507,6 +519,8 @@ fun UtilityToolPanels(
                     enabled = pickedUris.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth().testTag("execute_image_converter")
                 ) {
+                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("Convert ${pickedUris.size} Image(s) to ${targetFmt.label}")
                 }
             }
@@ -555,6 +569,8 @@ fun UtilityToolPanels(
                     enabled = pickedUris.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth().testTag("execute_photo_collage")
                 ) {
+                    Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("Generate Printable Photo PDF")
                 }
             }

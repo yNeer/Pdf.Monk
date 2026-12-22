@@ -30,11 +30,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.MergeType
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.MergeType
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -264,7 +264,7 @@ fun HomeScreen(
             val dockActions = listOf(
                 Triple("Scan", Icons.Rounded.CameraAlt, { onOpenTool(PdfToolType.CAMERA_SCAN) }),
                 Triple("Letter", Icons.Rounded.Draw, { onOpenTool(PdfToolType.LETTER_STUDIO) }),
-                Triple("Merge", Icons.Rounded.MergeType, { onOpenTool(PdfToolType.MERGE) }),
+                Triple("Merge", Icons.AutoMirrored.Rounded.MergeType, { onOpenTool(PdfToolType.MERGE) }),
                 Triple("Import", MonkUiIcons.PdfScroll, onImportPdf)
             )
             Row(

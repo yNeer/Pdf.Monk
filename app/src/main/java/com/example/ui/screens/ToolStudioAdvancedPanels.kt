@@ -28,13 +28,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.LayersClear
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -53,16 +65,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.local.VaultEntity
 import com.example.pdf.PageNumberPosition
 import com.example.pdf.PdfColorTransformMode
+import com.example.pdf.PdfDocumentDetails
+import com.example.pdf.PdfDocumentInspector
 import com.example.pdf.PdfToolType
 import com.example.ui.MainViewModel
 import com.example.ui.ToolUiFeedback
@@ -73,6 +89,8 @@ import com.example.ui.components.MonkPasswordStrengthBar
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.MonkSegmentedSwitch
 import com.example.ui.components.MonkSelectableTile
+import com.example.ui.components.MonkTagBadge
+import com.example.ui.components.PdfToolIcons
 import com.example.ui.components.formatBytes
 import com.example.ui.theme.InfoCobalt
 import com.example.ui.theme.MonkInkDark
@@ -159,14 +177,16 @@ fun AdvancedToolPanels(
                 VaultPdfPickerCard("PDF for Color Mode / Flatten", selectedDoc, documents, onSelectDoc, onImportExternal)
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Select Processing Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("Select Processing Mode (4)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         PdfColorTransformMode.entries.forEach { m ->
+                            val (modeIcon, modeAccent) = PdfToolIcons.forColorMode(m)
                             MonkSelectableTile(
                                 selected = mode == m,
                                 onClick = { mode = m },
                                 title = m.label,
                                 subtitle = m.subtitle,
-                                icon = Icons.Rounded.LayersClear
+                                icon = modeIcon,
+                                accent = modeAccent
                             )
                         }
                     }
@@ -176,6 +196,8 @@ fun AdvancedToolPanels(
                     enabled = selectedDoc != null,
                     modifier = Modifier.fillMaxWidth().testTag("execute_flatten")
                 ) {
+                    Icon(PdfToolIcons.forColorMode(mode).first, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("Apply ${mode.label}")
                 }
             }
@@ -196,6 +218,7 @@ fun AdvancedToolPanels(
                             value = userPwd,
                             onValueChange = { userPwd = it },
                             label = { Text("Open Password (Required)") },
+                            leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -205,6 +228,7 @@ fun AdvancedToolPanels(
                             value = ownerPwd,
                             onValueChange = { ownerPwd = it },
                             label = { Text("Owner Password (Optional)") },
+                            leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -242,6 +266,8 @@ fun AdvancedToolPanels(
                     enabled = selectedDoc != null && userPwd.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().testTag("execute_protect")
                 ) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("Encrypt with AES-128")
                 }
             }
@@ -249,21 +275,43 @@ fun AdvancedToolPanels(
 
         PdfToolType.UNLOCK -> {
             var password by remember { mutableStateOf("") }
+            var showPassword by remember { mutableStateOf(false) }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VaultPdfPickerCard("Locked PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Current PDF Password") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Authorize Decryption", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = { Text("Current PDF Password") },
+                            leadingIcon = { Icon(Icons.Rounded.LockOpen, contentDescription = null) },
+                            trailingIcon = {
+                                IconButton(onClick = { showPassword = !showPassword }) {
+                                    Icon(
+                                        imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (showPassword) "Hide password" else "Show password"
+                                    )
+                                }
+                            },
+                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            "Removes password protection locally after validating your authorized password.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 MonkPrimaryButton(
                     onClick = { selectedDoc?.let { viewModel.runUnlock(it, password) } },
                     enabled = selectedDoc != null && password.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().testTag("execute_unlock")
                 ) {
+                    Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("Decrypt & Remove Lock")
                 }
             }
@@ -298,7 +346,17 @@ fun AdvancedToolPanels(
                         Text("Signature Input Method", style = MaterialTheme.typography.labelLarge)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SignInputMode.entries.forEach { m ->
-                                FilterChip(selected = signMode == m, onClick = { signMode = m }, label = { Text(m.label) })
+                                val chipIcon = when (m) {
+                                    SignInputMode.DRAW -> Icons.Rounded.Draw
+                                    SignInputMode.TYPE -> Icons.Rounded.Keyboard
+                                    SignInputMode.IMAGE -> Icons.Rounded.PhotoLibrary
+                                }
+                                FilterChip(
+                                    selected = signMode == m,
+                                    onClick = { signMode = m },
+                                    leadingIcon = { Icon(chipIcon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                    label = { Text(m.label) }
+                                )
                             }
                         }
                         if (signMode != SignInputMode.IMAGE) {
@@ -427,18 +485,48 @@ fun AdvancedToolPanels(
             var opacity by remember { mutableFloatStateOf(0.28f) }
             var angle by remember { mutableFloatStateOf(40f) }
             var fontSize by remember { mutableFloatStateOf(52f) }
+            val presets = listOf("CONFIDENTIAL", "DRAFT", "APPROVED", "COPY", "SAMPLE")
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VaultPdfPickerCard("PDF to Watermark", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Quick Presets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            presets.forEach { p ->
+                                FilterChip(
+                                    selected = text.equals(p, ignoreCase = true),
+                                    onClick = { text = p },
+                                    leadingIcon = { Icon(Icons.Rounded.WaterDrop, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                    label = { Text(p) }
+                                )
+                            }
+                        }
                         OutlinedTextField(
                             value = text,
                             onValueChange = { text = it },
                             label = { Text("Watermark Text") },
+                            leadingIcon = { Icon(Icons.Rounded.WaterDrop, contentDescription = null) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(88.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White)
+                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = text.ifBlank { "PREVIEW" },
+                                color = Color(0xFF4A4A4A).copy(alpha = opacity.coerceIn(0.12f, 0.85f)),
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.headlineSmall,
+                                modifier = Modifier.graphicsLayer { rotationZ = -angle }
+                            )
+                        }
                         Text("Opacity: ${(opacity * 100).roundToInt()}%")
                         Slider(value = opacity, onValueChange = { opacity = it }, valueRange = 0.10f..0.85f)
                         Text("Angle: ${angle.roundToInt()}°")
@@ -452,6 +540,8 @@ fun AdvancedToolPanels(
                     enabled = selectedDoc != null && text.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().testTag("execute_watermark")
                 ) {
+                    Icon(Icons.Rounded.WaterDrop, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("Stamp Watermark")
                 }
             }
@@ -462,20 +552,32 @@ fun AdvancedToolPanels(
             var position by remember { mutableStateOf(PageNumberPosition.BOTTOM_CENTER) }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VaultPdfPickerCard("Target PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
                             value = headerText,
                             onValueChange = { headerText = it },
-                            label = { Text("Optional Top Header Text") },
+                            label = { Text("Top Header Text (optional)") },
+                            leadingIcon = { Icon(Icons.Rounded.FormatListNumbered, contentDescription = null) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Text("Page Number Placement", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PageNumberPosition.entries.forEach { pos ->
-                                FilterChip(selected = position == pos, onClick = { position = pos }, label = { Text(pos.label) })
+                                FilterChip(
+                                    selected = position == pos,
+                                    onClick = { position = pos },
+                                    leadingIcon = { Icon(Icons.Rounded.FormatListNumbered, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                    label = { Text(pos.label) }
+                                )
                             }
                         }
+                        Text(
+                            "Footer stamps \"Page X of Y\" cleanly at ${position.label.lowercase()} on every page.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 MonkPrimaryButton(
@@ -483,7 +585,9 @@ fun AdvancedToolPanels(
                     enabled = selectedDoc != null,
                     modifier = Modifier.fillMaxWidth().testTag("execute_page_numbers")
                 ) {
-                    Text("Stamp Page Numbers")
+                    Icon(Icons.Rounded.FormatListNumbered, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Stamp Header & Page Numbers")
                 }
             }
         }
@@ -562,6 +666,8 @@ fun AdvancedToolPanels(
                         enabled = effectivePayload.isNotBlank(),
                         modifier = Modifier.weight(0.46f).testTag("execute_qr_png")
                     ) {
+                        Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text("Save PNG")
                     }
                     MonkPrimaryButton(
@@ -569,6 +675,8 @@ fun AdvancedToolPanels(
                         enabled = selectedDoc != null && effectivePayload.isNotBlank(),
                         modifier = Modifier.weight(0.54f).testTag("execute_qr_stamp")
                     ) {
+                        Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text("Stamp onto PDF")
                     }
                 }
@@ -576,8 +684,12 @@ fun AdvancedToolPanels(
         }
 
         PdfToolType.METADATA -> {
+            var details by remember(selectedDoc?.id) { mutableStateOf<PdfDocumentDetails?>(null) }
             LaunchedEffect(selectedDoc?.id) {
-                selectedDoc?.let { viewModel.loadMetadata(it) }
+                selectedDoc?.let {
+                    viewModel.loadMetadata(it)
+                    details = PdfDocumentInspector.inspectDetails(File(it.filePath))
+                }
             }
             var title by remember(feedback.metadata) { mutableStateOf(feedback.metadata?.title.orEmpty()) }
             var author by remember(feedback.metadata) { mutableStateOf(feedback.metadata?.author.orEmpty()) }
@@ -587,26 +699,48 @@ fun AdvancedToolPanels(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VaultPdfPickerCard("Inspect & Edit PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
                 feedback.metadata?.let { meta ->
-                    GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("PDF Internals", style = MaterialTheme.typography.titleSmall)
+                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Rounded.Info, contentDescription = null, tint = InfoCobalt, modifier = Modifier.size(18.dp))
+                                Text("PDF Internals & Inspector", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            }
                             Text("Version: PDF ${meta.pdfVersion}  |  Pages: ${meta.pageCount}  |  Size: ${formatBytes(meta.fileSizeBytes)}", style = MaterialTheme.typography.bodySmall)
                             Text("Page Box: ${meta.pageWidthPt.roundToInt()} x ${meta.pageHeightPt.roundToInt()} pt  |  Encrypted: ${meta.isEncrypted}", style = MaterialTheme.typography.bodySmall)
+                            details?.let { d ->
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    MonkTagBadge(text = "SHA ${d.sha256Short}", accent = InfoCobalt)
+                                    MonkTagBadge(text = "${d.formFieldCount} Forms", accent = MonkOrangePrimary)
+                                    MonkTagBadge(text = "${d.attachments.size} Files", accent = SuccessEmerald)
+                                    if (d.hasOutline) MonkTagBadge(text = "Outline", accent = InfoCobalt)
+                                    if (d.isTagged) MonkTagBadge(text = "Tagged", accent = SuccessEmerald)
+                                }
+                            }
                             if (meta.creator.isNotBlank()) {
                                 Text("Creator: ${meta.creator}", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 }
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = author, onValueChange = { author = it }, label = { Text("Author") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = subject, onValueChange = { subject = it }, label = { Text("Subject") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = keywords, onValueChange = { keywords = it }, label = { Text("Keywords") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Edit Document Info Tags", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = author, onValueChange = { author = it }, label = { Text("Author") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = subject, onValueChange = { subject = it }, label = { Text("Subject") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = keywords, onValueChange = { keywords = it }, label = { Text("Keywords") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                }
                 MonkPrimaryButton(
                     onClick = { selectedDoc?.let { viewModel.runUpdateMetadata(it, title, author, subject, keywords) } },
                     enabled = selectedDoc != null,
                     modifier = Modifier.fillMaxWidth().testTag("execute_metadata_save")
                 ) {
+                    Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("Save Metadata to New PDF")
                 }
             }

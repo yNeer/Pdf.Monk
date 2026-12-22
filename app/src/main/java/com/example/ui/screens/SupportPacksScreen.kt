@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FontDownload
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
@@ -140,7 +140,7 @@ fun SupportPacksScreen(
             val packIcon = when (pack.id) {
                 "unicode_fonts" -> Icons.Rounded.FontDownload
                 "templates_stamps" -> Icons.Rounded.Style
-                else -> Icons.Rounded.MenuBook
+                else -> Icons.AutoMirrored.Rounded.MenuBook
             }
 
             GlassBentoCard(

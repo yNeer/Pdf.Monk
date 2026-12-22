@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -205,7 +206,7 @@ fun PageAnnotationsOverlay(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.StickyNote2,
+                    imageVector = Icons.AutoMirrored.Rounded.StickyNote2,
                     contentDescription = "Open sticky note",
                     tint = Color(0xFF281D18),
                     modifier = Modifier.size(16.dp)
@@ -375,7 +376,7 @@ fun ReaderAnnotationsSidePane(
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.StickyNote2, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.AutoMirrored.Rounded.StickyNote2, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Text("Notes & Highlights (${annotations.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             HorizontalDivider(color = glass.glassBorder)
@@ -411,7 +412,7 @@ fun ReaderAnnotationsSidePane(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (isNote) Icons.Rounded.StickyNote2 else Icons.Rounded.FormatColorFill,
+                                        imageVector = if (isNote) Icons.AutoMirrored.Rounded.StickyNote2 else Icons.Rounded.FormatColorFill,
                                         contentDescription = null,
                                         tint = Color(0xFF281D18),
                                         modifier = Modifier.size(15.dp)

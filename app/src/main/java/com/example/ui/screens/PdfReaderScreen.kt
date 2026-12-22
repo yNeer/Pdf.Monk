@@ -51,6 +51,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.StickyNote2
+import androidx.compose.material.icons.automirrored.rounded.TextSnippet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.Close
@@ -62,9 +64,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.TextSnippet
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -1323,7 +1323,7 @@ fun PdfReaderScreen(
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Properties & Attachments") },
-                                        leadingIcon = { Icon(Icons.Rounded.TextSnippet, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.TextSnippet, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                         onClick = {
                                             overflowOpen = false
                                             propertiesSheetOpen = true
@@ -1336,7 +1336,7 @@ fun PdfReaderScreen(
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Notes & Highlights (${annotations.size})") },
-                                        leadingIcon = { Icon(Icons.Rounded.StickyNote2, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.StickyNote2, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                         onClick = { overflowOpen = false; sideNotesOpen = !sideNotesOpen }
                                     )
                                     DropdownMenuItem(
@@ -1379,7 +1379,7 @@ fun PdfReaderScreen(
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Extract text") },
-                                    leadingIcon = { Icon(Icons.Rounded.TextSnippet, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.TextSnippet, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                     onClick = {
                                         overflowOpen = false
                                         scope.launch {
