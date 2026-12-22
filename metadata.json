@@ -1,6 +1,0 @@
-{
-  "name": "PDF Monk",
-  "description": "All-in-one offline PDF toolkit with orange glassmorphic UI to merge, split, convert, sign, compress, OCR, watermark, and inspect documents.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
