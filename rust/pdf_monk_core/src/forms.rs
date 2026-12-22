@@ -654,6 +654,56 @@ pub fn fill_or_flatten_form(
                 pdict.set("Contents", new_c);
             }
         }
+        // Strip Widget annotations from every page so viewers show baked content without stale boxes.
+        for &pid in &pages {
+            let kept_annots: Option<Vec<Object>> = doc
+                .get_object(pid)
+                .ok()
+                .and_then(|o| o.as_dict().ok())
+                .and_then(|d| d.get(b"Annots").ok())
+                .and_then(|a| doc.dereference(a).ok().map(|(_, o)| o.clone()))
+                .and_then(|o| o.as_array().ok().cloned())
+                .map(|arr| {
+                    arr.into_iter()
+                        .filter(|entry| {
+                            let is_widget = doc
+                                .dereference(entry)
+                                .ok()
+                                .and_then(|(_, o)| o.as_dict().ok())
+                                .and_then(|d| d.get(b"Subtype").ok())
+                                .and_then(|s| s.as_name().ok())
+                                .map(|n| n == b"Widget")
+                                .unwrap_or(false);
+                            !is_widget
+                        })
+                        .collect()
+                });
+            if let Some(kept) = kept_annots {
+                if let Ok(pdict) = doc.get_object_mut(pid).and_then(|o| o.as_dict_mut()) {
+                    if kept.is_empty() {
+                        pdict.remove(b"Annots");
+                    } else {
+                        pdict.set("Annots", Object::Array(kept));
+                    }
+                }
+            }
+        }
+        // Remove /AcroForm/Fields so flattened PDFs report 0 remaining interactive fields.
+        if let Ok(cat_id) = doc.trailer.get(b"Root").and_then(|o| o.as_reference()) {
+            let acro_id_opt = doc
+                .get_object(cat_id)
+                .ok()
+                .and_then(|o| o.as_dict().ok())
+                .and_then(|d| d.get(b"AcroForm").ok())
+                .and_then(|a| a.as_reference().ok());
+            if let Some(acro_id) = acro_id_opt {
+                if let Ok(adict) = doc.get_object_mut(acro_id).and_then(|o| o.as_dict_mut()) {
+                    adict.set("Fields", Object::Array(Vec::new()));
+                }
+            } else if let Ok(cdict) = doc.get_object_mut(cat_id).and_then(|o| o.as_dict_mut()) {
+                cdict.remove(b"AcroForm");
+            }
+        }
     }
 
     doc.compress();
@@ -754,8 +804,7 @@ mod tests {
         .unwrap();
 
         let after_flat = inspect_form_fields_detailed(&flat).unwrap();
-        assert!(after_flat[0].is_read_only);
-        assert!(after_flat[2].is_read_only);
+        assert_eq!(after_flat.len(), 0);
         let text = crate::ops::extract_text_pages(&flat).unwrap();
         assert!(text[0].contains("Aarav Sharma"));
 
