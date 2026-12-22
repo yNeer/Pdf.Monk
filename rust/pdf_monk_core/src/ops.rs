@@ -88,6 +88,10 @@ fn save_doc_atomic(doc: &mut Document, target: &Path) -> Result<u64, MonkCoreErr
     Ok(len)
 }
 
+pub(crate) fn save_doc_atomic_pub(doc: &mut Document, target: &Path) -> Result<u64, MonkCoreError> {
+    save_doc_atomic(doc, target)
+}
+
 /// Generates a clean A4 PDF containing lines of Helvetica text (wraps automatically every page).
 pub fn create_text_pdf_bytes(title: &str, lines: &[&str]) -> Vec<u8> {
     let mut doc = Document::with_version("1.5");

@@ -165,3 +165,57 @@ pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeStampHeaderF
         .map(|n| n as jint)
         .unwrap_or(-1)
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeInspectFormsJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+) -> jstring {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let Ok(fields) = crate::forms::inspect_form_fields_detailed(&inp) else {
+        return std::ptr::null_mut();
+    };
+    let json = serde_json::to_string(&fields).unwrap_or_else(|_| "[]".to_string());
+    env.new_string(json)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeAddFillableFieldsJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    output_path: JString,
+    fields_json: JString,
+) -> jint {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let out = PathBuf::from(jstr_to_string(&mut env, output_path));
+    let json = jstr_to_string(&mut env, fields_json);
+    let Ok(specs) = serde_json::from_str::<Vec<crate::forms::NewFormFieldInput>>(&json) else {
+        return -1;
+    };
+    crate::forms::add_fillable_fields(&inp, &out, &specs)
+        .map(|n| n as jint)
+        .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeFillOrFlattenFormJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    output_path: JString,
+    request_json: JString,
+) -> jint {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let out = PathBuf::from(jstr_to_string(&mut env, output_path));
+    let json = jstr_to_string(&mut env, request_json);
+    let Ok(req) = serde_json::from_str::<crate::forms::FillFormRequest>(&json) else {
+        return -1;
+    };
+    crate::forms::fill_or_flatten_form(&inp, &out, &req)
+        .map(|n| n as jint)
+        .unwrap_or(-1)
+}

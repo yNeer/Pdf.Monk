@@ -11,6 +11,7 @@ use std::os::fd::FromRawFd;
 use std::path::Path;
 
 pub mod credits;
+pub mod forms;
 pub mod ops;
 pub mod vault;
 

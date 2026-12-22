@@ -122,6 +122,75 @@ object PdfMonkCoreBridge {
         }.getOrDefault(-1)
     }
 
+    /**
+     * Prefers Rust's `lopdf` AcroForm inspector when native library is loaded.
+     */
+    fun inspectFormsNative(inputPath: String): List<PdfFormFieldInfo>? {
+        if (!isNativeRustAvailable) return null
+        val json = runCatching { nativeInspectFormsJson(inputPath) }.getOrNull() ?: return null
+        return runCatching {
+            val arr = org.json.JSONArray(json)
+            List(arr.length()) { i ->
+                val o = arr.getJSONObject(i)
+                PdfFormFieldInfo(
+                    name = o.optString("name", "field_${i + 1}"),
+                    isCheckBox = o.optBoolean("is_checkbox", false),
+                    textValue = o.optString("text_value", ""),
+                    isChecked = o.optBoolean("is_checked", false),
+                    isReadOnly = o.optBoolean("is_read_only", false)
+                )
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * Prefers Rust's `lopdf` AcroForm builder with real `/AP` appearance streams when native library is loaded.
+     */
+    fun addFillableFieldsNative(
+        inputPath: String,
+        outputPath: String,
+        specs: List<NewFormFieldSpec>
+    ): Int {
+        if (!isNativeRustAvailable || specs.isEmpty()) return -1
+        val arr = org.json.JSONArray()
+        specs.forEach { s ->
+            arr.put(org.json.JSONObject().apply {
+                put("name", s.name)
+                put("kind", s.kind.name)
+                put("page_index", s.pageIndex)
+                put("norm_x", s.normX.toDouble())
+                put("norm_y", s.normY.toDouble())
+                put("norm_w", s.normW.toDouble())
+                put("norm_h", s.normH.toDouble())
+                put("default_value", s.defaultValue)
+            })
+        }
+        return runCatching {
+            nativeAddFillableFieldsJson(inputPath, outputPath, arr.toString())
+        }.getOrDefault(-1)
+    }
+
+    /**
+     * Prefers Rust's `lopdf` AcroForm filler & flattener when native library is loaded.
+     */
+    fun fillOrFlattenFormNative(
+        inputPath: String,
+        outputPath: String,
+        textValues: Map<String, String>,
+        checkValues: Map<String, Boolean>,
+        flatten: Boolean
+    ): Int {
+        if (!isNativeRustAvailable) return -1
+        val req = org.json.JSONObject().apply {
+            put("text_values", org.json.JSONObject(textValues))
+            put("check_values", org.json.JSONObject(checkValues))
+            put("flatten", flatten)
+        }.toString()
+        return runCatching {
+            nativeFillOrFlattenFormJson(inputPath, outputPath, req)
+        }.getOrDefault(-1)
+    }
+
     @JvmStatic
     private external fun nativeVersion(): String
 
@@ -155,5 +224,22 @@ object PdfMonkCoreBridge {
         inputPath: String,
         outputPath: String,
         specJson: String
+    ): Int
+
+    @JvmStatic
+    private external fun nativeInspectFormsJson(inputPath: String): String?
+
+    @JvmStatic
+    private external fun nativeAddFillableFieldsJson(
+        inputPath: String,
+        outputPath: String,
+        fieldsJson: String
+    ): Int
+
+    @JvmStatic
+    private external fun nativeFillOrFlattenFormJson(
+        inputPath: String,
+        outputPath: String,
+        requestJson: String
     ): Int
 }

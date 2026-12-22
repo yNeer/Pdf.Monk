@@ -93,7 +93,9 @@ data class NewFormFieldSpec(
     val pageIndex: Int,
     val normX: Float,
     val normY: Float,
-    val defaultValue: String = ""
+    val defaultValue: String = "",
+    val normW: Float = if (kind == NewFormFieldKind.DATE) 0.24f else if (kind == NewFormFieldKind.CHECKBOX) 0.045f else 0.34f,
+    val normH: Float = if (kind == NewFormFieldKind.CHECKBOX) 0.032f else 0.042f
 )
 
 class PdfMonkAdvancedEngine(
@@ -461,6 +463,8 @@ class PdfMonkAdvancedEngine(
     }
 
     suspend fun inspectAcroFields(file: File): List<PdfFormFieldInfo> = withContext(Dispatchers.IO) {
+        PdfMonkCoreBridge.inspectFormsNative(file.absolutePath)?.let { return@withContext it }
+
         val doc = PDDocument.load(file)
         val result = mutableListOf<PdfFormFieldInfo>()
         val acroForm = doc.documentCatalog.acroForm
@@ -499,6 +503,17 @@ class PdfMonkAdvancedEngine(
         checkValues: Map<String, Boolean>,
         flatten: Boolean
     ): Int = withContext(Dispatchers.IO) {
+        val rustPages = PdfMonkCoreBridge.fillOrFlattenFormNative(
+            inputPath = sourceFile.absolutePath,
+            outputPath = outputFile.absolutePath,
+            textValues = textValues,
+            checkValues = checkValues,
+            flatten = flatten
+        )
+        if (rustPages >= 0 && outputFile.exists() && outputFile.length() > 0L) {
+            return@withContext rustPages
+        }
+
         val doc = PDDocument.load(sourceFile)
         val acroForm = doc.documentCatalog.acroForm
         if (acroForm != null) {
@@ -530,6 +545,15 @@ class PdfMonkAdvancedEngine(
         specs: List<NewFormFieldSpec>
     ): Int = withContext(Dispatchers.IO) {
         require(specs.isNotEmpty()) { "Add at least one fillable field first." }
+        val rustPages = PdfMonkCoreBridge.addFillableFieldsNative(
+            inputPath = sourceFile.absolutePath,
+            outputPath = outputFile.absolutePath,
+            specs = specs
+        )
+        if (rustPages >= 0 && outputFile.exists() && outputFile.length() > 0L) {
+            return@withContext rustPages
+        }
+
         val doc = PDDocument.load(sourceFile)
         var acroForm = doc.documentCatalog.acroForm
         if (acroForm == null) {
@@ -551,10 +575,11 @@ class PdfMonkAdvancedEngine(
                 NewFormFieldKind.TEXT, NewFormFieldKind.DATE -> {
                     val tf = PDTextField(acroForm)
                     tf.partialName = cleanName
-                    val w = if (spec.kind == NewFormFieldKind.DATE) 120f else 185f
-                    val h = 24f
-                    val x = (box.width - w) * spec.normX.coerceIn(0.05f, 0.92f)
-                    val y = (box.height - h) * (1f - spec.normY.coerceIn(0.08f, 0.92f))
+                    val w = (spec.normW.coerceIn(0.10f, 0.90f) * box.width).coerceAtLeast(64f)
+                    val h = (spec.normH.coerceIn(0.024f, 0.16f) * box.height).coerceAtLeast(20f)
+                    val x = (spec.normX.coerceIn(0f, 0.95f) * box.width).coerceAtMost((box.width - w - 4f).coerceAtLeast(4f))
+                    val topY = (spec.normY.coerceIn(0f, 0.95f) * box.height).coerceAtMost((box.height - h - 4f).coerceAtLeast(4f))
+                    val y = (box.height - topY - h).coerceAtLeast(4f)
                     val widget = tf.widgets.firstOrNull() ?: PDAnnotationWidget().also { tf.widgets = listOf(it) }
                     widget.rectangle = PDRectangle(x, y, w, h)
                     widget.page = page
@@ -570,9 +595,10 @@ class PdfMonkAdvancedEngine(
                 NewFormFieldKind.CHECKBOX -> {
                     val cb = PDCheckBox(acroForm)
                     cb.partialName = cleanName
-                    val size = 18f
-                    val x = (box.width - size) * spec.normX.coerceIn(0.05f, 0.92f)
-                    val y = (box.height - size) * (1f - spec.normY.coerceIn(0.08f, 0.92f))
+                    val size = (spec.normH.coerceIn(0.022f, 0.08f) * box.height).coerceIn(16f, 32f)
+                    val x = (spec.normX.coerceIn(0f, 0.95f) * box.width).coerceAtMost((box.width - size - 4f).coerceAtLeast(4f))
+                    val topY = (spec.normY.coerceIn(0f, 0.95f) * box.height).coerceAtMost((box.height - size - 4f).coerceAtLeast(4f))
+                    val y = (box.height - topY - size).coerceAtLeast(4f)
                     val widget = PDAnnotationWidget()
                     widget.rectangle = PDRectangle(x, y, size, size)
                     widget.page = page

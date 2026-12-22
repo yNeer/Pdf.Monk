@@ -352,131 +352,13 @@ fun UtilityToolPanels(
             }
         }
 
-        PdfToolType.FORMS_STUDIO -> {
-            var builderTab by remember { mutableStateOf(false) }
-            val existingFields = remember(selectedDoc?.id) { mutableStateListOf<PdfFormFieldInfo>() }
-            val textValues = remember(selectedDoc?.id) { mutableStateMapOf<String, String>() }
-            val checkValues = remember(selectedDoc?.id) { mutableStateMapOf<String, Boolean>() }
-            var flattenForm by remember { mutableStateOf(false) }
-
-            val addedFields = remember(selectedDoc?.id) { mutableStateListOf<NewFormFieldSpec>() }
-            var fieldName by remember { mutableStateOf("Applicant_Name") }
-            var fieldKind by remember { mutableStateOf(NewFormFieldKind.TEXT) }
-            var fieldPage by remember { mutableFloatStateOf(0f) }
-            var fieldX by remember { mutableFloatStateOf(0.25f) }
-            var fieldY by remember { mutableFloatStateOf(0.32f) }
-
-            LaunchedEffect(selectedDoc?.id) {
-                existingFields.clear()
-                textValues.clear()
-                checkValues.clear()
-                selectedDoc?.let { doc ->
-                    val found = viewModel.inspectPdfForms(doc)
-                    existingFields.addAll(found)
-                    found.forEach { f ->
-                        if (f.isCheckBox) checkValues[f.name] = f.isChecked
-                        else textValues[f.name] = f.textValue
-                    }
-                    if (found.isEmpty()) builderTab = true
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                VaultPdfPickerCard("Target Form PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !builderTab,
-                        onClick = { builderTab = false },
-                        leadingIcon = { Icon(Icons.Rounded.DynamicForm, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Fill Fields (${existingFields.size})") }
-                    )
-                    FilterChip(
-                        selected = builderTab,
-                        onClick = { builderTab = true },
-                        leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Create Fillable Fields") }
-                    )
-                }
-                if (!builderTab) {
-                    GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (existingFields.isEmpty()) {
-                                Text("No existing AcroForm fields detected in this PDF. Switch to \"Create Fillable Fields\" to add your own.", style = MaterialTheme.typography.bodySmall)
-                            } else {
-                                existingFields.forEach { field ->
-                                    if (field.isCheckBox) {
-                                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text(field.name, modifier = Modifier.weight(1f))
-                                            Checkbox(checked = checkValues[field.name] ?: false, onCheckedChange = { checkValues[field.name] = it })
-                                        }
-                                    } else {
-                                        OutlinedTextField(
-                                            value = textValues[field.name].orEmpty(),
-                                            onValueChange = { textValues[field.name] = it },
-                                            label = { Text(field.name) },
-                                            singleLine = true,
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-                                }
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Flatten filled form (make read-only)")
-                                    Switch(checked = flattenForm, onCheckedChange = { flattenForm = it })
-                                }
-                            }
-                        }
-                    }
-                    MonkPrimaryButton(
-                        onClick = { selectedDoc?.let { viewModel.runFillOrFlattenForms(it, textValues.toMap(), checkValues.toMap(), flattenForm) } },
-                        enabled = selectedDoc != null && existingFields.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().testTag("execute_fill_forms")
-                    ) {
-                        Text(if (flattenForm) "Fill & Flatten Form PDF" else "Save Filled Form PDF")
-                    }
-                } else {
-                    GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = fieldName, onValueChange = { fieldName = it }, label = { Text("Field Name / ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                NewFormFieldKind.entries.forEach { k ->
-                                    FilterChip(selected = fieldKind == k, onClick = { fieldKind = k }, label = { Text(k.label) })
-                                }
-                            }
-                            if ((selectedDoc?.pageCount ?: 1) > 1) {
-                                Text("Page: ${fieldPage.roundToInt() + 1}", style = MaterialTheme.typography.bodySmall)
-                                Slider(value = fieldPage, onValueChange = { fieldPage = it }, valueRange = 0f..(selectedDoc?.pageCount?.minus(1)?.coerceAtLeast(1)?.toFloat() ?: 1f))
-                            }
-                            Text("Placement X: ${(fieldX * 100).roundToInt()}% | Y: ${(fieldY * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall)
-                            Slider(value = fieldX, onValueChange = { fieldX = it }, valueRange = 0.05f..0.85f)
-                            Slider(value = fieldY, onValueChange = { fieldY = it }, valueRange = 0.08f..0.88f)
-                            MonkGlassButton(
-                                onClick = {
-                                    addedFields.add(NewFormFieldSpec(fieldName.trim(), fieldKind, fieldPage.roundToInt(), fieldX, fieldY))
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Queue Field (${addedFields.size})")
-                            }
-                            addedFields.forEachIndexed { idx, spec ->
-                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${idx + 1}. ${spec.name} (${spec.kind.label}, p.${spec.pageIndex + 1})", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                    IconButton(onClick = { addedFields.removeAt(idx) }) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete field", modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    MonkPrimaryButton(
-                        onClick = { selectedDoc?.let { viewModel.runAddFillableFields(it, addedFields.toList()) } },
-                        enabled = selectedDoc != null && addedFields.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().testTag("execute_add_form_fields")
-                    ) {
-                        Text("Embed ${addedFields.size} Fillable Field(s)")
-                    }
-                }
-            }
-        }
+        PdfToolType.FORMS_STUDIO -> FormsStudioPanel(
+            selectedDoc = selectedDoc,
+            documents = documents,
+            onSelectDoc = onSelectDoc,
+            onImportExternal = onImportExternal,
+            viewModel = viewModel
+        )
 
         PdfToolType.IMAGE_CONVERTER -> {
             val pickedUris = remember { mutableStateListOf<Uri>() }
