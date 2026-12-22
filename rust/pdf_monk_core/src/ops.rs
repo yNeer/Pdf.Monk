@@ -852,6 +852,249 @@ pub fn stamp_header_footer_and_numbers(
     Ok(stamped)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WatermarkSpec {
+    pub text: String,
+    #[serde(default = "default_wm_opacity")]
+    pub opacity: f32,
+    #[serde(default = "default_wm_font_size")]
+    pub font_size_pt: f32,
+    #[serde(default = "default_wm_rotation")]
+    pub rotation_deg: f32,
+    #[serde(default = "default_wm_color")]
+    pub color_rgb: [f32; 3],
+}
+
+fn default_wm_opacity() -> f32 {
+    0.22
+}
+fn default_wm_font_size() -> f32 {
+    48.0
+}
+fn default_wm_rotation() -> f32 {
+    42.0
+}
+fn default_wm_color() -> [f32; 3] {
+    [0.85, 0.33, 0.06]
+}
+
+fn escape_pdf_literal(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        let safe = if ch.is_ascii() && (ch as u32) >= 32 { ch } else { ' ' };
+        match safe {
+            '\\' => out.push_str("\\\\"),
+            '(' => out.push_str("\\("),
+            ')' => out.push_str("\\)"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Stamps a rotated, semi-transparent text watermark across every page using pure-Rust `lopdf`.
+pub fn stamp_watermark_to_file(
+    input: &Path,
+    output: &Path,
+    spec: &WatermarkSpec,
+) -> Result<u32, MonkCoreError> {
+    let text = spec.text.trim();
+    if text.is_empty() {
+        return Err(MonkCoreError::PdfParseError);
+    }
+    let mut doc = Document::load(input).map_err(|_| MonkCoreError::PdfParseError)?;
+    let pages: Vec<(u32, ObjectId)> = doc.get_pages().into_iter().collect();
+    if pages.is_empty() {
+        return Err(MonkCoreError::PdfParseError);
+    }
+
+    let font_id = doc.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => "Helvetica-Bold",
+    });
+    let alpha = spec.opacity.clamp(0.05, 1.0);
+    let gs_id = doc.add_object(dictionary! {
+        "Type" => "ExtGState",
+        "ca" => alpha,
+        "CA" => alpha,
+    });
+
+    let font_size = spec.font_size_pt.clamp(12.0, 140.0);
+    let angle_rad = spec.rotation_deg.to_radians();
+    let cos_a = angle_rad.cos();
+    let sin_a = angle_rad.sin();
+    let [r, g, b] = [
+        spec.color_rgb[0].clamp(0.0, 1.0),
+        spec.color_rgb[1].clamp(0.0, 1.0),
+        spec.color_rgb[2].clamp(0.0, 1.0),
+    ];
+    let escaped = escape_pdf_literal(text);
+    let approx_width = (text.chars().count() as f32) * font_size * 0.54;
+
+    let mut stamped = 0u32;
+    for (_, page_id) in pages {
+        stamped += 1;
+        let (pw, ph) = {
+            let mut w = 595.0f32;
+            let mut h = 842.0f32;
+            if let Ok(pdict) = doc.get_object(page_id).and_then(|o| o.as_dict()) {
+                if let Ok(mb) = pdict.get(b"MediaBox").and_then(|o| {
+                    doc.dereference(o)
+                        .and_then(|(_, inner)| inner.as_array().map_err(|_| lopdf::Error::Type))
+                }) {
+                    if mb.len() == 4 {
+                        let x0 = mb[0].as_float().or_else(|_| mb[0].as_i64().map(|v| v as f32)).unwrap_or(0.0);
+                        let y0 = mb[1].as_float().or_else(|_| mb[1].as_i64().map(|v| v as f32)).unwrap_or(0.0);
+                        let x1 = mb[2].as_float().or_else(|_| mb[2].as_i64().map(|v| v as f32)).unwrap_or(595.0);
+                        let y1 = mb[3].as_float().or_else(|_| mb[3].as_i64().map(|v| v as f32)).unwrap_or(842.0);
+                        w = (x1 - x0).abs().max(100.0);
+                        h = (y1 - y0).abs().max(100.0);
+                    }
+                }
+            }
+            (w, h)
+        };
+
+        let tx = (pw * 0.5) - (approx_width * 0.5 * cos_a) + (font_size * 0.25 * sin_a);
+        let ty = (ph * 0.5) - (approx_width * 0.5 * sin_a) - (font_size * 0.25 * cos_a);
+
+        let stream_str = format!(
+            "q\n/GSMonkWM gs\n{r:.3} {g:.3} {b:.3} rg\nBT\n/FMonkWM {font_size:.2} Tf\n{cos_a:.4} {sin_a:.4} {nsin:.4} {cos_a:.4} {tx:.2} {ty:.2} Tm\n({escaped}) Tj\nET\nQ\n",
+            nsin = -sin_a
+        );
+        let stream_id = doc.add_object(Stream::new(dictionary! {}, stream_str.into_bytes()));
+
+        let res_id_opt = doc
+            .get_object(page_id)
+            .ok()
+            .and_then(|o| o.as_dict().ok())
+            .and_then(|d| d.get(b"Resources").ok())
+            .and_then(|r| r.as_reference().ok());
+
+        if let Some(res_id) = res_id_opt {
+            let mut font_dict = doc
+                .get_object(res_id)
+                .ok()
+                .and_then(|o| o.as_dict().ok())
+                .and_then(|d| d.get(b"Font").ok())
+                .and_then(|f| doc.dereference(f).ok().map(|(_, o)| o.clone()))
+                .and_then(|o| o.as_dict().ok().cloned())
+                .unwrap_or_else(lopdf::Dictionary::new);
+            font_dict.set("FMonkWM", Object::Reference(font_id));
+
+            let mut gs_dict = doc
+                .get_object(res_id)
+                .ok()
+                .and_then(|o| o.as_dict().ok())
+                .and_then(|d| d.get(b"ExtGState").ok())
+                .and_then(|f| doc.dereference(f).ok().map(|(_, o)| o.clone()))
+                .and_then(|o| o.as_dict().ok().cloned())
+                .unwrap_or_else(lopdf::Dictionary::new);
+            gs_dict.set("GSMonkWM", Object::Reference(gs_id));
+
+            if let Ok(res_dict) = doc.get_object_mut(res_id).and_then(|o| o.as_dict_mut()) {
+                res_dict.set("Font", Object::Dictionary(font_dict));
+                res_dict.set("ExtGState", Object::Dictionary(gs_dict));
+            }
+        } else if let Ok(pdict) = doc.get_object_mut(page_id).and_then(|o| o.as_dict_mut()) {
+            let mut res_dict = pdict
+                .get(b"Resources")
+                .ok()
+                .and_then(|o| o.as_dict().ok())
+                .cloned()
+                .unwrap_or_else(lopdf::Dictionary::new);
+            let mut font_dict = res_dict
+                .get(b"Font")
+                .ok()
+                .and_then(|o| o.as_dict().ok())
+                .cloned()
+                .unwrap_or_else(lopdf::Dictionary::new);
+            font_dict.set("FMonkWM", Object::Reference(font_id));
+            let mut gs_dict = res_dict
+                .get(b"ExtGState")
+                .ok()
+                .and_then(|o| o.as_dict().ok())
+                .cloned()
+                .unwrap_or_else(lopdf::Dictionary::new);
+            gs_dict.set("GSMonkWM", Object::Reference(gs_id));
+            res_dict.set("Font", Object::Dictionary(font_dict));
+            res_dict.set("ExtGState", Object::Dictionary(gs_dict));
+            pdict.set("Resources", Object::Dictionary(res_dict));
+        }
+
+        if let Ok(pdict) = doc.get_object_mut(page_id).and_then(|o| o.as_dict_mut()) {
+            let new_contents = match pdict.get(b"Contents").ok().cloned() {
+                Some(Object::Array(mut arr)) => {
+                    arr.push(Object::Reference(stream_id));
+                    Object::Array(arr)
+                }
+                Some(existing) => Object::Array(vec![existing, Object::Reference(stream_id)]),
+                None => Object::Reference(stream_id),
+            };
+            pdict.set("Contents", new_contents);
+        }
+    }
+
+    doc.compress();
+    save_doc_atomic(&mut doc, output)?;
+    Ok(stamped)
+}
+
+/// Reorders, duplicates, deletes, or rotates pages according to `order_1based` and optional `rotations_deg`.
+pub fn organize_pages_to_file(
+    input: &Path,
+    output: &Path,
+    order_1based: &[u32],
+    rotations_deg: &[i64],
+) -> Result<u32, MonkCoreError> {
+    if order_1based.is_empty() {
+        return Err(MonkCoreError::PdfParseError);
+    }
+    let mut doc = Document::load(input).map_err(|_| MonkCoreError::PdfParseError)?;
+    let pages_map = doc.get_pages();
+    let max_pages = pages_map.len() as u32;
+    if max_pages == 0 {
+        return Err(MonkCoreError::PdfParseError);
+    }
+
+    let pages_id = doc
+        .catalog()
+        .and_then(|c| c.get(b"Pages"))
+        .and_then(|o| o.as_reference())
+        .map_err(|_| MonkCoreError::PdfParseError)?;
+
+    let mut kids = Vec::with_capacity(order_1based.len());
+    for (idx, &pnum) in order_1based.iter().enumerate() {
+        if pnum == 0 || pnum > max_pages {
+            return Err(MonkCoreError::PdfParseError);
+        }
+        let src_id = *pages_map.get(&pnum).ok_or(MonkCoreError::PdfParseError)?;
+        let mut cloned_obj = doc.get_object(src_id).map_err(|_| MonkCoreError::PdfParseError)?.clone();
+        let rot = rotations_deg.get(idx).copied().unwrap_or(0);
+        if let Ok(dict) = cloned_obj.as_dict_mut() {
+            dict.set("Parent", Object::Reference(pages_id));
+            if rot != 0 {
+                let prev = dict.get(b"Rotate").and_then(|o| o.as_i64()).unwrap_or(0);
+                let next = (prev + rot).rem_euclid(360);
+                dict.set("Rotate", Object::Integer(next));
+            }
+        }
+        let new_page_id = doc.add_object(cloned_obj);
+        kids.push(Object::Reference(new_page_id));
+    }
+
+    if let Ok(pages_dict) = doc.get_object_mut(pages_id).and_then(|o| o.as_dict_mut()) {
+        pages_dict.set("Kids", Object::Array(kids.clone()));
+        pages_dict.set("Count", Object::Integer(kids.len() as i64));
+    }
+
+    doc.prune_objects();
+    doc.compress();
+    save_doc_atomic(&mut doc, output)?;
+    Ok(kids.len() as u32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -961,5 +1204,50 @@ mod tests {
         assert!(parse_page_ranges("0", 5).is_err());
         assert!(parse_page_ranges("4-2", 5).is_err());
         assert!(parse_page_ranges("9", 5).is_err());
+    }
+
+    #[test]
+    fn watermark_and_organize_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("monk_wm_org_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let p1 = dir.join("p1.pdf");
+        let p2 = dir.join("p2.pdf");
+        let src = dir.join("src.pdf");
+        let wm = dir.join("wm.pdf");
+        let org = dir.join("org.pdf");
+
+        create_text_pdf_file("P1", "Alpha Page", &p1).unwrap();
+        create_text_pdf_file("P2", "Beta Page", &p2).unwrap();
+        merge_pdf_files(&[p1, p2], &src).unwrap();
+
+        let stamped = stamp_watermark_to_file(
+            &src,
+            &wm,
+            &WatermarkSpec {
+                text: "CONFIDENTIAL".to_string(),
+                opacity: 0.25,
+                font_size_pt: 44.0,
+                rotation_deg: 40.0,
+                color_rgb: [0.85, 0.33, 0.06],
+            },
+        )
+        .unwrap();
+        assert_eq!(stamped, 2);
+        let wm_texts = extract_text_pages(&wm).unwrap();
+        assert!(wm_texts[0].contains("CONFIDENTIAL"));
+        assert!(wm_texts[1].contains("CONFIDENTIAL"));
+
+        // Reverse order, duplicate page 1, rotate middle page 90°
+        let out_count = organize_pages_to_file(&wm, &org, &[2, 1, 1], &[0, 90, 180]).unwrap();
+        assert_eq!(out_count, 3);
+        let org_texts = extract_text_pages(&org).unwrap();
+        assert_eq!(org_texts.len(), 3);
+        assert!(org_texts[0].contains("Beta Page"));
+        assert!(org_texts[1].contains("Alpha Page"));
+        assert!(org_texts[2].contains("Alpha Page"));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
