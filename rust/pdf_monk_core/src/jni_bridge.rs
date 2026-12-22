@@ -219,3 +219,241 @@ pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeFillOrFlatte
         .map(|n| n as jint)
         .unwrap_or(-1)
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeMergePdfsJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    inputs_json: JString,
+    output_path: JString,
+) -> jint {
+    let json = jstr_to_string(&mut env, inputs_json);
+    let out = PathBuf::from(jstr_to_string(&mut env, output_path));
+    let Ok(paths) = serde_json::from_str::<Vec<String>>(&json) else {
+        return -1;
+    };
+    let bufs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    ops::merge_pdf_files(&bufs, &out)
+        .map(|n| n as jint)
+        .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeExtractPages(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    page_spec: JString,
+    output_path: JString,
+) -> jint {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let spec = jstr_to_string(&mut env, page_spec);
+    let out = PathBuf::from(jstr_to_string(&mut env, output_path));
+    ops::extract_pages_to_file(&inp, &spec, &out)
+        .map(|n| n as jint)
+        .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeDeletePages(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    page_spec: JString,
+    output_path: JString,
+) -> jint {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let spec = jstr_to_string(&mut env, page_spec);
+    let out = PathBuf::from(jstr_to_string(&mut env, output_path));
+    ops::delete_pages_to_file(&inp, &spec, &out)
+        .map(|n| n as jint)
+        .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeSplitEveryNJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    chunk_size: jint,
+    out_dir: JString,
+) -> jstring {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let dir = PathBuf::from(jstr_to_string(&mut env, out_dir));
+    if chunk_size <= 0 {
+        return std::ptr::null_mut();
+    }
+    let Ok(parts) = ops::split_pdf_every_n(&inp, chunk_size as u32, &dir) else {
+        return std::ptr::null_mut();
+    };
+    let strings: Vec<String> = parts
+        .into_iter()
+        .map(|p| p.to_string_lossy().to_string())
+        .collect();
+    let json = serde_json::to_string(&strings).unwrap_or_else(|_| "[]".to_string());
+    env.new_string(json)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeOptimizePdf(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    output_path: JString,
+) -> jni::sys::jlong {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let out = PathBuf::from(jstr_to_string(&mut env, output_path));
+    ops::optimize_pdf_file(&inp, &out)
+        .map(|(_, new_sz)| new_sz as jni::sys::jlong)
+        .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeSetMetadataJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    output_path: JString,
+    meta_json: JString,
+) -> jboolean {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let out = PathBuf::from(jstr_to_string(&mut env, output_path));
+    let json = jstr_to_string(&mut env, meta_json);
+    let Ok(update) = serde_json::from_str::<ops::MetadataUpdate>(&json) else {
+        return JNI_FALSE;
+    };
+    if ops::set_metadata_to_file(&inp, &update, &out).is_ok() {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeExtractTextPagesJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+) -> jstring {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let Ok(pages) = ops::extract_text_pages(&inp) else {
+        return std::ptr::null_mut();
+    };
+    let json = serde_json::to_string(&pages).unwrap_or_else(|_| "[]".to_string());
+    env.new_string(json)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeSearchPdfJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    query: JString,
+    case_sensitive: jboolean,
+    whole_words: jboolean,
+) -> jstring {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let q = jstr_to_string(&mut env, query);
+    let Ok(hits) = ops::search_pdf_file(&inp, &q, case_sensitive == JNI_TRUE, whole_words == JNI_TRUE)
+    else {
+        return std::ptr::null_mut();
+    };
+    let json = serde_json::to_string(&hits).unwrap_or_else(|_| "[]".to_string());
+    env.new_string(json)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeExtractOutlineJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+) -> jstring {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let Ok(entries) = ops::extract_outline(&inp) else {
+        return std::ptr::null_mut();
+    };
+    let json = serde_json::to_string(&entries).unwrap_or_else(|_| "[]".to_string());
+    env.new_string(json)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeCreateTextPdf(
+    mut env: JNIEnv,
+    _class: JClass,
+    title: JString,
+    text: JString,
+    output_path: JString,
+) -> jni::sys::jlong {
+    let t = jstr_to_string(&mut env, title);
+    let body = jstr_to_string(&mut env, text);
+    let out = PathBuf::from(jstr_to_string(&mut env, output_path));
+    ops::create_text_pdf_file(&t, &body, &out)
+        .map(|sz| sz as jni::sys::jlong)
+        .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeStampWatermarkJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    output_path: JString,
+    spec_json: JString,
+) -> jint {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let out = PathBuf::from(jstr_to_string(&mut env, output_path));
+    let json = jstr_to_string(&mut env, spec_json);
+    let Ok(spec) = serde_json::from_str::<ops::WatermarkSpec>(&json) else {
+        return -1;
+    };
+    ops::stamp_watermark_to_file(&inp, &out, &spec)
+        .map(|n| n as jint)
+        .unwrap_or(-1)
+}
+
+#[derive(serde::Deserialize)]
+struct OrganizePagesRequest {
+    order_1based: Vec<u32>,
+    #[serde(default)]
+    rotations_deg: Vec<i64>,
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeOrganizePagesJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    output_path: JString,
+    request_json: JString,
+) -> jint {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let out = PathBuf::from(jstr_to_string(&mut env, output_path));
+    let json = jstr_to_string(&mut env, request_json);
+    let Ok(req) = serde_json::from_str::<OrganizePagesRequest>(&json) else {
+        return -1;
+    };
+    ops::organize_pages_to_file(&inp, &out, &req.order_1based, &req.rotations_deg)
+        .map(|n| n as jint)
+        .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeBlurScore(
+    env: JNIEnv,
+    _class: JClass,
+    image_bytes: JByteArray,
+) -> jni::sys::jfloat {
+    let Ok(bytes) = env.convert_byte_array(&image_bytes) else {
+        return -1.0;
+    };
+    crate::compute_laplacian_blur_score(bytes).unwrap_or(-1.0)
+}
+

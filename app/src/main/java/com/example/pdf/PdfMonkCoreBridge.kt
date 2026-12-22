@@ -191,6 +191,174 @@ object PdfMonkCoreBridge {
         }.getOrDefault(-1)
     }
 
+    /**
+     * Prefers Rust's `lopdf` PDF merger when native library is loaded.
+     */
+    fun mergePdfsNative(inputPaths: List<String>, outputPath: String): Int {
+        if (!isNativeRustAvailable || inputPaths.isEmpty()) return -1
+        val json = org.json.JSONArray(inputPaths).toString()
+        return runCatching { nativeMergePdfsJson(json, outputPath) }.getOrDefault(-1)
+    }
+
+    /**
+     * Prefers Rust's `lopdf` page extractor (`"1,3,5-7"`) when native library is loaded.
+     */
+    fun extractPagesNative(inputPath: String, pageSpec: String, outputPath: String): Int {
+        if (!isNativeRustAvailable) return -1
+        return runCatching { nativeExtractPages(inputPath, pageSpec, outputPath) }.getOrDefault(-1)
+    }
+
+    /**
+     * Prefers Rust's `lopdf` page deleter when native library is loaded.
+     */
+    fun deletePagesNative(inputPath: String, pageSpec: String, outputPath: String): Int {
+        if (!isNativeRustAvailable) return -1
+        return runCatching { nativeDeletePages(inputPath, pageSpec, outputPath) }.getOrDefault(-1)
+    }
+
+    /**
+     * Prefers Rust's `lopdf` fixed-size splitter when native library is loaded.
+     */
+    fun splitEveryNNative(inputPath: String, chunkSize: Int, outDir: String): List<String>? {
+        if (!isNativeRustAvailable || chunkSize <= 0) return null
+        val json = runCatching { nativeSplitEveryNJson(inputPath, chunkSize, outDir) }.getOrNull()
+            ?: return null
+        return runCatching {
+            val arr = org.json.JSONArray(json)
+            List(arr.length()) { i -> arr.getString(i) }
+        }.getOrNull()
+    }
+
+    /**
+     * Prefers Rust's `lopdf` object-pruning & compression optimizer when native library is loaded.
+     * Returns new file size in bytes, or `-1` on fallback.
+     */
+    fun optimizePdfNative(inputPath: String, outputPath: String): Long {
+        if (!isNativeRustAvailable) return -1L
+        return runCatching { nativeOptimizePdf(inputPath, outputPath) }.getOrDefault(-1L)
+    }
+
+    /**
+     * Prefers Rust's `lopdf` metadata writer when native library is loaded.
+     */
+    fun setMetadataNative(
+        inputPath: String,
+        outputPath: String,
+        title: String? = null,
+        author: String? = null,
+        subject: String? = null,
+        keywords: String? = null,
+        creator: String? = null,
+        producer: String? = null
+    ): Boolean {
+        if (!isNativeRustAvailable) return false
+        val json = org.json.JSONObject().apply {
+            if (title != null) put("title", title)
+            if (author != null) put("author", author)
+            if (subject != null) put("subject", subject)
+            if (keywords != null) put("keywords", keywords)
+            if (creator != null) put("creator", creator)
+            if (producer != null) put("producer", producer)
+        }.toString()
+        return runCatching { nativeSetMetadataJson(inputPath, outputPath, json) }.getOrDefault(false)
+    }
+
+    /**
+     * Prefers Rust's `lopdf` per-page text extractor when native library is loaded.
+     */
+    fun extractTextPagesNative(inputPath: String): List<String>? {
+        if (!isNativeRustAvailable) return null
+        val json = runCatching { nativeExtractTextPagesJson(inputPath) }.getOrNull() ?: return null
+        return runCatching {
+            val arr = org.json.JSONArray(json)
+            List(arr.length()) { i -> arr.getString(i) }
+        }.getOrNull()
+    }
+
+    /**
+     * Prefers Rust's `lopdf` PDF search engine when native library is loaded.
+     */
+    fun searchPdfNativeJson(
+        inputPath: String,
+        query: String,
+        caseSensitive: Boolean = false,
+        wholeWords: Boolean = false
+    ): String? {
+        if (!isNativeRustAvailable) return null
+        return runCatching {
+            nativeSearchPdfJson(inputPath, query, caseSensitive, wholeWords)
+        }.getOrNull()
+    }
+
+    /**
+     * Prefers Rust's `lopdf` bookmark/outline extractor when native library is loaded.
+     */
+    fun extractOutlineNativeJson(inputPath: String): String? {
+        if (!isNativeRustAvailable) return null
+        return runCatching { nativeExtractOutlineJson(inputPath) }.getOrNull()
+    }
+
+    /**
+     * Prefers Rust's `lopdf` text PDF generator when native library is loaded.
+     */
+    fun createTextPdfNative(title: String, text: String, outputPath: String): Long {
+        if (!isNativeRustAvailable) return -1L
+        return runCatching { nativeCreateTextPdf(title, text, outputPath) }.getOrDefault(-1L)
+    }
+
+    /**
+     * Prefers Rust's `lopdf` rotated semi-transparent watermark stamper when native library is loaded.
+     */
+    fun stampWatermarkNative(
+        inputPath: String,
+        outputPath: String,
+        text: String,
+        opacity: Float = 0.22f,
+        fontSizePt: Float = 48f,
+        rotationDeg: Float = 42f,
+        colorRgb: Triple<Float, Float, Float> = Triple(0.85f, 0.33f, 0.06f)
+    ): Int {
+        if (!isNativeRustAvailable) return -1
+        val json = org.json.JSONObject().apply {
+            put("text", text)
+            put("opacity", opacity.toDouble())
+            put("font_size_pt", fontSizePt.toDouble())
+            put("rotation_deg", rotationDeg.toDouble())
+            put(
+                "color_rgb",
+                org.json.JSONArray(
+                    listOf(colorRgb.first.toDouble(), colorRgb.second.toDouble(), colorRgb.third.toDouble())
+                )
+            )
+        }.toString()
+        return runCatching { nativeStampWatermarkJson(inputPath, outputPath, json) }.getOrDefault(-1)
+    }
+
+    /**
+     * Prefers Rust's `lopdf` page organizer (reorder/duplicate/delete/rotate) when native library is loaded.
+     */
+    fun organizePagesNative(
+        inputPath: String,
+        outputPath: String,
+        order1Based: List<Int>,
+        rotationsDeg: List<Int> = emptyList()
+    ): Int {
+        if (!isNativeRustAvailable || order1Based.isEmpty()) return -1
+        val req = org.json.JSONObject().apply {
+            put("order_1based", org.json.JSONArray(order1Based))
+            put("rotations_deg", org.json.JSONArray(rotationsDeg))
+        }.toString()
+        return runCatching { nativeOrganizePagesJson(inputPath, outputPath, req) }.getOrDefault(-1)
+    }
+
+    /**
+     * Prefers Rust's Laplacian blur sharpness scorer when native library is loaded.
+     */
+    fun blurScoreNative(imageBytes: ByteArray): Float {
+        if (!isNativeRustAvailable) return -1f
+        return runCatching { nativeBlurScore(imageBytes) }.getOrDefault(-1f)
+    }
+
     @JvmStatic
     private external fun nativeVersion(): String
 
@@ -242,4 +410,48 @@ object PdfMonkCoreBridge {
         outputPath: String,
         requestJson: String
     ): Int
+
+    @JvmStatic
+    private external fun nativeMergePdfsJson(inputsJson: String, outputPath: String): Int
+
+    @JvmStatic
+    private external fun nativeExtractPages(inputPath: String, pageSpec: String, outputPath: String): Int
+
+    @JvmStatic
+    private external fun nativeDeletePages(inputPath: String, pageSpec: String, outputPath: String): Int
+
+    @JvmStatic
+    private external fun nativeSplitEveryNJson(inputPath: String, chunkSize: Int, outDir: String): String?
+
+    @JvmStatic
+    private external fun nativeOptimizePdf(inputPath: String, outputPath: String): Long
+
+    @JvmStatic
+    private external fun nativeSetMetadataJson(inputPath: String, outputPath: String, metaJson: String): Boolean
+
+    @JvmStatic
+    private external fun nativeExtractTextPagesJson(inputPath: String): String?
+
+    @JvmStatic
+    private external fun nativeSearchPdfJson(
+        inputPath: String,
+        query: String,
+        caseSensitive: Boolean,
+        wholeWords: Boolean
+    ): String?
+
+    @JvmStatic
+    private external fun nativeExtractOutlineJson(inputPath: String): String?
+
+    @JvmStatic
+    private external fun nativeCreateTextPdf(title: String, text: String, outputPath: String): Long
+
+    @JvmStatic
+    private external fun nativeStampWatermarkJson(inputPath: String, outputPath: String, specJson: String): Int
+
+    @JvmStatic
+    private external fun nativeOrganizePagesJson(inputPath: String, outputPath: String, requestJson: String): Int
+
+    @JvmStatic
+    private external fun nativeBlurScore(imageBytes: ByteArray): Float
 }

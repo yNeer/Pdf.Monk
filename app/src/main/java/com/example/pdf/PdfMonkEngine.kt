@@ -217,6 +217,15 @@ class PdfMonkEngine(private val context: Context) {
         onProgress: (Float) -> Unit = {}
     ): Int = withContext(Dispatchers.IO) {
         require(sourceFiles.size >= 2) { "Select at least 2 PDF files to merge." }
+        onProgress(0.25f)
+        val rustCount = PdfMonkCoreBridge.mergePdfsNative(
+            inputPaths = sourceFiles.map { it.absolutePath },
+            outputPath = outputFile.absolutePath
+        )
+        if (rustCount > 0) {
+            onProgress(1f)
+            return@withContext rustCount
+        }
         val merger = PDFMergerUtility()
         sourceFiles.forEachIndexed { idx, file ->
             merger.addSource(file)
@@ -261,6 +270,14 @@ class PdfMonkEngine(private val context: Context) {
         baseName: String
     ): List<File> = withContext(Dispatchers.IO) {
         val n = pagesPerFile.coerceAtLeast(1)
+        val rustParts = PdfMonkCoreBridge.splitEveryNNative(
+            inputPath = sourceFile.absolutePath,
+            chunkSize = n,
+            outDir = outputDir.absolutePath
+        )
+        if (!rustParts.isNullOrEmpty()) {
+            return@withContext rustParts.map { File(it) }
+        }
         val doc = PDDocument.load(sourceFile)
         val total = doc.numberOfPages
         val created = mutableListOf<File>()
@@ -288,6 +305,18 @@ class PdfMonkEngine(private val context: Context) {
         evenPages: Boolean,
         outputFile: File
     ): Int = withContext(Dispatchers.IO) {
+        val total = getPageCount(sourceFile)
+        val spec = (1..total)
+            .filter { if (evenPages) it % 2 == 0 else it % 2 == 1 }
+            .joinToString(",")
+        if (spec.isNotEmpty()) {
+            val rustCount = PdfMonkCoreBridge.extractPagesNative(
+                inputPath = sourceFile.absolutePath,
+                pageSpec = spec,
+                outputPath = outputFile.absolutePath
+            )
+            if (rustCount > 0) return@withContext rustCount
+        }
         val doc = PDDocument.load(sourceFile)
         val outDoc = PDDocument()
         for (i in 0 until doc.numberOfPages) {
@@ -316,6 +345,13 @@ class PdfMonkEngine(private val context: Context) {
         outputFile: File
     ): Int = withContext(Dispatchers.IO) {
         require(transforms.isNotEmpty()) { "At least one page must remain." }
+        val rustCount = PdfMonkCoreBridge.organizePagesNative(
+            inputPath = sourceFile.absolutePath,
+            outputPath = outputFile.absolutePath,
+            order1Based = transforms.map { it.originalIndex + 1 },
+            rotationsDeg = transforms.map { it.extraRotationDegrees }
+        )
+        if (rustCount > 0) return@withContext rustCount
         val src = PDDocument.load(sourceFile)
         val out = PDDocument()
         for (item in transforms) {
@@ -491,6 +527,12 @@ class PdfMonkEngine(private val context: Context) {
     }
 
     suspend fun extractText(sourceFile: File, password: String? = null): String = withContext(Dispatchers.IO) {
+        if (password.isNullOrEmpty()) {
+            val rustPages = PdfMonkCoreBridge.extractTextPagesNative(sourceFile.absolutePath)
+            if (rustPages != null) {
+                return@withContext rustPages.joinToString("\n\n")
+            }
+        }
         val doc = if (password.isNullOrEmpty()) PDDocument.load(sourceFile) else PDDocument.load(sourceFile, password)
         val text = PDFTextStripper().getText(doc)
         doc.close()
@@ -505,6 +547,19 @@ class PdfMonkEngine(private val context: Context) {
     ): List<Int> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
+        val rustJson = PdfMonkCoreBridge.searchPdfNativeJson(
+            inputPath = sourceFile.absolutePath,
+            query = trimmed,
+            caseSensitive = caseSensitive,
+            wholeWords = wholeWords
+        )
+        if (rustJson != null) {
+            val parsed = runCatching {
+                val arr = org.json.JSONArray(rustJson)
+                List(arr.length()) { i -> arr.getJSONObject(i).getInt("page_index") }
+            }.getOrNull()
+            if (parsed != null) return@withContext parsed
+        }
         val matches = mutableListOf<Int>()
         PDDocument.load(sourceFile).use { doc ->
             val stripper = PDFTextStripper()
@@ -722,6 +777,15 @@ class PdfMonkEngine(private val context: Context) {
         angleDegrees: Float,
         fontSize: Float
     ): Int = withContext(Dispatchers.IO) {
+        val rustCount = PdfMonkCoreBridge.stampWatermarkNative(
+            inputPath = sourceFile.absolutePath,
+            outputPath = outputFile.absolutePath,
+            text = text,
+            opacity = opacity,
+            fontSizePt = fontSize,
+            rotationDeg = angleDegrees
+        )
+        if (rustCount > 0) return@withContext rustCount
         val doc = PDDocument.load(sourceFile)
         val font = PDType1Font.HELVETICA_BOLD
         val gs = PDExtendedGraphicsState().apply {
@@ -1141,6 +1205,18 @@ class PdfMonkEngine(private val context: Context) {
         subject: String,
         keywords: String
     ): Int = withContext(Dispatchers.IO) {
+        if (PdfMonkCoreBridge.setMetadataNative(
+                inputPath = sourceFile.absolutePath,
+                outputPath = outputFile.absolutePath,
+                title = title,
+                author = author,
+                subject = subject,
+                keywords = keywords,
+                creator = "PDF Monk Studio"
+            )
+        ) {
+            return@withContext getPageCount(outputFile)
+        }
         val doc = PDDocument.load(sourceFile)
         doc.documentInformation.apply {
             this.title = title
