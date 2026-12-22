@@ -1,14 +1,17 @@
-# PDF Monk R8 / ProGuard keep rules for release shrinking
+# PDF Monk R8 / ProGuard keep rules (aggressive shrinking for <15 MB arm64-v8a release APK)
 
 # Preserve JNI bridge entry points called by Rust libpdf_monk_core.so
 -keep class com.example.pdf.PdfMonkCoreBridge {
     native <methods>;
-    public *;
+    public static ** *;
+}
+-keepclassmembers class com.example.pdf.PdfMonkCoreBridge {
+    native <methods>;
 }
 
-# PdfBox-Android (uses reflection for glyph lists / codecs / fonts)
--keep class com.tom_roush.pdfbox.** { *; }
--keep class org.apache.fontbox.** { *; }
+# PdfBox-Android: allow R8 to strip unused classes; only silence optional desktop warnings
+-keep class com.tom_roush.pdfbox.pdmodel.font.PDType1Font { *; }
+-keep class com.tom_roush.pdfbox.android.PDFBoxResourceLoader { *; }
 -dontwarn com.tom_roush.pdfbox.**
 -dontwarn org.apache.fontbox.**
 -dontwarn org.bouncycastle.**
@@ -47,6 +50,6 @@
 -dontwarn org.xml.**
 -dontwarn com.google.zxing.**
 
-# Compact stack trace line numbers
+# Compact stack trace metadata
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
