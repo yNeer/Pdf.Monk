@@ -565,6 +565,289 @@ fn read_string(doc: &Document, obj: &Object) -> String {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HeaderFooterSpec {
+    #[serde(default = "default_true")]
+    pub header_enabled: bool,
+    #[serde(default)]
+    pub header_text: String,
+    #[serde(default = "default_left")]
+    pub header_alignment: String,
+    #[serde(default)]
+    pub show_header_divider: bool,
+    #[serde(default)]
+    pub footer_enabled: bool,
+    #[serde(default)]
+    pub footer_text: String,
+    #[serde(default = "default_left")]
+    pub footer_alignment: String,
+    #[serde(default)]
+    pub show_footer_divider: bool,
+    #[serde(default = "default_true")]
+    pub page_numbers_enabled: bool,
+    #[serde(default = "default_bottom_center")]
+    pub number_position: String,
+    #[serde(default = "default_page_x_of_y")]
+    pub number_format: String,
+    #[serde(default = "default_one")]
+    pub start_number: u32,
+    #[serde(default)]
+    pub skip_first_page: bool,
+    #[serde(default = "default_font_size")]
+    pub font_size_pt: f32,
+    #[serde(default = "default_margin")]
+    pub margin_pt: f32,
+    #[serde(default = "default_body_rgb")]
+    pub color_rgb: [f32; 3],
+    #[serde(default = "default_accent_rgb")]
+    pub accent_rgb: [f32; 3],
+}
+
+fn default_true() -> bool { true }
+fn default_one() -> u32 { 1 }
+fn default_font_size() -> f32 { 10.0 }
+fn default_margin() -> f32 { 24.0 }
+fn default_left() -> String { "LEFT".to_string() }
+fn default_bottom_center() -> String { "BOTTOM_CENTER".to_string() }
+fn default_page_x_of_y() -> String { "PAGE_X_OF_Y".to_string() }
+fn default_body_rgb() -> [f32; 3] { [0.28, 0.22, 0.18] }
+fn default_accent_rgb() -> [f32; 3] { [0.85, 0.33, 0.06] }
+
+fn approx_helvetica_width(text: &str, size: f32) -> f32 {
+    text.chars()
+        .map(|c| match c {
+            'i' | 'l' | 'I' | '.' | ',' | ':' | ';' | '!' | ' ' => 0.28,
+            'm' | 'w' | 'M' | 'W' => 0.80,
+            'A'..='Z' => 0.65,
+            _ => 0.52,
+        })
+        .sum::<f32>()
+        * size
+}
+
+fn format_page_label(fmt: &str, num: u32, total: u32) -> String {
+    match fmt.to_ascii_uppercase().as_str() {
+        "X_SLASH_Y" => format!("{num} / {total}"),
+        "PAGE_X" => format!("Page {num}"),
+        "X_ONLY" => format!("{num}"),
+        _ => format!("Page {num} of {total}"),
+    }
+}
+
+fn resolve_band_tokens(raw: &str, base_name: &str, page_num: u32, total: u32) -> String {
+    raw.replace("{file}", base_name)
+        .replace("{FILE}", base_name)
+        .replace("{page}", &page_num.to_string())
+        .replace("{PAGE}", &page_num.to_string())
+        .replace("{total}", &total.to_string())
+        .replace("{TOTAL}", &total.to_string())
+        .chars()
+        .filter(|c| c.is_ascii() && !c.is_ascii_control())
+        .collect()
+}
+
+fn page_media_box(doc: &Document, page_id: ObjectId) -> (f32, f32) {
+    let to_f32 = |o: &Object| -> Option<f32> {
+        match o {
+            Object::Real(v) => Some(*v),
+            Object::Integer(v) => Some(*v as f32),
+            _ => None,
+        }
+    };
+    if let Ok(dict) = doc.get_object(page_id).and_then(|o| o.as_dict()) {
+        if let Ok(mb) = dict.get(b"MediaBox").and_then(|o| o.as_array()) {
+            if mb.len() == 4 {
+                let x0 = to_f32(&mb[0]).unwrap_or(0.0);
+                let y0 = to_f32(&mb[1]).unwrap_or(0.0);
+                let x1 = to_f32(&mb[2]).unwrap_or(595.0);
+                let y1 = to_f32(&mb[3]).unwrap_or(842.0);
+                return ((x1 - x0).abs().max(100.0), (y1 - y0).abs().max(100.0));
+            }
+        }
+    }
+    (595.0, 842.0)
+}
+
+fn aligned_x(align: &str, width: f32, text_w: f32, margin: f32) -> f32 {
+    match align.to_ascii_uppercase().as_str() {
+        "CENTER" => (width - text_w) / 2.0,
+        "RIGHT" => (width - text_w - margin).max(margin),
+        _ => margin,
+    }
+}
+
+/// Pure-Rust Header, Footer, hairline divider, and Page Number stamper (`lopdf`).
+/// Uses atomic temp-file + fsync + rename save so the target PDF is never corrupted.
+pub fn stamp_header_footer_and_numbers(
+    input: &Path,
+    output: &Path,
+    spec: &HeaderFooterSpec,
+) -> Result<u32, MonkCoreError> {
+    let mut doc = Document::load(input).map_err(|_| MonkCoreError::PdfParseError)?;
+    let pages: Vec<(u32, ObjectId)> = doc.get_pages().into_iter().collect();
+    let total = pages.len() as u32;
+    let start_num = spec.start_number.max(1);
+    let font_size = spec.font_size_pt.clamp(6.0, 20.0);
+    let band_size = (font_size - 0.5).clamp(6.0, 18.0);
+    let margin = spec.margin_pt.clamp(12.0, 72.0);
+    let displayed_total = if spec.skip_first_page {
+        start_num + total.saturating_sub(2)
+    } else {
+        start_num + total.saturating_sub(1)
+    };
+    let base_name = input
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Document");
+
+    let font_id = doc.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => "Helvetica",
+    });
+
+    let mut stamped = 0u32;
+    for (idx, (_pnum, page_id)) in pages.iter().enumerate() {
+        if spec.skip_first_page && idx == 0 {
+            continue;
+        }
+        stamped += 1;
+        let page_num = start_num + if spec.skip_first_page { (idx - 1) as u32 } else { idx as u32 };
+        let (pw, ph) = page_media_box(&doc, *page_id);
+        let mut ops: Vec<Operation> = vec![Operation::new("q", vec![])];
+
+        if spec.header_enabled && spec.show_header_divider && !spec.header_text.trim().is_empty() {
+            let line_y = ph - margin - 6.0;
+            ops.push(Operation::new("RG", vec![0.75.into(), 0.70.into(), 0.66.into()]));
+            ops.push(Operation::new("w", vec![0.6.into()]));
+            ops.push(Operation::new("m", vec![margin.into(), line_y.into()]));
+            ops.push(Operation::new("l", vec![(pw - margin).into(), line_y.into()]));
+            ops.push(Operation::new("S", vec![]));
+        }
+
+        if spec.footer_enabled && spec.show_footer_divider && !spec.footer_text.trim().is_empty() {
+            let line_y = margin + band_size + 4.0;
+            ops.push(Operation::new("RG", vec![0.75.into(), 0.70.into(), 0.66.into()]));
+            ops.push(Operation::new("w", vec![0.6.into()]));
+            ops.push(Operation::new("m", vec![margin.into(), line_y.into()]));
+            ops.push(Operation::new("l", vec![(pw - margin).into(), line_y.into()]));
+            ops.push(Operation::new("S", vec![]));
+        }
+
+        if spec.header_enabled && !spec.header_text.trim().is_empty() {
+            let text = resolve_band_tokens(spec.header_text.trim(), base_name, page_num, displayed_total);
+            if !text.is_empty() {
+                let tw = approx_helvetica_width(&text, band_size);
+                let x = aligned_x(&spec.header_alignment, pw, tw, margin);
+                let [r, g, b] = spec.accent_rgb;
+                ops.push(Operation::new("BT", vec![]));
+                ops.push(Operation::new("Tf", vec!["FMonkHF".into(), band_size.into()]));
+                ops.push(Operation::new("rg", vec![r.into(), g.into(), b.into()]));
+                ops.push(Operation::new("Td", vec![x.into(), (ph - margin).into()]));
+                ops.push(Operation::new("Tj", vec![Object::string_literal(text.as_str())]));
+                ops.push(Operation::new("ET", vec![]));
+            }
+        }
+
+        if spec.footer_enabled && !spec.footer_text.trim().is_empty() {
+            let text = resolve_band_tokens(spec.footer_text.trim(), base_name, page_num, displayed_total);
+            if !text.is_empty() {
+                let tw = approx_helvetica_width(&text, band_size);
+                let x = aligned_x(&spec.footer_alignment, pw, tw, margin);
+                let [r, g, b] = spec.color_rgb;
+                ops.push(Operation::new("BT", vec![]));
+                ops.push(Operation::new("Tf", vec!["FMonkHF".into(), band_size.into()]));
+                ops.push(Operation::new("rg", vec![r.into(), g.into(), b.into()]));
+                ops.push(Operation::new("Td", vec![x.into(), margin.into()]));
+                ops.push(Operation::new("Tj", vec![Object::string_literal(text.as_str())]));
+                ops.push(Operation::new("ET", vec![]));
+            }
+        }
+
+        if spec.page_numbers_enabled {
+            let label = format_page_label(&spec.number_format, page_num, displayed_total);
+            let lw = approx_helvetica_width(&label, font_size);
+            let (px, py) = match spec.number_position.to_ascii_uppercase().as_str() {
+                "TOP_LEFT" => (margin, ph - margin),
+                "TOP_CENTER" => ((pw - lw) / 2.0, ph - margin),
+                "TOP_RIGHT" => ((pw - lw - margin).max(margin), ph - margin),
+                "BOTTOM_LEFT" => (margin, margin),
+                "BOTTOM_RIGHT" => ((pw - lw - margin).max(margin), margin),
+                _ => ((pw - lw) / 2.0, margin),
+            };
+            let [r, g, b] = spec.color_rgb;
+            ops.push(Operation::new("BT", vec![]));
+            ops.push(Operation::new("Tf", vec!["FMonkHF".into(), font_size.into()]));
+            ops.push(Operation::new("rg", vec![r.into(), g.into(), b.into()]));
+            ops.push(Operation::new("Td", vec![px.into(), py.into()]));
+            ops.push(Operation::new("Tj", vec![Object::string_literal(label.as_str())]));
+            ops.push(Operation::new("ET", vec![]));
+        }
+
+        ops.push(Operation::new("Q", vec![]));
+        let stream_id = doc.add_object(Stream::new(
+            dictionary! {},
+            Content { operations: ops }.encode().unwrap_or_default(),
+        ));
+
+        // Attach /FMonkHF font to page Resources safely (preserving existing fonts)
+        let res_id_opt = doc
+            .get_object(*page_id)
+            .ok()
+            .and_then(|o| o.as_dict().ok())
+            .and_then(|d| d.get(b"Resources").ok())
+            .and_then(|r| r.as_reference().ok());
+
+        if let Some(res_id) = res_id_opt {
+            let mut font_dict = doc
+                .get_object(res_id)
+                .ok()
+                .and_then(|o| o.as_dict().ok())
+                .and_then(|d| d.get(b"Font").ok())
+                .and_then(|f| doc.dereference(f).ok().map(|(_, o)| o.clone()))
+                .and_then(|o| o.as_dict().ok().cloned())
+                .unwrap_or_else(lopdf::Dictionary::new);
+            font_dict.set("FMonkHF", Object::Reference(font_id));
+            if let Ok(res_dict) = doc.get_object_mut(res_id).and_then(|o| o.as_dict_mut()) {
+                res_dict.set("Font", Object::Dictionary(font_dict));
+            }
+        } else if let Ok(pdict) = doc.get_object_mut(*page_id).and_then(|o| o.as_dict_mut()) {
+            let mut res_dict = pdict
+                .get(b"Resources")
+                .ok()
+                .and_then(|o| o.as_dict().ok())
+                .cloned()
+                .unwrap_or_else(lopdf::Dictionary::new);
+            let mut font_dict = res_dict
+                .get(b"Font")
+                .ok()
+                .and_then(|o| o.as_dict().ok())
+                .cloned()
+                .unwrap_or_else(lopdf::Dictionary::new);
+            font_dict.set("FMonkHF", Object::Reference(font_id));
+            res_dict.set("Font", Object::Dictionary(font_dict));
+            pdict.set("Resources", Object::Dictionary(res_dict));
+        }
+
+        // Append overlay stream to page /Contents
+        if let Ok(pdict) = doc.get_object_mut(*page_id).and_then(|o| o.as_dict_mut()) {
+            let new_contents = match pdict.get(b"Contents").ok().cloned() {
+                Some(Object::Array(mut arr)) => {
+                    arr.push(Object::Reference(stream_id));
+                    Object::Array(arr)
+                }
+                Some(existing) => Object::Array(vec![existing, Object::Reference(stream_id)]),
+                None => Object::Reference(stream_id),
+            };
+            pdict.set("Contents", new_contents);
+        }
+    }
+
+    doc.compress();
+    save_doc_atomic(&mut doc, output)?;
+    Ok(stamped)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,6 +898,55 @@ mod tests {
         let details = crate::inspect_pdf_bytes(fs::read(&merged).unwrap()).unwrap();
         assert_eq!(details.title, "Merged Title");
         assert_eq!(details.author, "Rust Author");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stamp_header_footer_adds_header_footer_skip_cover_and_numbers() {
+        let dir = std::env::temp_dir().join(format!("monk_hf_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let p1 = dir.join("p1.pdf");
+        let p2 = dir.join("p2.pdf");
+        let p3 = dir.join("p3.pdf");
+        let src = dir.join("src.pdf");
+        let out = dir.join("out.pdf");
+
+        create_text_pdf_file("Cover", "Cover Page", &p1).unwrap();
+        create_text_pdf_file("Body1", "Body One", &p2).unwrap();
+        create_text_pdf_file("Body2", "Body Two", &p3).unwrap();
+        merge_pdf_files(&[p1, p2, p3], &src).unwrap();
+
+        let spec = HeaderFooterSpec {
+            header_enabled: true,
+            header_text: "CONFIDENTIAL".to_string(),
+            header_alignment: "RIGHT".to_string(),
+            show_header_divider: true,
+            footer_enabled: true,
+            footer_text: "Internal Copy".to_string(),
+            footer_alignment: "LEFT".to_string(),
+            show_footer_divider: true,
+            page_numbers_enabled: true,
+            number_position: "BOTTOM_RIGHT".to_string(),
+            number_format: "X_SLASH_Y".to_string(),
+            start_number: 5,
+            skip_first_page: true,
+            font_size_pt: 10.0,
+            margin_pt: 24.0,
+            color_rgb: [0.28, 0.22, 0.18],
+            accent_rgb: [0.85, 0.33, 0.06],
+        };
+
+        let stamped = stamp_header_footer_and_numbers(&src, &out, &spec).unwrap();
+        assert_eq!(stamped, 2);
+        let texts = extract_text_pages(&out).unwrap();
+        assert!(!texts[0].contains("CONFIDENTIAL"));
+        assert!(texts[1].contains("CONFIDENTIAL"));
+        assert!(texts[1].contains("Internal Copy"));
+        assert!(texts[1].contains("5 / 6"));
+        assert!(texts[2].contains("6 / 6"));
 
         let _ = fs::remove_dir_all(&dir);
     }

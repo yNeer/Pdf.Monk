@@ -76,10 +76,53 @@ enum class ImageOrientationMode(val label: String) {
 }
 
 enum class PageNumberPosition(val label: String) {
+    TOP_LEFT("Top Left"),
+    TOP_CENTER("Top Center"),
+    TOP_RIGHT("Top Right"),
+    BOTTOM_LEFT("Bottom Left"),
     BOTTOM_CENTER("Bottom Center"),
-    BOTTOM_RIGHT("Bottom Right"),
-    TOP_RIGHT("Top Right")
+    BOTTOM_RIGHT("Bottom Right")
 }
+
+enum class BandAlignment(val label: String) {
+    LEFT("Left"),
+    CENTER("Center"),
+    RIGHT("Right")
+}
+
+enum class PageNumberFormat(val label: String) {
+    PAGE_X_OF_Y("Page X of Y"),
+    X_SLASH_Y("X / Y"),
+    PAGE_X("Page X"),
+    X_ONLY("X");
+
+    fun format(number: Int, total: Int): String = when (this) {
+        PAGE_X_OF_Y -> "Page $number of $total"
+        X_SLASH_Y -> "$number / $total"
+        PAGE_X -> "Page $number"
+        X_ONLY -> "$number"
+    }
+}
+
+data class HeaderFooterOptions(
+    val headerEnabled: Boolean = true,
+    val headerText: String = "",
+    val headerAlignment: BandAlignment = BandAlignment.LEFT,
+    val showHeaderDivider: Boolean = false,
+    val footerEnabled: Boolean = false,
+    val footerText: String = "",
+    val footerAlignment: BandAlignment = BandAlignment.LEFT,
+    val showFooterDivider: Boolean = false,
+    val pageNumbersEnabled: Boolean = true,
+    val numberPosition: PageNumberPosition = PageNumberPosition.BOTTOM_CENTER,
+    val numberFormat: PageNumberFormat = PageNumberFormat.PAGE_X_OF_Y,
+    val startNumber: Int = 1,
+    val skipFirstPage: Boolean = false,
+    val fontSizePt: Float = 10f,
+    val marginPt: Float = 24f,
+    val colorRgb: Triple<Float, Float, Float> = Triple(0.28f, 0.22f, 0.18f),
+    val accentRgb: Triple<Float, Float, Float> = Triple(0.85f, 0.33f, 0.06f)
+)
 
 data class PdfMetadataInfo(
     val pageCount: Int,
@@ -712,40 +755,151 @@ class PdfMonkEngine(private val context: Context) {
         outputFile: File,
         headerText: String,
         position: PageNumberPosition
+    ): Int = stampHeaderFooterAndNumbers(
+        sourceFile = sourceFile,
+        outputFile = outputFile,
+        options = HeaderFooterOptions(
+            headerEnabled = headerText.isNotBlank(),
+            headerText = headerText,
+            pageNumbersEnabled = true,
+            numberPosition = position
+        )
+    )
+
+    /**
+     * Stamps custom Header, Footer, optional hairline dividers, and formatted Page Numbers
+     * across PDF pages with full alignment, start-number, skip-cover, margin, size, and color control.
+     */
+    suspend fun stampHeaderFooterAndNumbers(
+        sourceFile: File,
+        outputFile: File,
+        options: HeaderFooterOptions
     ): Int = withContext(Dispatchers.IO) {
+        val rustStamped = PdfMonkCoreBridge.stampHeaderFooterNative(
+            inputPath = sourceFile.absolutePath,
+            outputPath = outputFile.absolutePath,
+            options = options
+        )
+        if (rustStamped >= 0 && outputFile.exists() && outputFile.length() > 0L) {
+            return@withContext rustStamped
+        }
+
         val doc = PDDocument.load(sourceFile)
         val total = doc.numberOfPages
         val font = PDType1Font.HELVETICA
-        doc.pages.forEachIndexed { idx, page ->
-            val box = page.mediaBox
-            val label = "Page ${idx + 1} of $total"
-            val labelWidth = font.getStringWidth(label) / 1000f * 10.5f
-            val (x, y) = when (position) {
-                PageNumberPosition.BOTTOM_CENTER -> (box.width - labelWidth) / 2f to 22f
-                PageNumberPosition.BOTTOM_RIGHT -> (box.width - labelWidth - 32f) to 22f
-                PageNumberPosition.TOP_RIGHT -> (box.width - labelWidth - 32f) to (box.height - 26f)
-            }
-            PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
-                cs.beginText()
-                cs.setFont(font, 10.5f)
-                cs.setNonStrokingColor(0.28f, 0.22f, 0.18f)
-                cs.newLineAtOffset(x, y)
-                cs.showText(label)
-                cs.endText()
+        val startNum = options.startNumber.coerceAtLeast(1)
+        val fontSize = options.fontSizePt.coerceIn(6f, 20f)
+        val bandSize = (fontSize - 0.5f).coerceIn(6f, 18f)
+        val sideMargin = options.marginPt.coerceIn(12f, 72f)
+        val edgeY = options.marginPt.coerceIn(12f, 72f)
+        val displayedTotal = if (options.skipFirstPage) {
+            (startNum + (total - 2).coerceAtLeast(0))
+        } else {
+            (startNum + (total - 1).coerceAtLeast(0))
+        }
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
+            .format(java.util.Date())
+        val baseName = sourceFile.nameWithoutExtension
+        val (nr, ng, nb) = options.colorRgb
+        val (hr, hg, hb) = options.accentRgb
 
-                if (headerText.isNotBlank()) {
+        fun resolveTokens(raw: String, pageNum: Int): String = raw
+            .replace("{date}", today, ignoreCase = true)
+            .replace("{file}", baseName, ignoreCase = true)
+            .replace("{page}", pageNum.toString(), ignoreCase = true)
+            .replace("{total}", displayedTotal.toString(), ignoreCase = true)
+            .filter { it.code in 32..126 }
+
+        var stamped = 0
+        doc.pages.forEachIndexed { idx, page ->
+            if (options.skipFirstPage && idx == 0) return@forEachIndexed
+            stamped++
+            val box = page.mediaBox
+            val pageNum = startNum + (if (options.skipFirstPage) idx - 1 else idx)
+
+            PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+                // 1. Optional Header divider line
+                if (options.headerEnabled && options.showHeaderDivider && options.headerText.isNotBlank()) {
+                    val lineY = box.height - edgeY - 6f
+                    cs.setStrokingColor(0.75f, 0.70f, 0.66f)
+                    cs.setLineWidth(0.6f)
+                    cs.moveTo(sideMargin, lineY)
+                    cs.lineTo(box.width - sideMargin, lineY)
+                    cs.stroke()
+                }
+
+                // 2. Optional Footer divider line
+                if (options.footerEnabled && options.showFooterDivider && options.footerText.isNotBlank()) {
+                    val lineY = edgeY + bandSize + 4f
+                    cs.setStrokingColor(0.75f, 0.70f, 0.66f)
+                    cs.setLineWidth(0.6f)
+                    cs.moveTo(sideMargin, lineY)
+                    cs.lineTo(box.width - sideMargin, lineY)
+                    cs.stroke()
+                }
+
+                // 3. Header Text
+                if (options.headerEnabled && options.headerText.isNotBlank()) {
+                    val cleanHeader = resolveTokens(options.headerText, pageNum)
+                    if (cleanHeader.isNotBlank()) {
+                        val hw = font.getStringWidth(cleanHeader) / 1000f * bandSize
+                        val hx = when (options.headerAlignment) {
+                            BandAlignment.LEFT -> sideMargin
+                            BandAlignment.CENTER -> (box.width - hw) / 2f
+                            BandAlignment.RIGHT -> (box.width - hw - sideMargin).coerceAtLeast(sideMargin)
+                        }
+                        cs.beginText()
+                        cs.setFont(font, bandSize)
+                        cs.setNonStrokingColor(hr, hg, hb)
+                        cs.newLineAtOffset(hx, box.height - edgeY)
+                        cs.showText(cleanHeader)
+                        cs.endText()
+                    }
+                }
+
+                // 4. Footer Text
+                if (options.footerEnabled && options.footerText.isNotBlank()) {
+                    val cleanFooter = resolveTokens(options.footerText, pageNum)
+                    if (cleanFooter.isNotBlank()) {
+                        val fw = font.getStringWidth(cleanFooter) / 1000f * bandSize
+                        val fx = when (options.footerAlignment) {
+                            BandAlignment.LEFT -> sideMargin
+                            BandAlignment.CENTER -> (box.width - fw) / 2f
+                            BandAlignment.RIGHT -> (box.width - fw - sideMargin).coerceAtLeast(sideMargin)
+                        }
+                        cs.beginText()
+                        cs.setFont(font, bandSize)
+                        cs.setNonStrokingColor(nr, ng, nb)
+                        cs.newLineAtOffset(fx, edgeY)
+                        cs.showText(cleanFooter)
+                        cs.endText()
+                    }
+                }
+
+                // 5. Page Numbers
+                if (options.pageNumbersEnabled) {
+                    val label = options.numberFormat.format(pageNum, displayedTotal)
+                    val lw = font.getStringWidth(label) / 1000f * fontSize
+                    val (px, py) = when (options.numberPosition) {
+                        PageNumberPosition.TOP_LEFT -> sideMargin to (box.height - edgeY)
+                        PageNumberPosition.TOP_CENTER -> (box.width - lw) / 2f to (box.height - edgeY)
+                        PageNumberPosition.TOP_RIGHT -> (box.width - lw - sideMargin).coerceAtLeast(sideMargin) to (box.height - edgeY)
+                        PageNumberPosition.BOTTOM_LEFT -> sideMargin to edgeY
+                        PageNumberPosition.BOTTOM_CENTER -> (box.width - lw) / 2f to edgeY
+                        PageNumberPosition.BOTTOM_RIGHT -> (box.width - lw - sideMargin).coerceAtLeast(sideMargin) to edgeY
+                    }
                     cs.beginText()
-                    cs.setFont(font, 9.5f)
-                    cs.setNonStrokingColor(0.85f, 0.33f, 0.06f)
-                    cs.newLineAtOffset(32f, box.height - 26f)
-                    cs.showText(headerText)
+                    cs.setFont(font, fontSize)
+                    cs.setNonStrokingColor(nr, ng, nb)
+                    cs.newLineAtOffset(px, py)
+                    cs.showText(label)
                     cs.endText()
                 }
             }
         }
         doc.save(outputFile)
         doc.close()
-        total
+        stamped
     }
 
     suspend fun stampBitmapOnPage(

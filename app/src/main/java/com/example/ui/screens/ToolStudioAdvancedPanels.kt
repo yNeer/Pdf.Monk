@@ -547,50 +547,13 @@ fun AdvancedToolPanels(
             }
         }
 
-        PdfToolType.PAGE_NUMBERS -> {
-            var headerText by remember { mutableStateOf("PDF Monk Verified") }
-            var position by remember { mutableStateOf(PageNumberPosition.BOTTOM_CENTER) }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                VaultPdfPickerCard("Target PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = headerText,
-                            onValueChange = { headerText = it },
-                            label = { Text("Top Header Text (optional)") },
-                            leadingIcon = { Icon(Icons.Rounded.FormatListNumbered, contentDescription = null) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text("Page Number Placement", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PageNumberPosition.entries.forEach { pos ->
-                                FilterChip(
-                                    selected = position == pos,
-                                    onClick = { position = pos },
-                                    leadingIcon = { Icon(Icons.Rounded.FormatListNumbered, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                                    label = { Text(pos.label) }
-                                )
-                            }
-                        }
-                        Text(
-                            "Footer stamps \"Page X of Y\" cleanly at ${position.label.lowercase()} on every page.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                MonkPrimaryButton(
-                    onClick = { selectedDoc?.let { viewModel.runPageNumbers(it, headerText, position) } },
-                    enabled = selectedDoc != null,
-                    modifier = Modifier.fillMaxWidth().testTag("execute_page_numbers")
-                ) {
-                    Icon(Icons.Rounded.FormatListNumbered, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Stamp Header & Page Numbers")
-                }
-            }
-        }
+        PdfToolType.PAGE_NUMBERS -> HeaderFooterStudioPanel(
+            selectedDoc = selectedDoc,
+            documents = documents,
+            onSelectDoc = onSelectDoc,
+            onImportExternal = onImportExternal,
+            viewModel = viewModel
+        )
 
         PdfToolType.QR_STAMP -> {
             var upiMode by remember { mutableStateOf(false) }

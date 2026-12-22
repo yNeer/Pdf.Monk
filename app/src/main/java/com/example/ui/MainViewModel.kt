@@ -37,6 +37,7 @@ import com.example.pdf.ImageMarginMode
 import com.example.pdf.ImageOrientationMode
 import com.example.pdf.ImageTargetFormat
 import com.example.pdf.NewFormFieldSpec
+import com.example.pdf.HeaderFooterOptions
 import com.example.pdf.PageNumberPosition
 import com.example.pdf.FillSignPlacedElement
 import com.example.pdf.FormFillUpdates
@@ -996,15 +997,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         doc: VaultEntity,
         headerText: String,
         position: PageNumberPosition
+    ) = runHeaderFooterAndNumbers(
+        doc = doc,
+        options = HeaderFooterOptions(
+            headerEnabled = headerText.isNotBlank(),
+            headerText = headerText,
+            pageNumbersEnabled = true,
+            numberPosition = position
+        )
+    )
+
+    fun runHeaderFooterAndNumbers(
+        doc: VaultEntity,
+        options: HeaderFooterOptions
     ) = viewModelScope.launch {
-        runToolJob("Stamping page numbers...") {
+        runToolJob("Stamping header, footer & page numbers...") {
             val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_numbered")
-            val pages = engine.stampPageNumbers(File(doc.filePath), outFile, headerText, position)
+            val pages = engine.stampHeaderFooterAndNumbers(File(doc.filePath), outFile, options)
             val saved = repository.registerOutputPdf(outFile, "Numbered")
+            val parts = buildList {
+                if (options.headerEnabled && options.headerText.isNotBlank()) add("header")
+                if (options.footerEnabled && options.footerText.isNotBlank()) add("footer")
+                if (options.pageNumbersEnabled) add("page numbers")
+            }.joinToString(", ").ifBlank { "layout" }
             _toolFeedback.value = ToolUiFeedback(
                 resultDoc = saved,
                 resultFile = outFile,
-                summaryText = "Added page numbers across $pages page(s)."
+                summaryText = "Stamped $parts across $pages page(s)."
             )
         }
     }

@@ -403,6 +403,42 @@ class PdfMonkSearchAndFormsTest {
         assertTrue(inspNames.contains("Google Drive PDF Viewer"))
     }
 
+    @Test
+    fun `stampHeaderFooterAndNumbers stamps custom header footer skip cover and format`() = runTest {
+        val basePdf = createTestTextPdf(
+            "hf_src.pdf",
+            listOf(listOf("Cover Page"), listOf("Body One"), listOf("Body Two"))
+        )
+        val outPdf = File(workDir, "hf_out.pdf")
+
+        val stamped = engine.stampHeaderFooterAndNumbers(
+            sourceFile = basePdf,
+            outputFile = outPdf,
+            options = com.example.pdf.HeaderFooterOptions(
+                headerEnabled = true,
+                headerText = "CONFIDENTIAL",
+                headerAlignment = com.example.pdf.BandAlignment.RIGHT,
+                showHeaderDivider = true,
+                footerEnabled = true,
+                footerText = "Internal Copy",
+                footerAlignment = com.example.pdf.BandAlignment.LEFT,
+                showFooterDivider = true,
+                pageNumbersEnabled = true,
+                numberPosition = com.example.pdf.PageNumberPosition.BOTTOM_RIGHT,
+                numberFormat = com.example.pdf.PageNumberFormat.X_SLASH_Y,
+                startNumber = 5,
+                skipFirstPage = true
+            )
+        )
+
+        assertEquals(2, stamped)
+        val extracted = engine.extractText(outPdf)
+        assertTrue(extracted.contains("CONFIDENTIAL"))
+        assertTrue(extracted.contains("Internal Copy"))
+        assertTrue(extracted.contains("5 / 6"))
+        assertTrue(extracted.contains("6 / 6"))
+    }
+
     private fun createTestTextPdf(name: String, pagesLines: List<List<String>>): File {
         val file = File(workDir, name)
         PDDocument().use { doc ->
