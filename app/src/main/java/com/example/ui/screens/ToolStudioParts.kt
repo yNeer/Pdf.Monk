@@ -566,6 +566,116 @@ fun ToolResultFeedbackCard(
                 feedback.summaryText?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall)
                 }
+
+                // Inline live PDF preview (iLovePDF / PDF24 style) before saving or opening full reader
+                val previewFile = feedback.resultFile
+                val previewDoc = feedback.resultDoc
+                if (previewFile != null && previewDoc != null && !previewDoc.isEncrypted &&
+                    previewFile.extension.equals("pdf", ignoreCase = true) && previewFile.exists()
+                ) {
+                    var previewPageIdx by remember(previewFile.absolutePath, previewFile.lastModified()) { mutableStateOf(0) }
+                    var previewTotalPages by remember(previewFile.absolutePath, previewFile.lastModified()) {
+                        mutableStateOf(previewDoc.pageCount.coerceAtLeast(1))
+                    }
+                    var previewBmp by remember(previewFile.absolutePath, previewFile.lastModified(), previewPageIdx) {
+                        mutableStateOf<Bitmap?>(null)
+                    }
+                    LaunchedEffect(previewFile.absolutePath, previewFile.lastModified(), previewPageIdx) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching {
+                                android.os.ParcelFileDescriptor.open(previewFile, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                                    android.graphics.pdf.PdfRenderer(pfd).use { renderer ->
+                                        previewTotalPages = renderer.pageCount.coerceAtLeast(1)
+                                        val safeIdx = previewPageIdx.coerceIn(0, (renderer.pageCount - 1).coerceAtLeast(0))
+                                        renderer.openPage(safeIdx).use { page ->
+                                            val maxW = 720
+                                            val scale = maxW.toFloat() / page.width.coerceAtLeast(1)
+                                            val w = (page.width * scale).toInt().coerceIn(240, 720)
+                                            val h = (page.height * scale).toInt().coerceIn(240, 1020)
+                                            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                                            Canvas(bmp).drawColor(android.graphics.Color.WHITE)
+                                            page.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                            previewBmp = bmp
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                            .padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Output Preview",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (previewTotalPages > 1) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { if (previewPageIdx > 0) previewPageIdx-- },
+                                        enabled = previewPageIdx > 0,
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Previous page", modifier = Modifier.size(16.dp))
+                                    }
+                                    Text(
+                                        "${previewPageIdx + 1} / $previewTotalPages",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    IconButton(
+                                        onClick = { if (previewPageIdx < previewTotalPages - 1) previewPageIdx++ },
+                                        enabled = previewPageIdx < previewTotalPages - 1,
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Next page", modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            } else {
+                                MonkTagBadge(text = "Page 1 of 1", accent = glass.successText)
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(210.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val bmp = previewBmp
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "Output PDF Preview",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize().padding(4.dp)
+                                )
+                            } else {
+                                Text(
+                                    "Rendering preview...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.Gray
+                                )
+                            }
+                        }
+                    }
+                }
+
                 feedback.comparison?.let { diff ->
                     Spacer(Modifier.height(4.dp))
                     Text("Unchanged lines: ${diff.unchangedCount} | Added: ${diff.addedLines.size} | Removed: ${diff.removedLines.size}", style = MaterialTheme.typography.labelMedium)
@@ -589,7 +699,7 @@ fun ToolResultFeedbackCard(
                         ) {
                             Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Open PDF")
+                            Text("Preview")
                         }
                         MonkSquircleIconButton(
                             onClick = { appFolderPickerOpen = true },

@@ -546,7 +546,27 @@ pub fn extract_outline(input: &Path) -> Result<Vec<PdfOutlineEntry>, MonkCoreErr
             .map(|o| read_string(&doc, o))
             .unwrap_or_else(|| "Untitled".to_string());
         let mut page_index = 0u32;
-        if let Ok(dest) = item_dict.get(b"Dest") {
+        let dest_obj = item_dict.get(b"Dest").ok().or_else(|| {
+            item_dict
+                .get(b"A")
+                .ok()
+                .and_then(|a| doc.dereference(a).ok().map(|(_, o)| o))
+                .and_then(|o| o.as_dict().ok())
+                .and_then(|ad| {
+                    let is_goto = ad
+                        .get(b"S")
+                        .ok()
+                        .and_then(|s| s.as_name().ok())
+                        .map(|n| n == b"GoTo")
+                        .unwrap_or(false);
+                    if is_goto {
+                        ad.get(b"D").ok()
+                    } else {
+                        None
+                    }
+                })
+        });
+        if let Some(dest) = dest_obj {
             if let Ok((_, Object::Array(arr))) = doc.dereference(dest) {
                 if let Some(Object::Reference(pid)) = arr.first() {
                     if let Some(&idx) = id_to_index.get(pid) {

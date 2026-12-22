@@ -729,7 +729,8 @@ class PdfMonkEngine(private val context: Context) {
         text: String,
         opacity: Float,
         angleDegrees: Float,
-        fontSize: Float
+        fontSize: Float,
+        colorRgb: Triple<Float, Float, Float> = Triple(0.85f, 0.33f, 0.06f)
     ): Int = withContext(Dispatchers.IO) {
         val rustCount = PdfMonkCoreBridge.stampWatermarkNative(
             inputPath = sourceFile.absolutePath,
@@ -737,7 +738,8 @@ class PdfMonkEngine(private val context: Context) {
             text = text,
             opacity = opacity,
             fontSizePt = fontSize,
-            rotationDeg = angleDegrees
+            rotationDeg = angleDegrees,
+            colorRgb = colorRgb
         )
         check(rustCount > 0) { "Rust core stampWatermarkNative failed or unavailable" }
         rustCount

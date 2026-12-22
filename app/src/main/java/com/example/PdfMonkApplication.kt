@@ -82,9 +82,8 @@ class PdfMonkApplication : Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         when {
-            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
                 level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> MonkBitmapCache.clearAll()
-            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> MonkBitmapCache.trimToRatio(0.35f)
         }
     }
 

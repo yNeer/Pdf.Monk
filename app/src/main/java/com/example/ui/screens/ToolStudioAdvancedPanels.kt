@@ -74,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.local.VaultEntity
 import com.example.pdf.PageNumberPosition
 import com.example.pdf.PdfColorTransformMode
@@ -159,6 +160,35 @@ fun AdvancedToolPanels(
                         Slider(value = quality, onValueChange = { quality = it; presetTier = -1 }, valueRange = 25f..92f)
                         Text("Target Resolution Width: ${dpiWidth.roundToInt()} px", style = MaterialTheme.typography.labelLarge)
                         Slider(value = dpiWidth, onValueChange = { dpiWidth = it; presetTier = -1 }, valueRange = 650f..1650f)
+                        selectedDoc?.let { doc ->
+                            val estRatio = when {
+                                quality <= 48f -> 0.34f
+                                quality <= 72f -> 0.56f
+                                else -> 0.80f
+                            }
+                            val estBytes = (doc.sizeBytes * estRatio).toLong().coerceAtLeast(1024L)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(SuccessEmerald.copy(alpha = 0.10f))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Original: ${formatBytes(doc.sizeBytes)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    "Est. ≈ ${formatBytes(estBytes)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SuccessEmerald
+                                )
+                            }
+                        }
                     }
                 }
                 MonkPrimaryButton(
@@ -166,6 +196,8 @@ fun AdvancedToolPanels(
                     enabled = selectedDoc != null,
                     modifier = Modifier.fillMaxWidth().testTag("execute_compress")
                 ) {
+                    Icon(Icons.Rounded.Compress, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("Compress PDF Offline")
                 }
             }
@@ -485,10 +517,70 @@ fun AdvancedToolPanels(
             var opacity by remember { mutableFloatStateOf(0.28f) }
             var angle by remember { mutableFloatStateOf(40f) }
             var fontSize by remember { mutableFloatStateOf(52f) }
+            val colorSwatches = remember {
+                listOf(
+                    "Saffron" to Triple(0.85f, 0.33f, 0.06f),
+                    "Slate" to Triple(0.32f, 0.34f, 0.38f),
+                    "Crimson" to Triple(0.76f, 0.16f, 0.18f),
+                    "Cobalt" to Triple(0.14f, 0.38f, 0.78f),
+                    "Ink" to Triple(0.12f, 0.12f, 0.14f)
+                )
+            }
+            var selectedSwatchIdx by remember { mutableIntStateOf(0) }
+            val activeRgb = colorSwatches[selectedSwatchIdx].second
+            val activeColor = Color(activeRgb.first, activeRgb.second, activeRgb.third)
             val presets = listOf("CONFIDENTIAL", "DRAFT", "APPROVED", "COPY", "SAMPLE")
+            val anglePresets = listOf("Diagonal" to 42f, "Flat" to 0f, "Steep" to 60f, "Reverse" to -42f)
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VaultPdfPickerCard("PDF to Watermark", selectedDoc, documents, onSelectDoc, onImportExternal)
+                // Live A4 Page Preview (iLovePDF / PDF24 / TinyWow style)
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Live Page Preview", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            MonkTagBadge(text = "${angle.roundToInt()}° · ${(opacity * 100).roundToInt()}%", accent = activeColor)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.72f)
+                                .aspectRatio(0.74f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White)
+                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .padding(14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            // Subtle mock document lines so the user sees how watermark overlays text
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Box(Modifier.fillMaxWidth(0.45f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFFE0DDD8)))
+                                Spacer(Modifier.height(4.dp))
+                                listOf(0.95f, 0.88f, 0.92f, 0.72f, 0.96f, 0.85f, 0.90f, 0.65f, 0.94f, 0.82f).forEach { w ->
+                                    Box(Modifier.fillMaxWidth(w).height(3.5.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFECEAE6)))
+                                }
+                            }
+                            Text(
+                                text = text.ifBlank { "PREVIEW" },
+                                color = activeColor.copy(alpha = opacity.coerceIn(0.10f, 0.90f)),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = (fontSize * 0.42f).coerceIn(12f, 34f).sp,
+                                maxLines = 1,
+                                modifier = Modifier.graphicsLayer { rotationZ = -angle }
+                            )
+                        }
+                    }
+                }
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Quick Presets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -510,33 +602,45 @@ fun AdvancedToolPanels(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(88.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White)
-                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = text.ifBlank { "PREVIEW" },
-                                color = Color(0xFF4A4A4A).copy(alpha = opacity.coerceIn(0.12f, 0.85f)),
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.headlineSmall,
-                                modifier = Modifier.graphicsLayer { rotationZ = -angle }
-                            )
+                        Text("Color", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            colorSwatches.forEachIndexed { idx, (label, rgb) ->
+                                val c = Color(rgb.first, rgb.second, rgb.third)
+                                FilterChip(
+                                    selected = selectedSwatchIdx == idx,
+                                    onClick = { selectedSwatchIdx = idx },
+                                    leadingIcon = {
+                                        Box(
+                                            Modifier
+                                                .size(12.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(c)
+                                        )
+                                    },
+                                    label = { Text(label) }
+                                )
+                            }
                         }
-                        Text("Opacity: ${(opacity * 100).roundToInt()}%")
+                        Text("Angle Presets", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            anglePresets.forEach { (label, deg) ->
+                                FilterChip(
+                                    selected = kotlin.math.abs(angle - deg) < 2f,
+                                    onClick = { angle = deg },
+                                    label = { Text("$label ${deg.roundToInt()}°") }
+                                )
+                            }
+                        }
+                        Text("Opacity: ${(opacity * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
                         Slider(value = opacity, onValueChange = { opacity = it }, valueRange = 0.10f..0.85f)
-                        Text("Angle: ${angle.roundToInt()}°")
+                        Text("Angle: ${angle.roundToInt()}°", style = MaterialTheme.typography.labelLarge)
                         Slider(value = angle, onValueChange = { angle = it }, valueRange = -60f..60f)
-                        Text("Font Size: ${fontSize.roundToInt()} pt")
+                        Text("Font Size: ${fontSize.roundToInt()} pt", style = MaterialTheme.typography.labelLarge)
                         Slider(value = fontSize, onValueChange = { fontSize = it }, valueRange = 22f..86f)
                     }
                 }
                 MonkPrimaryButton(
-                    onClick = { selectedDoc?.let { viewModel.runWatermark(it, text, opacity, angle, fontSize) } },
+                    onClick = { selectedDoc?.let { viewModel.runWatermark(it, text, opacity, angle, fontSize, activeRgb) } },
                     enabled = selectedDoc != null && text.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().testTag("execute_watermark")
                 ) {

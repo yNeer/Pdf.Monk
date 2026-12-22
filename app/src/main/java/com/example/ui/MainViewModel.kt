@@ -978,12 +978,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         text: String,
         opacity: Float,
         angle: Float,
-        fontSize: Float
+        fontSize: Float,
+        colorRgb: Triple<Float, Float, Float> = Triple(0.85f, 0.33f, 0.06f)
     ) = viewModelScope.launch {
         runToolJob("Applying watermark stamp...") {
             require(text.isNotBlank()) { "Enter watermark text." }
             val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_watermarked")
-            val pages = engine.stampWatermark(File(doc.filePath), outFile, text, opacity, angle, fontSize)
+            val pages = engine.stampWatermark(File(doc.filePath), outFile, text, opacity, angle, fontSize, colorRgb)
             val saved = repository.registerOutputPdf(outFile, "Watermarked")
             _toolFeedback.value = ToolUiFeedback(
                 resultDoc = saved,

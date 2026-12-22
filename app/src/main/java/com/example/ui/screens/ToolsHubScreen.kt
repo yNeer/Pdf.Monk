@@ -50,11 +50,13 @@ import com.example.pdf.PdfToolRegistry
 import com.example.pdf.PdfToolType
 import com.example.pdf.ToolCategory
 import com.example.ui.components.GlassBentoCard
+import com.example.ui.components.MonkIconBadge
 import com.example.ui.components.MonkOneLineStat
 import com.example.ui.components.MonkSearchPill
 import com.example.ui.components.MonkSegmentedSwitch
 import com.example.ui.components.MonkTagBadge
 import com.example.ui.components.MonkUiIcons
+import com.example.ui.components.PdfToolIcons
 import com.example.ui.components.PlayfulBabyMonkVector
 import com.example.ui.theme.InfoCobalt
 import com.example.ui.theme.MonkAmberAccent
@@ -273,7 +275,13 @@ fun ToolsHubScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                PlayfulBabyMonkVector(role = tool.monkRole, size = 48.dp, animate = false)
+                                MonkIconBadge(
+                                    icon = PdfToolIcons.forTool(tool),
+                                    contentDescription = null,
+                                    size = 44.dp,
+                                    iconSize = 22.dp,
+                                    accent = catAccent
+                                )
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(tool.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(tool.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -299,6 +307,7 @@ fun ToolsHubScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight(),
+                                    cornerRadius = 20.dp,
                                     elevated = true,
                                     testTag = "tool_card_${tool.name.lowercase()}"
                                 ) {
@@ -312,10 +321,16 @@ fun ToolsHubScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.Top
                                         ) {
-                                            PlayfulBabyMonkVector(role = tool.monkRole, size = 58.dp)
+                                            MonkIconBadge(
+                                                icon = PdfToolIcons.forTool(tool),
+                                                contentDescription = null,
+                                                size = 46.dp,
+                                                iconSize = 24.dp,
+                                                accent = catAccent
+                                            )
                                             MonkTagBadge(text = tool.badge, accent = catAccent)
                                         }
-                                        Spacer(Modifier.height(8.dp))
+                                        Spacer(Modifier.height(10.dp))
                                         Text(
                                             text = tool.title,
                                             style = MaterialTheme.typography.titleMedium,
@@ -323,7 +338,7 @@ fun ToolsHubScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Spacer(Modifier.height(2.dp))
+                                        Spacer(Modifier.height(3.dp))
                                         Text(
                                             text = tool.subtitle,
                                             style = MaterialTheme.typography.bodySmall,

@@ -413,9 +413,16 @@ private fun MergePanel(
     onImportExternal: () -> Unit,
     onExecute: (List<VaultEntity>, String) -> Unit
 ) {
-    val queue = remember(documents) {
+    val queue = remember {
         mutableStateListOf<VaultEntity>().apply {
             addAll(documents.take(2))
+        }
+    }
+    LaunchedEffect(documents) {
+        val validIds = documents.map { it.id }.toSet()
+        queue.removeAll { it.id !in validIds }
+        if (queue.isEmpty() && documents.isNotEmpty()) {
+            queue.addAll(documents.take(2))
         }
     }
     var outputName by remember { mutableStateOf("Merged_Monk_Doc") }
@@ -523,6 +530,15 @@ private fun SplitPanel(
     var splitMode by remember { mutableStateOf(0) }
     var rangeSpec by remember { mutableStateOf("1-2, 3") }
     var everyN by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(selectedDoc?.id, selectedDoc?.pageCount) {
+        val pages = (selectedDoc?.pageCount ?: 3).coerceAtLeast(1)
+        if (everyN > pages.toFloat()) everyN = pages.toFloat()
+        rangeSpec = when {
+            pages <= 1 -> "1"
+            pages == 2 -> "1, 2"
+            else -> "1-2, 3"
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         VaultPdfPickerCard("Source PDF to Split", selectedDoc, documents, onSelectDoc, onImportExternal)
