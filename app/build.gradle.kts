@@ -50,6 +50,11 @@ android {
       // Release signing configuration.
       signingConfig = signingConfigs.getByName("release")
     }
+    create("minified") {
+      initWith(getByName("release"))
+      signingConfig = signingConfigs.getByName("debugConfig")
+      matchingFallbacks += listOf("release")
+    }
     debug {
       // Debug signing configuration.
       signingConfig = signingConfigs.getByName("debugConfig")

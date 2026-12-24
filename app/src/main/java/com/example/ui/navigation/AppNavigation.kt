@@ -147,6 +147,17 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
         }
     }
 
+    val pendingExternalUri by viewModel.pendingExternalPdfUri.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingExternalUri) {
+        val incomingUri = pendingExternalUri ?: return@LaunchedEffect
+        viewModel.consumeExternalPdfOpen()
+        viewModel.importPdf(incomingUri, folderName = "Quick Access") { doc ->
+            navController.navigate(RouteReader(doc.id)) {
+                launchSingleTop = true
+            }
+        }
+    }
+
     val importPdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->

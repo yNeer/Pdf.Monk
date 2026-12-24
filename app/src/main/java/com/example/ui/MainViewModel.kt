@@ -509,6 +509,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _batchProgress.value = BatchWorkflowProgress(busy = false)
     }
 
+    private val _pendingExternalPdfUri = MutableStateFlow<Uri?>(null)
+    val pendingExternalPdfUri: StateFlow<Uri?> = _pendingExternalPdfUri.asStateFlow()
+
+    fun queueExternalPdfOpen(uri: Uri) {
+        _pendingExternalPdfUri.value = uri
+    }
+
+    fun consumeExternalPdfOpen(): Uri? {
+        val current = _pendingExternalPdfUri.value
+        _pendingExternalPdfUri.value = null
+        return current
+    }
+
     fun importPdf(
         uri: Uri,
         folderName: String = "General",
