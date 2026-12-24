@@ -191,6 +191,7 @@ object DocumentEdgeDetector {
     fun cropBitmap(bitmap: Bitmap, crop: NormalizedCropRect): Bitmap {
         val w = bitmap.width.coerceAtLeast(1)
         val h = bitmap.height.coerceAtLeast(1)
+        if (w <= 2 || h <= 2) return bitmap
         val x = (crop.left * w).toInt().coerceIn(0, w - 2)
         val y = (crop.top * h).toInt().coerceIn(0, h - 2)
         val cw = ((crop.right - crop.left) * w).toInt().coerceIn(2, w - x)
@@ -198,9 +199,20 @@ object DocumentEdgeDetector {
         return Bitmap.createBitmap(bitmap, x, y, cw, ch)
     }
 
-    fun loadBitmapOriented(file: File): Bitmap? {
-        val opts = BitmapFactory.Options().apply { inSampleSize = 1 }
-        val raw = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
+    fun loadBitmapOriented(file: File, maxDimensionPx: Int = 2048): Bitmap? {
+        if (!file.exists() || file.length() <= 0L) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        var sample = 1
+        val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
+        while (maxSide / sample > maxDimensionPx && sample < 16) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val raw = runCatching { BitmapFactory.decodeFile(file.absolutePath, opts) }.getOrNull() ?: return null
         val exifOrientation = runCatching {
             ExifInterface(file.absolutePath).getAttributeInt(
                 ExifInterface.TAG_ORIENTATION,
@@ -216,9 +228,12 @@ object DocumentEdgeDetector {
         }
         if (deg == 0f) return raw
         val matrix = Matrix().apply { postRotate(deg) }
-        val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
-        raw.recycle()
-        return rotated
+        val rotated = runCatching { Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true) }.getOrNull()
+        if (rotated != null && rotated !== raw) {
+            raw.recycle()
+            return rotated
+        }
+        return raw
     }
 
     suspend fun saveCroppedScanUri(

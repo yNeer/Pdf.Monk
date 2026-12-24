@@ -821,10 +821,12 @@ fun AdvancedToolPanels(
             }
 
             LaunchedEffect(selectedDoc?.id, rightDoc?.id, diffPageIdx) {
-                if (selectedDoc != null && rightDoc != null && !selectedDoc.isEncrypted && !rightDoc!!.isEncrypted) {
+                val left = selectedDoc
+                val right = rightDoc
+                if (left != null && right != null && !left.isEncrypted && !right.isEncrypted) {
                     visualTriple = viewModel.advancedEngine.renderVisualDiffOverlay(
-                        File(selectedDoc.filePath),
-                        File(rightDoc!!.filePath),
+                        File(left.filePath),
+                        File(right.filePath),
                         diffPageIdx
                     )
                 }
@@ -873,8 +875,10 @@ fun AdvancedToolPanels(
 
                 MonkPrimaryButton(
                     onClick = {
-                        if (selectedDoc != null && rightDoc != null) {
-                            viewModel.runCompare(selectedDoc, rightDoc!!)
+                        val left = selectedDoc
+                        val right = rightDoc
+                        if (left != null && right != null) {
+                            viewModel.runCompare(left, right)
                         }
                     },
                     enabled = selectedDoc != null && rightDoc != null,

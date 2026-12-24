@@ -169,8 +169,7 @@ fun CameraScannerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            pendingRawBitmap?.recycle()
-            scannedPages.forEach { it.previewBmp.recycle() }
+            pendingRawBitmap = null
         }
     }
 
@@ -187,19 +186,20 @@ fun CameraScannerScreen(
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
-                            val bmp = DocumentEdgeDetector.loadBitmapOriented(scanTmp)
-                            scanTmp.delete()
-                            bmp?.let {
-                                Triple(
-                                    it,
-                                    DocumentEdgeDetector.detectDocumentBounds(it),
-                                    DocumentEdgeDetector.estimateBlurScore(it)
-                                )
-                            }
+                            runCatching {
+                                val bmp = DocumentEdgeDetector.loadBitmapOriented(scanTmp)
+                                scanTmp.delete()
+                                bmp?.let {
+                                    Triple(
+                                        it,
+                                        DocumentEdgeDetector.detectDocumentBounds(it),
+                                        DocumentEdgeDetector.estimateBlurScore(it)
+                                    )
+                                }
+                            }.getOrNull()
                         }
                         capturing = false
                         if (result != null) {
-                            pendingRawBitmap?.recycle()
                             pendingRawBitmap = result.first
                             pendingCropRect = result.second
                             pendingBlurScore = result.third
@@ -300,7 +300,7 @@ fun CameraScannerScreen(
                     }
                 } else if (pendingRawBitmap != null) {
                     // Auto-Detected Document Edge Crop & Fine-Tune UI
-                    val rawBmp = pendingRawBitmap!!
+                    val rawBmp = pendingRawBitmap ?: return@Column
                     val aspect = (rawBmp.width.toFloat() / rawBmp.height.coerceAtLeast(1)).coerceIn(0.45f, 1.8f)
 
                     GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
@@ -422,31 +422,57 @@ fun CameraScannerScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                                 MonkGlassButton(
                                     onClick = {
-                                        rawBmp.recycle()
                                         pendingRawBitmap = null
                                     },
                                     modifier = Modifier.weight(0.45f)
                                 ) { Text("Retake") }
+                                var savingPage by remember { mutableStateOf(false) }
                                 MonkPrimaryButton(
+                                    enabled = !savingPage,
                                     onClick = {
+                                        if (savingPage) return@MonkPrimaryButton
+                                        savingPage = true
+                                        val cropSnapshot = pendingCropRect
+                                        val pageIdx = scannedPages.size
                                         scope.launch {
-                                            val croppedUri = DocumentEdgeDetector.saveCroppedScanUri(
-                                                context = context,
-                                                bitmap = rawBmp,
-                                                crop = pendingCropRect,
-                                                index = scannedPages.size
-                                            )
-                                            val thumb = DocumentEdgeDetector.cropBitmap(rawBmp, pendingCropRect)
-                                            scannedPages.add(ScannedPageItem(uri = croppedUri, previewBmp = thumb))
-                                            rawBmp.recycle()
-                                            pendingRawBitmap = null
+                                            val saved = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    val croppedUri = DocumentEdgeDetector.saveCroppedScanUri(
+                                                        context = context,
+                                                        bitmap = rawBmp,
+                                                        crop = cropSnapshot,
+                                                        index = pageIdx
+                                                    )
+                                                    val thumb = DocumentEdgeDetector.cropBitmap(rawBmp, cropSnapshot)
+                                                    val maxThumb = 480
+                                                    val scaledThumb = if (maxOf(thumb.width, thumb.height) > maxThumb) {
+                                                        val ratio = maxThumb.toFloat() / maxOf(thumb.width, thumb.height)
+                                                        Bitmap.createScaledBitmap(
+                                                            thumb,
+                                                            (thumb.width * ratio).toInt().coerceAtLeast(1),
+                                                            (thumb.height * ratio).toInt().coerceAtLeast(1),
+                                                            true
+                                                        )
+                                                    } else {
+                                                        thumb
+                                                    }
+                                                    ScannedPageItem(uri = croppedUri, previewBmp = scaledThumb)
+                                                }
+                                            }
+                                            savingPage = false
+                                            saved.onSuccess { item ->
+                                                scannedPages.add(item)
+                                                pendingRawBitmap = null
+                                            }.onFailure { err ->
+                                                viewModel.postMessage(err.message ?: "Could not save scanned page.")
+                                            }
                                         }
                                     },
                                     modifier = Modifier.weight(1f).testTag("accept_cropped_scan_btn")
                                 ) {
                                     Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Keep Page #${scannedPages.size + 1}")
+                                    Text(if (savingPage) "Saving..." else "Keep Page #${scannedPages.size + 1}")
                                 }
                             }
                         }
@@ -472,15 +498,15 @@ fun CameraScannerScreen(
                                 }
                                 val providerFuture = ProcessCameraProvider.getInstance(ctx)
                                 providerFuture.addListener({
-                                    val provider = providerFuture.get()
-                                    val preview = Preview.Builder().build().also {
-                                        it.surfaceProvider = previewView.surfaceProvider
-                                    }
-                                    val imgCap = ImageCapture.Builder()
-                                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                                        .build()
-                                    imageCaptureUseCase = imgCap
                                     runCatching {
+                                        val provider = providerFuture.get()
+                                        val preview = Preview.Builder().build().also {
+                                            it.surfaceProvider = previewView.surfaceProvider
+                                        }
+                                        val imgCap = ImageCapture.Builder()
+                                            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                                            .build()
+                                        imageCaptureUseCase = imgCap
                                         provider.unbindAll()
                                         attachedCamera = provider.bindToLifecycle(
                                             lifecycleOwner,
@@ -488,6 +514,8 @@ fun CameraScannerScreen(
                                             preview,
                                             imgCap
                                         )
+                                    }.onFailure { err ->
+                                        viewModel.postMessage(err.message ?: "Camera unavailable on this device.")
                                     }
                                 }, ContextCompat.getMainExecutor(ctx))
                                 previewView
@@ -588,8 +616,9 @@ fun CameraScannerScreen(
                                         )
                                         IconButton(
                                             onClick = {
-                                                val removed = scannedPages.removeAt(idx)
-                                                removed.previewBmp.recycle()
+                                                if (idx in scannedPages.indices) {
+                                                    scannedPages.removeAt(idx)
+                                                }
                                             },
                                             modifier = Modifier.align(Alignment.TopEnd)
                                         ) {

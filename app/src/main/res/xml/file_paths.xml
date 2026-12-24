@@ -3,4 +3,6 @@
     <files-path name="pdf_vault" path="vault/" />
     <files-path name="support_packs" path="support_packs/" />
     <cache-path name="shared_exports" path="exports/" />
+    <cache-path name="camera_scans" path="camera_scans/" />
+    <cache-path name="pdf_attachments" path="pdf_attachments/" />
 </paths>

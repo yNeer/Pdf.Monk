@@ -402,9 +402,10 @@ fun FormsStudioPanel(
                         val boxWpx = with(density) { maxWidth.toPx() }
                         val boxHpx = with(density) { maxHeight.toPx() }
 
-                        if (previewBmp != null) {
+                        val bmp = previewBmp
+                        if (bmp != null) {
                             Image(
-                                bitmap = previewBmp!!.asImageBitmap(),
+                                bitmap = bmp.asImageBitmap(),
                                 contentDescription = "Form placement preview",
                                 contentScale = ContentScale.FillBounds,
                                 modifier = Modifier.fillMaxSize()

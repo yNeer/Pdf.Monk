@@ -385,7 +385,8 @@ object PdfFormAndFillEngine {
                 (it.kind == FillSignElementKind.SIGNATURE || it.kind == FillSignElementKind.INITIALS) &&
                     !it.imageFilePath.isNullOrBlank()
             }.forEach { elem ->
-                val imgFile = File(elem.imageFilePath!!)
+                val imgPath = elem.imageFilePath ?: return@forEach
+                val imgFile = File(imgPath)
                 if (!imgFile.isFile) return@forEach
                 val bmp = BitmapFactory.decodeFile(imgFile.absolutePath) ?: return@forEach
                 val pdImg = LosslessFactory.createFromImage(doc, bmp)
