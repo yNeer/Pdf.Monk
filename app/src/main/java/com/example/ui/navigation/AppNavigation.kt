@@ -147,12 +147,14 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
         }
     }
 
+    val lastOpenedDoc by viewModel.lastOpenedDoc.collectAsStateWithLifecycle()
     val pendingExternalUri by viewModel.pendingExternalPdfUri.collectAsStateWithLifecycle()
     LaunchedEffect(pendingExternalUri) {
         val incomingUri = pendingExternalUri ?: return@LaunchedEffect
         viewModel.consumeExternalPdfOpen()
         viewModel.importPdf(incomingUri, folderName = "Quick Access") { doc ->
             navController.navigate(RouteReader(doc.id)) {
+                popUpTo<RouteHome> { saveState = false }
                 launchSingleTop = true
             }
         }
@@ -600,6 +602,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         composable<RouteReader> { backStack ->
                             val route = backStack.toRoute<RouteReader>()
                             val doc = documents.firstOrNull { it.id == route.docId }
+                                ?: lastOpenedDoc?.takeIf { it.id == route.docId }
                             val annots by viewModel.observeAnnotationsForDoc(route.docId).collectAsStateWithLifecycle(emptyList())
                             var savedState by androidx.compose.runtime.remember(route.docId) {
                                 androidx.compose.runtime.mutableStateOf<com.example.data.local.ReaderStateEntity?>(null)

@@ -512,6 +512,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _pendingExternalPdfUri = MutableStateFlow<Uri?>(null)
     val pendingExternalPdfUri: StateFlow<Uri?> = _pendingExternalPdfUri.asStateFlow()
 
+    private val _lastOpenedDoc = MutableStateFlow<VaultEntity?>(null)
+    val lastOpenedDoc: StateFlow<VaultEntity?> = _lastOpenedDoc.asStateFlow()
+
     fun queueExternalPdfOpen(uri: Uri) {
         _pendingExternalPdfUri.value = uri
     }
@@ -530,6 +533,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runCatching {
             repository.importPdfFromUri(uri, folderName = folderName)
         }.onSuccess { doc ->
+            _lastOpenedDoc.value = doc
             _snackbarMessage.value = "Saved ${doc.fileName} to ${doc.folderName}"
             onImported(doc)
         }.onFailure {
