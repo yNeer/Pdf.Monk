@@ -60,9 +60,11 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
+  val buildingBundle = providers.gradleProperty("disableAbiSplits").map { it.toBoolean() }.getOrElse(false) ||
+    gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
   splits {
     abi {
-      isEnable = true
+      isEnable = !buildingBundle
       reset()
       include("arm64-v8a", "armeabi-v7a", "x86_64")
       isUniversalApk = true

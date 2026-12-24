@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.MonkOrangePrimary
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -108,7 +109,7 @@ fun SaveToAppFolderDialog(
                             label = { Text(folder) },
                             shape = RoundedCornerShape(14.dp),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedContainerColor = MonkOrangePrimary,
                                 selectedLabelColor = Color.White,
                                 selectedLeadingIconColor = Color.White
                             ),

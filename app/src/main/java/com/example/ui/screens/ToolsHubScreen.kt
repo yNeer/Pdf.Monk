@@ -59,6 +59,7 @@ import com.example.ui.components.MonkUiIcons
 import com.example.ui.components.PdfToolIcons
 import com.example.ui.components.PlayfulBabyMonkVector
 import com.example.ui.theme.InfoCobalt
+import com.example.ui.theme.LocalMonkGlass
 import com.example.ui.theme.MonkAmberAccent
 import com.example.ui.theme.MonkOrangeDeep
 import com.example.ui.theme.MonkOrangePrimary
@@ -160,7 +161,7 @@ fun ToolsHubScreen(
                         label = { Text("All (${PdfToolType.entries.size})") },
                         shape = RoundedCornerShape(16.dp),
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedContainerColor = MonkOrangePrimary,
                             selectedLabelColor = Color.White,
                             selectedLeadingIconColor = Color.White
                         ),
@@ -186,7 +187,7 @@ fun ToolsHubScreen(
                         label = { Text(cat.title) },
                         shape = RoundedCornerShape(16.dp),
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedContainerColor = MonkOrangePrimary,
                             selectedLabelColor = Color.White,
                             selectedLeadingIconColor = Color.White
                         ),
@@ -364,7 +365,7 @@ fun ToolsHubScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = SuccessEmerald)
+                        Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = LocalMonkGlass.current.successText)
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("100% On-Device Privacy Guarantee", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Text(

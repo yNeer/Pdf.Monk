@@ -427,7 +427,7 @@ fun HomeScreen(
                             label = { Text("$folder ($count)") },
                             shape = RoundedCornerShape(16.dp),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedContainerColor = MonkOrangePrimary,
                                 selectedLabelColor = Color.White,
                                 selectedLeadingIconColor = Color.White
                             ),

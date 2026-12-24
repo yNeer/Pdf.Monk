@@ -195,7 +195,10 @@ fun DriveDoodleTopBar(
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = LocalMonkGlass.current.navIslandSurface.copy(alpha = 0.96f)
+            containerColor = LocalMonkGlass.current.navIslandSurface.copy(alpha = 0.96f),
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+            actionIconContentColor = MaterialTheme.colorScheme.onSurface
         )
     )
 }

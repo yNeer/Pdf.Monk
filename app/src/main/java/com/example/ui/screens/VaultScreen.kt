@@ -395,7 +395,7 @@ fun VaultScreen(
                                 label = { Text("All (${documents.count { isFolderUnlocked(it.folderName) }})") },
                                 shape = RoundedCornerShape(16.dp),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedContainerColor = MonkOrangePrimary,
                                     selectedLabelColor = Color.White,
                                     selectedLeadingIconColor = Color.White
                                 ),
@@ -432,7 +432,7 @@ fun VaultScreen(
                                 label = { Text(if (isLocked) "$folder (Locked)" else "$folder ($count)") },
                                 shape = RoundedCornerShape(16.dp),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedContainerColor = MonkOrangePrimary,
                                     selectedLabelColor = Color.White,
                                     selectedLeadingIconColor = Color.White
                                 ),
@@ -491,7 +491,7 @@ fun VaultScreen(
                             label = { Text(tag) },
                             shape = RoundedCornerShape(16.dp),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                selectedContainerColor = MonkOrangePrimary,
                                 selectedLabelColor = Color.White
                             ),
                             modifier = Modifier.testTag("vault_filter_${tag.lowercase()}")

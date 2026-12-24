@@ -128,7 +128,9 @@ fun MonkBackgroundAura(
                 )
             }
     ) {
-        content()
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+            content()
+        }
     }
 }
 
@@ -562,7 +564,7 @@ fun FloatingIslandBottomBar(
                 items.forEach { item ->
                     val isSelected = item.id == selectedId
                     val pillColor by animateColorAsState(
-                        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        targetValue = if (isSelected) MonkOrangePrimary else Color.Transparent,
                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                         label = "nav_pill"
                     )
@@ -780,7 +782,7 @@ fun MonkSegmentedSwitch(
         options.forEachIndexed { idx, label ->
             val selected = idx == selectedIndex
             val bgColor by animateColorAsState(
-                targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                targetValue = if (selected) MonkOrangePrimary else Color.Transparent,
                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                 label = "seg_bg"
             )
@@ -833,9 +835,14 @@ fun MonkStepProgressHeader(
             val done = idx < activeStepIndex
             val current = idx == activeStepIndex
             val pillColor = when {
-                current -> MaterialTheme.colorScheme.primary
+                current -> MonkOrangePrimary
                 done -> glass.successText
                 else -> MaterialTheme.colorScheme.surfaceVariant
+            }
+            val pillTextColor = when {
+                current -> Color.White
+                done -> if (glass.isDark) Color(0xFF0A2416) else Color.White
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
             }
             val textColor = when {
                 current -> MaterialTheme.colorScheme.onSurface
@@ -858,7 +865,7 @@ fun MonkStepProgressHeader(
                         text = "${idx + 1}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (current || done) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = pillTextColor
                     )
                 }
                 Text(

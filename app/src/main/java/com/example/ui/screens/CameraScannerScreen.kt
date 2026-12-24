@@ -222,6 +222,7 @@ fun CameraScannerScreen(
     MonkBackgroundAura {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
                 Column {
                     TopAppBar(
@@ -249,7 +250,10 @@ fun CameraScannerScreen(
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = glass.navIslandSurface.copy(alpha = 0.90f)
+                            containerColor = glass.navIslandSurface.copy(alpha = 0.90f),
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                            actionIconContentColor = MaterialTheme.colorScheme.onSurface
                         )
                     )
                     HorizontalDivider(
@@ -321,9 +325,10 @@ fun CameraScannerScreen(
                                 }
                             }
                             val isBlurry = pendingBlurScore < 18f
+                            val blurAccent = if (isBlurry) glass.errorText else glass.successText
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (isBlurry) Color(0x22E53935) else Color(0x1F2E7D32)
+                                color = blurAccent.copy(alpha = 0.14f)
                             ) {
                                 Text(
                                     text = if (isBlurry) {
@@ -332,7 +337,7 @@ fun CameraScannerScreen(
                                         "Focus sharpness verified (score ${pendingBlurScore.roundToInt()})"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isBlurry) Color(0xFFD32F2F) else Color(0xFF2E7D32),
+                                    color = blurAccent,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
@@ -622,7 +627,20 @@ fun CameraScannerScreen(
                                             },
                                             modifier = Modifier.align(Alignment.TopEnd)
                                         ) {
-                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove page", tint = Color.White)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.Black.copy(alpha = 0.62f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "Remove page",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }

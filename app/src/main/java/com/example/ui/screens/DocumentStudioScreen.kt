@@ -186,6 +186,7 @@ fun DocumentStudioScreen(
     MonkBackgroundAura {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
                 Column {
                     TopAppBar(
@@ -227,7 +228,10 @@ fun DocumentStudioScreen(
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = glass.navIslandSurface.copy(alpha = 0.90f)
+                            containerColor = glass.navIslandSurface.copy(alpha = 0.90f),
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                            actionIconContentColor = MaterialTheme.colorScheme.onSurface
                         )
                     )
                     HorizontalDivider(
@@ -279,7 +283,7 @@ fun DocumentStudioScreen(
                                         },
                                         label = { Text(tpl.label) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedContainerColor = MonkOrangePrimary,
                                             selectedLabelColor = Color.White
                                         ),
                                         modifier = Modifier.testTag("studio_tpl_${tpl.name.lowercase()}")

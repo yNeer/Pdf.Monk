@@ -128,6 +128,7 @@ fun McpConnectorScreen(
     MonkBackgroundAura {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             contentWindowInsets = WindowInsets.statusBars,
             topBar = {
                 TopAppBar(
@@ -147,7 +148,12 @@ fun McpConnectorScreen(
                         )
                         Spacer(Modifier.width(12.dp))
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                        actionIconContentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 )
             }
         ) { innerPadding ->
@@ -323,7 +329,7 @@ fun McpConnectorScreen(
                                         onClick = { onUpdateConfig(null, mode, null) },
                                         label = { Text("${mode.label} (${mode.hostDesc})") },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedContainerColor = MonkOrangePrimary,
                                             selectedLabelColor = Color.White
                                         )
                                     )

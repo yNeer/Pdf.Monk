@@ -159,7 +159,8 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > "$KEYSTORE_PATH"
-          ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
+          ./gradlew :app:assembleRelease --stacktrace
+          ./gradlew :app:bundleRelease -PdisableAbiSplits=true --stacktrace
           rm -f "$KEYSTORE_PATH"
 
       - name: Stage APK/AAB assets & SHA-256 checksums

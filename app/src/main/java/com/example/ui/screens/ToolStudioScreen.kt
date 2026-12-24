@@ -168,6 +168,7 @@ fun ToolStudioScreen(
     MonkBackgroundAura {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
                 Column {
                     TopAppBar(
@@ -184,7 +185,10 @@ fun ToolStudioScreen(
                             )
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = glass.navIslandSurface.copy(alpha = 0.88f)
+                            containerColor = glass.navIslandSurface.copy(alpha = 0.88f),
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                            actionIconContentColor = MaterialTheme.colorScheme.onSurface
                         )
                     )
                     androidx.compose.material3.HorizontalDivider(

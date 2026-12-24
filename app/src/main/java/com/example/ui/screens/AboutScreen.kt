@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -121,6 +122,7 @@ fun AboutScreen(
     MonkBackgroundAura {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             contentWindowInsets = WindowInsets.statusBars,
             topBar = {
                 Column {
@@ -141,7 +143,10 @@ fun AboutScreen(
                             Spacer(Modifier.width(12.dp))
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = glass.navIslandSurface.copy(alpha = 0.90f)
+                            containerColor = glass.navIslandSurface.copy(alpha = 0.90f),
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                            actionIconContentColor = MaterialTheme.colorScheme.onSurface
                         )
                     )
                     HorizontalDivider(
@@ -500,6 +505,8 @@ private fun AboutMetricTile(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
+    val glass = LocalMonkGlass.current
+    val readableAccent = if (glass.isDark) lerp(accent, Color.White, 0.36f) else accent
     GlassBentoCard(elevated = true, cornerRadius = 18.dp, modifier = modifier) {
         Column(
             modifier = Modifier
@@ -512,7 +519,7 @@ private fun AboutMetricTile(
                 text = value,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                color = accent
+                color = readableAccent
             )
             Text(
                 text = label,

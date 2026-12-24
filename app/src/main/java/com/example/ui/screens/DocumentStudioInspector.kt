@@ -172,7 +172,7 @@ fun StudioElementInspector(
                                 onClick = { onUpdate(element.copy(fontFamily = family)) },
                                 label = { Text(family.label) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedContainerColor = MonkOrangePrimary,
                                     selectedLabelColor = Color.White
                                 )
                             )
@@ -190,7 +190,7 @@ fun StudioElementInspector(
                             leadingIcon = { Icon(Icons.Rounded.FormatBold, contentDescription = "Bold", modifier = Modifier.size(18.dp)) },
                             label = { Text("Bold", fontWeight = FontWeight.Bold) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedContainerColor = MonkOrangePrimary,
                                 selectedLabelColor = Color.White,
                                 selectedLeadingIconColor = Color.White
                             )
@@ -201,7 +201,7 @@ fun StudioElementInspector(
                             leadingIcon = { Icon(Icons.Rounded.FormatItalic, contentDescription = "Italic", modifier = Modifier.size(18.dp)) },
                             label = { Text("Italic") },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedContainerColor = MonkOrangePrimary,
                                 selectedLabelColor = Color.White,
                                 selectedLeadingIconColor = Color.White
                             )
@@ -225,7 +225,7 @@ fun StudioElementInspector(
                                     onClick = { onUpdate(element.copy(align = alignVal)) },
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                        .background(if (isSel) MonkOrangePrimary else Color.Transparent)
                                         .testTag(tagDesc.first)
                                 ) {
                                     Icon(

@@ -99,6 +99,7 @@ import com.example.ui.screens.ToolStudioScreen
 import com.example.ui.screens.ToolsHubScreen
 import com.example.ui.screens.VaultScreen
 import com.example.ui.theme.LocalMonkGlass
+import com.example.ui.theme.MonkOrangePrimary
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -222,7 +223,8 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier.width(312.dp),
-                drawerContainerColor = MaterialTheme.colorScheme.surface
+                drawerContainerColor = MaterialTheme.colorScheme.surface,
+                drawerContentColor = MaterialTheme.colorScheme.onSurface
             ) {
                 Column(
                     modifier = Modifier
@@ -321,7 +323,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                 onClick = { viewModel.setPagePreset(preset) },
                                 label = { Text(preset.name) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedContainerColor = MonkOrangePrimary,
                                     selectedLabelColor = Color.White
                                 )
                             )
@@ -432,6 +434,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                 val glass = LocalMonkGlass.current
                 Scaffold(
                     containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
                     contentWindowInsets = WindowInsets.statusBars,
                     snackbarHost = {
                         SnackbarHost(
@@ -502,7 +505,10 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                         )
                                     },
                                     colors = TopAppBarDefaults.topAppBarColors(
-                                        containerColor = glass.navIslandSurface.copy(alpha = 0.88f)
+                                        containerColor = glass.navIslandSurface.copy(alpha = 0.88f),
+                                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                                        actionIconContentColor = MaterialTheme.colorScheme.onSurface
                                     )
                                 )
                                 HorizontalDivider(
