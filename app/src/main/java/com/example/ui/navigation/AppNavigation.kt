@@ -36,7 +36,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.DrawerValue
@@ -85,6 +87,8 @@ import androidx.navigation.toRoute
 import com.example.R
 import com.example.data.local.PagePreset
 import com.example.pdf.MonkRole
+import com.example.pdf.PdfSignatureReport
+import com.example.pdf.PdfSignatureVerifier
 import com.example.pdf.PdfToolType
 import com.example.ui.MainViewModel
 import com.example.ui.components.FloatingIslandBottomBar
@@ -102,14 +106,19 @@ import com.example.ui.components.NavIslandItem
 import com.example.ui.components.PlayfulBabyMonkVector
 import com.example.ui.components.formatBytes
 import com.example.ui.screens.AboutScreen
+import com.example.ui.screens.DigitalSignatureVerificationSheet
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.McpConnectorScreen
 import com.example.ui.screens.OpenSourceCreditsScreen
 import com.example.ui.screens.PdfReaderScreen
-import com.example.ui.screens.SupportPacksScreen
+import com.example.ui.screens.ProfileSettingsScreen
+import com.example.ui.screens.SmartFileAction
+import com.example.ui.screens.SmartFileActionSheet
+import com.example.ui.screens.SmartPickedFile
 import com.example.ui.screens.ToolStudioScreen
 import com.example.ui.screens.ToolsHubScreen
 import com.example.ui.screens.VaultScreen
+import com.example.ui.screens.inspectPickedFile
 import com.example.ui.theme.LocalMonkGlass
 import com.example.ui.theme.MonkOrangePrimary
 import com.example.ui.theme.ThemeMode
@@ -190,6 +199,47 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
         }
     }
 
+    var verifiedSignatureReport by remember { mutableStateOf<PdfSignatureReport?>(null) }
+    val verifyPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val tmpFile = File(context.cacheDir, "verify_${System.currentTimeMillis()}.pdf")
+                    try {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            tmpFile.outputStream().use { out -> input.copyTo(out) }
+                        }
+                        if (tmpFile.exists() && tmpFile.length() > 0L) {
+                            PdfSignatureVerifier.verifyPdf(tmpFile)
+                        } else null
+                    } catch (_: Exception) {
+                        null
+                    } finally {
+                        tmpFile.delete()
+                    }
+                }
+                if (report != null && report.hasSignatures) {
+                    verifiedSignatureReport = report
+                } else {
+                    viewModel.postMessage("No digital signature found in this PDF.")
+                }
+            }
+        }
+    }
+
+    var smartPickedFile by remember { mutableStateOf<SmartPickedFile?>(null) }
+    val smartPickLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                smartPickedFile = inspectPickedFile(context, uri)
+            }
+        }
+    }
+
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = navBackStackEntry?.destination
 
@@ -211,7 +261,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
             NavIslandItem("home", "Home", MonkUiIcons.TempleHome, MonkUiIcons.TempleHome),
             NavIslandItem("tools", "Tools", MonkUiIcons.LotusTools, MonkUiIcons.LotusTools),
             NavIslandItem("vault", "Vault", MonkUiIcons.ScrollVault, MonkUiIcons.ScrollVault),
-            NavIslandItem("packs", "Packs", MonkUiIcons.ScrollDownload, MonkUiIcons.ScrollDownload)
+            NavIslandItem("packs", "Profile", Icons.Rounded.Person, Icons.Rounded.Person)
         )
     }
 
@@ -387,9 +437,9 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab("vault") }
                     )
                     NavigationDrawerItem(
-                        label = { Text("One-Click Support Packs") },
+                        label = { Text("Profile & Settings") },
                         selected = currentTabId == "packs",
-                        icon = { Icon(MonkUiIcons.ScrollDownload, contentDescription = null) },
+                        icon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                         colors = drawerItemColors,
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab("packs") }
                     )
@@ -597,6 +647,12 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                 onOpenMcpConnector = {
                                     navController.navigate(RouteMcpConnector) { launchSingleTop = true }
                                 },
+                                onVerifySignature = {
+                                    verifyPdfLauncher.launch(arrayOf("application/pdf"))
+                                },
+                                onSmartPickAnyFile = {
+                                    smartPickLauncher.launch(arrayOf("*/*"))
+                                },
                                 contentPadding = innerPadding
                             )
                         }
@@ -635,12 +691,32 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         }
 
                         composable<RoutePacks> {
-                            SupportPacksScreen(
+                            ProfileSettingsScreen(
+                                prefs = prefs,
                                 packs = supportPacks,
                                 isDownloadingAll = downloadingAll,
-                                onDownloadAll = { viewModel.downloadAllSupportPacks() },
+                                documentCount = documents.size,
+                                totalBytes = documents.sumOf { it.sizeBytes },
+                                onSetThemeMode = { viewModel.setThemeMode(it) },
+                                onSetReaderColorMode = { viewModel.setReaderColorMode(it) },
+                                onSetPagePreset = { viewModel.setPagePreset(it) },
+                                onSetCompressionQuality = { viewModel.setCompressionQuality(it) },
+                                onSetBiometricUnlock = { viewModel.setBiometricUnlockEnabled(it) },
+                                onSetStylusOnlyInk = { viewModel.setStylusOnlyInk(it) },
+                                onDownloadAllPacks = { viewModel.downloadAllSupportPacks() },
                                 onInstallPack = { id -> viewModel.installSinglePack(id) },
                                 onRemovePack = { id -> viewModel.removeSinglePack(id) },
+                                onOpenVerifySignature = { verifyPdfLauncher.launch(arrayOf("application/pdf")) },
+                                onOpenMcpConnector = {
+                                    navController.navigate(RouteMcpConnector) { launchSingleTop = true }
+                                },
+                                onOpenAbout = {
+                                    navController.navigate(RouteAbout) { launchSingleTop = true }
+                                },
+                                onOpenOpenSource = {
+                                    navController.navigate(RouteOpenSource) { launchSingleTop = true }
+                                },
+                                onNotify = { msg -> viewModel.postMessage(msg) },
                                 contentPadding = innerPadding
                             )
                         }
@@ -783,6 +859,11 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                     items = navItems,
                                     selectedId = currentTabId,
                                     onSelect = { navigateTopTab(it) },
+                                    centerActionIcon = Icons.Rounded.CameraAlt,
+                                    centerActionLabel = "Scan",
+                                    onCenterAction = {
+                                        navController.navigate(RouteToolStudio(PdfToolType.CAMERA_SCAN.name, -1L))
+                                    },
                                     modifier = Modifier.align(Alignment.BottomCenter)
                                 )
                             }
@@ -791,5 +872,166 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                 }
             }
         }
+    }
+
+    verifiedSignatureReport?.let { report ->
+        DigitalSignatureVerificationSheet(
+            report = report,
+            onDismiss = { verifiedSignatureReport = null }
+        )
+    }
+
+    smartPickedFile?.let { picked ->
+        SmartFileActionSheet(
+            picked = picked,
+            onDismiss = { smartPickedFile = null },
+            onAction = { action ->
+                smartPickedFile = null
+                when (action) {
+                    SmartFileAction.OpenInReader -> {
+                        viewModel.importPdf(picked.uri, folderName = "Quick Access") { doc ->
+                            navController.navigate(RouteReader(doc.id))
+                        }
+                    }
+
+                    SmartFileAction.VerifySignature -> {
+                        scope.launch {
+                            val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val tmpFile = File(context.cacheDir, "verify_${System.currentTimeMillis()}.pdf")
+                                try {
+                                    context.contentResolver.openInputStream(picked.uri)?.use { input ->
+                                        tmpFile.outputStream().use { out -> input.copyTo(out) }
+                                    }
+                                    if (tmpFile.exists() && tmpFile.length() > 0L) {
+                                        PdfSignatureVerifier.verifyPdf(tmpFile)
+                                    } else null
+                                } catch (_: Exception) {
+                                    null
+                                } finally {
+                                    tmpFile.delete()
+                                }
+                            }
+                            if (report != null && report.hasSignatures) {
+                                verifiedSignatureReport = report
+                            } else {
+                                viewModel.postMessage("No digital signature found in this PDF.")
+                            }
+                        }
+                    }
+
+                    is SmartFileAction.OpenPdfTool -> {
+                        if (picked.kind == com.example.ui.screens.SmartFileKind.PDF) {
+                            viewModel.importPdf(picked.uri, folderName = "Quick Access") { doc ->
+                                navController.navigate(RouteToolStudio(action.tool.name, doc.id))
+                            }
+                        } else {
+                            navController.navigate(RouteToolStudio(action.tool.name, -1L))
+                        }
+                    }
+
+                    SmartFileAction.ImageToPdfAutoOcr -> {
+                        val baseName = picked.displayName.substringBeforeLast('.').ifBlank { "Image_Scan" }
+                        viewModel.runImagesToPdfWithAutoOcr(
+                            uris = listOf(picked.uri),
+                            outputName = baseName,
+                            preset = prefs.defaultPagePreset,
+                            filterMode = com.example.pdf.ScanFilterMode.MAGIC_CONTRAST,
+                            quality = prefs.compressionQuality,
+                            autoOcr = true,
+                            onCompleted = { doc -> navController.navigate(RouteReader(doc.id)) }
+                        )
+                    }
+
+                    SmartFileAction.OpenImageToPdfStudio -> {
+                        navController.navigate(RouteToolStudio(PdfToolType.IMAGES_TO_PDF.name, -1L))
+                    }
+
+                    SmartFileAction.ExtractZipPdfsToVault -> {
+                        scope.launch {
+                            val importedCount = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                var count = 0
+                                val tmpDir = File(context.cacheDir, "zip_pdfs_${System.currentTimeMillis()}").apply { mkdirs() }
+                                try {
+                                    context.contentResolver.openInputStream(picked.uri)?.use { stream ->
+                                        java.util.zip.ZipInputStream(stream).use { zis ->
+                                            var entry = zis.nextEntry
+                                            while (entry != null && count < 100) {
+                                                val safeName = File(entry.name).name
+                                                if (!entry.isDirectory && !entry.name.startsWith("__MACOSX/") &&
+                                                    safeName.lowercase().endsWith(".pdf")
+                                                ) {
+                                                    val outFile = viewModel.repository.createVaultFile(safeName.substringBeforeLast('.'))
+                                                    outFile.outputStream().use { out -> zis.copyTo(out) }
+                                                    if (outFile.length() > 0L) {
+                                                        viewModel.repository.registerOutputPdf(outFile, "Unzipped")
+                                                        count++
+                                                    } else {
+                                                        outFile.delete()
+                                                    }
+                                                }
+                                                zis.closeEntry()
+                                                entry = zis.nextEntry
+                                            }
+                                        }
+                                    }
+                                } finally {
+                                    tmpDir.deleteRecursively()
+                                }
+                                count
+                            }
+                            viewModel.postMessage(
+                                if (importedCount > 0) "Extracted $importedCount PDF(s) to Vault."
+                                else "No valid PDFs found inside ZIP."
+                            )
+                            if (importedCount > 0) navigateTopTab("vault")
+                        }
+                    }
+
+                    SmartFileAction.ConvertZipImagesToPdf -> {
+                        scope.launch {
+                            val imgUris = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val out = mutableListOf<android.net.Uri>()
+                                val tmpDir = File(context.cacheDir, "zip_imgs_${System.currentTimeMillis()}").apply { mkdirs() }
+                                val exts = setOf("jpg", "jpeg", "png", "webp", "bmp")
+                                context.contentResolver.openInputStream(picked.uri)?.use { stream ->
+                                    java.util.zip.ZipInputStream(stream).use { zis ->
+                                        var entry = zis.nextEntry
+                                        var idx = 0
+                                        while (entry != null && idx < 60) {
+                                            val safeName = File(entry.name).name
+                                            val ext = safeName.substringAfterLast('.', "").lowercase()
+                                            if (!entry.isDirectory && !entry.name.startsWith("__MACOSX/") && ext in exts) {
+                                                val imgFile = File(tmpDir, "z_${idx++}.$ext")
+                                                imgFile.outputStream().use { fos -> zis.copyTo(fos) }
+                                                if (imgFile.length() > 0L) out += android.net.Uri.fromFile(imgFile)
+                                            }
+                                            zis.closeEntry()
+                                            entry = zis.nextEntry
+                                        }
+                                    }
+                                }
+                                out
+                            }
+                            if (imgUris.isNotEmpty()) {
+                                val baseName = picked.displayName.substringBeforeLast('.').ifBlank { "ZIP_Images" }
+                                viewModel.runImagesToPdfWithAutoOcr(
+                                    uris = imgUris,
+                                    outputName = baseName,
+                                    preset = prefs.defaultPagePreset,
+                                    filterMode = com.example.pdf.ScanFilterMode.MAGIC_CONTRAST,
+                                    quality = prefs.compressionQuality,
+                                    autoOcr = true,
+                                    onCompleted = { doc -> navController.navigate(RouteReader(doc.id)) }
+                                )
+                            } else {
+                                viewModel.postMessage("No images found inside ZIP.")
+                            }
+                        }
+                    }
+
+                    SmartFileAction.OpenAllTools -> navigateTopTab("tools")
+                }
+            }
+        )
     }
 }

@@ -3,9 +3,11 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.net.Uri
 import android.view.ViewGroup
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -14,64 +16,80 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,14 +100,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -101,21 +127,36 @@ import com.example.pdf.ScanFilterMode
 import com.example.ui.MainViewModel
 import com.example.ui.ToolUiFeedback
 import com.example.ui.components.GlassBentoCard
-import com.example.ui.components.MonkBackgroundAura
 import com.example.ui.components.MonkGlassButton
 import com.example.ui.components.MonkPrimaryButton
-import com.example.ui.components.MonkSquircleIconButton
-import com.example.ui.components.MonkTagBadge
 import com.example.ui.components.PlayfulBabyMonkVector
-import com.example.ui.theme.LocalMonkGlass
 import com.example.ui.theme.MonkOrangePrimary
+import com.example.ui.theme.MonkOrangeVibrant
+import com.example.ui.theme.SuccessEmeraldDark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+private enum class AdobeScanMode(val label: String, val defaultFilter: ScanFilterMode) {
+    WHITEBOARD("Whiteboard", ScanFilterMode.WHITEBOARD),
+    RECEIPT("Receipt", ScanFilterMode.RECEIPT),
+    DOCUMENT("Document", ScanFilterMode.MAGIC_CONTRAST),
+    ID_CARD("ID Card", ScanFilterMode.MAGIC_CONTRAST),
+    FORM("Form", ScanFilterMode.GRAYSCALE)
+}
+
+private enum class ScannerStage {
+    CAMERA,
+    CROP,
+    REVIEW
+}
 
 private data class ScannedPageItem(
     val uri: Uri,
@@ -137,6 +178,7 @@ fun CameraScannerScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -151,6 +193,9 @@ fun CameraScannerScreen(
         hasCameraPermission = granted
     }
 
+    var stage by remember { mutableStateOf(ScannerStage.CAMERA) }
+    var scanMode by remember { mutableStateOf(AdobeScanMode.DOCUMENT) }
+    var autoOcrEnabled by remember { mutableStateOf(true) }
     var torchEnabled by remember { mutableStateOf(false) }
     var attachedCamera by remember { mutableStateOf<Camera?>(null) }
     var imageCaptureUseCase by remember { mutableStateOf<ImageCapture?>(null) }
@@ -162,10 +207,54 @@ fun CameraScannerScreen(
     var pendingBlurScore by remember { mutableFloatStateOf(100f) }
 
     val scannedPages = remember { mutableStateListOf<ScannedPageItem>() }
-    var outName by remember { mutableStateOf("Camera_Scan_${System.currentTimeMillis() % 10000}") }
+    val defaultDateLabel = remember {
+        SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+    }
+    var outName by remember { mutableStateOf("Scan $defaultDateLabel") }
     var filterMode by remember { mutableStateOf(ScanFilterMode.MAGIC_CONTRAST) }
     var preset by remember { mutableStateOf(defaultPreset) }
     var jpegQuality by remember { mutableFloatStateOf(defaultQuality.toFloat()) }
+    var filtersSheetOpen by remember { mutableStateOf(false) }
+    var savingPdf by remember { mutableStateOf(false) }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    uris.mapNotNull { uri ->
+                        runCatching {
+                            val bmp = context.contentResolver.openInputStream(uri)?.use { stream ->
+                                val tmp = File(context.cacheDir, "gal_${System.nanoTime()}.jpg")
+                                tmp.outputStream().use { out -> stream.copyTo(out) }
+                                val decoded = DocumentEdgeDetector.loadBitmapOriented(tmp)
+                                tmp.delete()
+                                decoded
+                            } ?: return@runCatching null
+                            val maxThumb = 720
+                            val thumb = if (maxOf(bmp.width, bmp.height) > maxThumb) {
+                                val ratio = maxThumb.toFloat() / maxOf(bmp.width, bmp.height)
+                                Bitmap.createScaledBitmap(
+                                    bmp,
+                                    (bmp.width * ratio).toInt().coerceAtLeast(1),
+                                    (bmp.height * ratio).toInt().coerceAtLeast(1),
+                                    true
+                                )
+                            } else bmp
+                            ScannedPageItem(uri = uri, previewBmp = thumb)
+                        }.getOrNull()
+                    }
+                }
+                if (imported.isNotEmpty()) {
+                    scannedPages.addAll(imported)
+                    stage = ScannerStage.REVIEW
+                } else {
+                    viewModel.postMessage("Could not load selected image(s).")
+                }
+            }
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -173,9 +262,15 @@ fun CameraScannerScreen(
         }
     }
 
+    fun rotateBitmap90(src: Bitmap): Bitmap {
+        val m = Matrix().apply { postRotate(90f) }
+        return Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+    }
+
     fun snapPage() {
         val capture = imageCaptureUseCase ?: return
         if (capturing) return
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         capturing = true
         val scanTmp = File(context.cacheDir, "raw_cam_${System.currentTimeMillis()}.jpg")
         val opts = ImageCapture.OutputFileOptions.Builder(scanTmp).build()
@@ -203,6 +298,7 @@ fun CameraScannerScreen(
                             pendingRawBitmap = result.first
                             pendingCropRect = result.second
                             pendingBlurScore = result.third
+                            stage = ScannerStage.CROP
                         } else {
                             viewModel.postMessage("Could not decode camera frame.")
                         }
@@ -218,76 +314,33 @@ fun CameraScannerScreen(
         )
     }
 
-    val glass = LocalMonkGlass.current
-    MonkBackgroundAura {
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            topBar = {
-                Column {
-                    TopAppBar(
-                        title = { Text("Live Camera Page Scanner", maxLines = 1) },
-                        navigationIcon = {
-                            MonkSquircleIconButton(
-                                onClick = onBack,
-                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Back",
-                                modifier = Modifier.padding(start = 6.dp).testTag("scanner_back")
-                            )
-                        },
-                        actions = {
-                            if (hasCameraPermission && pendingRawBitmap == null) {
-                                MonkSquircleIconButton(
-                                    onClick = {
-                                        torchEnabled = !torchEnabled
-                                        attachedCamera?.cameraControl?.enableTorch(torchEnabled)
-                                    },
-                                    icon = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                                    contentDescription = "Toggle Flash Torch",
-                                    active = torchEnabled,
-                                    modifier = Modifier.padding(end = 6.dp).testTag("scanner_torch_toggle")
-                                )
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = glass.navIslandSurface.copy(alpha = 0.90f),
-                            titleContentColor = MaterialTheme.colorScheme.onSurface,
-                            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                            actionIconContentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    )
-                    HorizontalDivider(
-                        thickness = 0.8.dp,
-                        color = glass.glassBorder.copy(alpha = 0.65f)
-                    )
-                }
-            }
-        ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    // Full-screen dark studio background (Adobe Scan 1-to-1 feel)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0A0A0C))
+    ) {
+        when {
+            !hasCameraPermission -> {
                 Column(
                     modifier = Modifier
-                        .widthIn(max = 860.dp)
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = innerPadding.calculateTopPadding() + 8.dp,
-                            bottom = innerPadding.calculateBottomPadding() + 28.dp
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                if (!hasCameraPermission) {
-                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(18.dp),
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            PlayfulBabyMonkVector(role = MonkRole.CAMERA_SCANNER, size = 86.dp)
-                            Text("Camera Permission Needed", style = MaterialTheme.typography.titleLarge)
+                            PlayfulBabyMonkVector(role = MonkRole.CAMERA_SCANNER, size = 92.dp)
+                            Text("Enable Camera Scanner", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Text(
-                                "PDF Monk uses CameraX locally to capture documents and auto-detect page edges before building a clean offline PDF.",
+                                "Adobe Scan-style edge detection, multi-page capture, and automatic offline OCR — 100% on your device.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -298,416 +351,812 @@ fun CameraScannerScreen(
                             ) {
                                 Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Enable Live Scanner")
+                                Text("Allow Camera Access")
                             }
+                            MonkGlassButton(
+                                onClick = {
+                                    galleryLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Import Photos from Gallery")
+                            }
+                            TextButton(onClick = onBack) { Text("Back") }
                         }
                     }
-                } else if (pendingRawBitmap != null) {
-                    // Auto-Detected Document Edge Crop & Fine-Tune UI
-                    val rawBmp = pendingRawBitmap ?: return@Column
-                    val aspect = (rawBmp.width.toFloat() / rawBmp.height.coerceAtLeast(1)).coerceIn(0.45f, 1.8f)
+                }
+            }
 
-                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.Crop, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    Text("Auto Edge Crop", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                }
-                                TextButton(onClick = { pendingCropRect = DocumentEdgeDetector.detectDocumentBounds(rawBmp) }) {
-                                    Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Auto Fit")
-                                }
-                            }
-                            val isBlurry = pendingBlurScore < 18f
-                            val blurAccent = if (isBlurry) glass.errorText else glass.successText
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = blurAccent.copy(alpha = 0.14f)
-                            ) {
-                                Text(
-                                    text = if (isBlurry) {
-                                        "Motion blur detected (score ${pendingBlurScore.roundToInt()}). Consider retaking for sharper OCR."
-                                    } else {
-                                        "Focus sharpness verified (score ${pendingBlurScore.roundToInt()})"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = blurAccent,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
+            stage == ScannerStage.CROP && pendingRawBitmap != null -> {
+                val rawBmp = pendingRawBitmap!!
+                val aspect = (rawBmp.width.toFloat() / rawBmp.height.coerceAtLeast(1)).coerceIn(0.45f, 1.8f)
+                var savingPage by remember { mutableStateOf(false) }
 
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(aspect)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color.Black)
-                            ) {
-                                Image(
-                                    bitmap = rawBmp.asImageBitmap(),
-                                    contentDescription = "Captured page preview",
-                                    contentScale = ContentScale.FillBounds,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val l = pendingCropRect.left * size.width
-                                    val t = pendingCropRect.top * size.height
-                                    val r = pendingCropRect.right * size.width
-                                    val b = pendingCropRect.bottom * size.height
-                                    drawRect(
-                                        color = MonkOrangePrimary,
-                                        topLeft = Offset(l, t),
-                                        size = Size((r - l).coerceAtLeast(4f), (b - t).coerceAtLeast(4f)),
-                                        style = Stroke(width = 6f)
-                                    )
-                                    listOf(
-                                        Offset(l, t),
-                                        Offset(r, t),
-                                        Offset(l, b),
-                                        Offset(r, b)
-                                    ).forEach { corner ->
-                                        drawCircle(color = Color.White, radius = 12f, center = corner)
-                                        drawCircle(color = MonkOrangePrimary, radius = 8f, center = corner)
-                                    }
-                                }
-                            }
-
-                            Text("Trim Edges: Left ${(pendingCropRect.left * 100).roundToInt()}% | Top ${(pendingCropRect.top * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Left", style = MaterialTheme.typography.labelSmall)
-                                    Slider(
-                                        value = pendingCropRect.left,
-                                        onValueChange = { v ->
-                                            pendingCropRect = pendingCropRect.copy(left = min(v, pendingCropRect.right - 0.2f))
-                                        },
-                                        valueRange = 0f..0.45f
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Right", style = MaterialTheme.typography.labelSmall)
-                                    Slider(
-                                        value = pendingCropRect.right,
-                                        onValueChange = { v ->
-                                            pendingCropRect = pendingCropRect.copy(right = max(v, pendingCropRect.left + 0.2f))
-                                        },
-                                        valueRange = 0.55f..1f
-                                    )
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Top", style = MaterialTheme.typography.labelSmall)
-                                    Slider(
-                                        value = pendingCropRect.top,
-                                        onValueChange = { v ->
-                                            pendingCropRect = pendingCropRect.copy(top = min(v, pendingCropRect.bottom - 0.2f))
-                                        },
-                                        valueRange = 0f..0.45f
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Bottom", style = MaterialTheme.typography.labelSmall)
-                                    Slider(
-                                        value = pendingCropRect.bottom,
-                                        onValueChange = { v ->
-                                            pendingCropRect = pendingCropRect.copy(bottom = max(v, pendingCropRect.top + 0.2f))
-                                        },
-                                        valueRange = 0.55f..1f
-                                    )
-                                }
-                            }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                MonkGlassButton(
-                                    onClick = {
-                                        pendingRawBitmap = null
-                                    },
-                                    modifier = Modifier.weight(0.45f)
-                                ) { Text("Retake") }
-                                var savingPage by remember { mutableStateOf(false) }
-                                MonkPrimaryButton(
-                                    enabled = !savingPage,
-                                    onClick = {
-                                        if (savingPage) return@MonkPrimaryButton
-                                        savingPage = true
-                                        val cropSnapshot = pendingCropRect
-                                        val pageIdx = scannedPages.size
-                                        scope.launch {
-                                            val saved = withContext(Dispatchers.IO) {
-                                                runCatching {
-                                                    val croppedUri = DocumentEdgeDetector.saveCroppedScanUri(
-                                                        context = context,
-                                                        bitmap = rawBmp,
-                                                        crop = cropSnapshot,
-                                                        index = pageIdx
-                                                    )
-                                                    val thumb = DocumentEdgeDetector.cropBitmap(rawBmp, cropSnapshot)
-                                                    val maxThumb = 480
-                                                    val scaledThumb = if (maxOf(thumb.width, thumb.height) > maxThumb) {
-                                                        val ratio = maxThumb.toFloat() / maxOf(thumb.width, thumb.height)
-                                                        Bitmap.createScaledBitmap(
-                                                            thumb,
-                                                            (thumb.width * ratio).toInt().coerceAtLeast(1),
-                                                            (thumb.height * ratio).toInt().coerceAtLeast(1),
-                                                            true
-                                                        )
-                                                    } else {
-                                                        thumb
-                                                    }
-                                                    ScannedPageItem(uri = croppedUri, previewBmp = scaledThumb)
-                                                }
-                                            }
-                                            savingPage = false
-                                            saved.onSuccess { item ->
-                                                scannedPages.add(item)
-                                                pendingRawBitmap = null
-                                            }.onFailure { err ->
-                                                viewModel.postMessage(err.message ?: "Could not save scanned page.")
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f).testTag("accept_cropped_scan_btn")
-                                ) {
-                                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(if (savingPage) "Saving..." else "Keep Page #${scannedPages.size + 1}")
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    // Live CameraX Viewfinder + Page Guide Overlay
-                    Box(
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                ) {
+                    // Top bar
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(340.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(Color.Black)
-                            .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AndroidView(
-                            factory = { ctx ->
-                                val previewView = PreviewView(ctx).apply {
-                                    layoutParams = ViewGroup.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.MATCH_PARENT
-                                    )
-                                    scaleType = PreviewView.ScaleType.FILL_CENTER
-                                }
-                                val providerFuture = ProcessCameraProvider.getInstance(ctx)
-                                providerFuture.addListener({
-                                    runCatching {
-                                        val provider = providerFuture.get()
-                                        val preview = Preview.Builder().build().also {
-                                            it.surfaceProvider = previewView.surfaceProvider
-                                        }
-                                        val imgCap = ImageCapture.Builder()
-                                            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                                            .build()
-                                        imageCaptureUseCase = imgCap
-                                        provider.unbindAll()
-                                        attachedCamera = provider.bindToLifecycle(
-                                            lifecycleOwner,
-                                            CameraSelector.DEFAULT_BACK_CAMERA,
-                                            preview,
-                                            imgCap
-                                        )
-                                    }.onFailure { err ->
-                                        viewModel.postMessage(err.message ?: "Camera unavailable on this device.")
-                                    }
-                                }, ContextCompat.getMainExecutor(ctx))
-                                previewView
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-
-                        // Corner Framing Guide Overlay
-                        Canvas(modifier = Modifier.fillMaxSize().padding(24.dp)) {
-                            val pad = 4f
-                            val corner = 36f
-                            val w = size.width
-                            val h = size.height
-                            val color = Color(0xFFFF8F4D)
-                            val stroke = Stroke(width = 6f)
-                            drawLine(color, Offset(pad, pad), Offset(pad + corner, pad), strokeWidth = 5f)
-                            drawLine(color, Offset(pad, pad), Offset(pad, pad + corner), strokeWidth = 5f)
-                            drawLine(color, Offset(w - pad, pad), Offset(w - pad - corner, pad), strokeWidth = 5f)
-                            drawLine(color, Offset(w - pad, pad), Offset(w - pad, pad + corner), strokeWidth = 5f)
-                            drawLine(color, Offset(pad, h - pad), Offset(pad + corner, h - pad), strokeWidth = 5f)
-                            drawLine(color, Offset(pad, h - pad), Offset(pad, h - pad - corner), strokeWidth = 5f)
-                            drawLine(color, Offset(w - pad, h - pad), Offset(w - pad - corner, h - pad), strokeWidth = 5f)
-                            drawLine(color, Offset(w - pad, h - pad), Offset(w - pad, h - pad - corner), strokeWidth = 5f)
-                            drawRect(Color.White.copy(alpha = 0.25f), style = stroke)
+                        IconButton(onClick = {
+                            pendingRawBitmap = null
+                            stage = ScannerStage.CAMERA
+                        }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Retake", tint = Color.White)
                         }
-
-                        // Frosted Top HUD Pill
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color.Black.copy(alpha = 0.52f),
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 12.dp)
-                                .border(0.8.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
-                        ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Adjust Borders", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            val isBlurry = pendingBlurScore < 18f
                             Text(
-                                text = if (scannedPages.isEmpty()) "AUTO EDGE DETECT • READY" else "${scannedPages.size} PAGE(S) CAPTURED",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                text = if (isBlurry) "Slightly blurry · Consider retaking" else "Sharp focus detected",
+                                color = if (isBlurry) Color(0xFFFFB74D) else SuccessEmeraldDark,
+                                style = MaterialTheme.typography.labelSmall
                             )
                         }
+                        IconButton(onClick = {
+                            val rotated = rotateBitmap90(rawBmp)
+                            pendingRawBitmap = rotated
+                            pendingCropRect = DocumentEdgeDetector.detectDocumentBounds(rotated)
+                        }) {
+                            Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotate 90°", tint = Color.White)
+                        }
+                    }
 
-                        // Apple Camera Double-Ring Shutter
-                        Surface(
-                            onClick = ::snapPage,
-                            shape = CircleShape,
-                            color = Color.Transparent,
+                    // Preview with crop overlay
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 14.dp)
-                                .minimumInteractiveComponentSize()
-                                .size(72.dp)
-                                .border(3.5.dp, Color.White, CircleShape)
-                                .padding(5.dp)
-                                .testTag("camera_shutter_button")
+                                .fillMaxWidth()
+                                .aspectRatio(aspect)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.Black)
                         ) {
+                            Image(
+                                bitmap = rawBmp.asImageBitmap(),
+                                contentDescription = "Captured page preview",
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val l = pendingCropRect.left * size.width
+                                val t = pendingCropRect.top * size.height
+                                val r = pendingCropRect.right * size.width
+                                val b = pendingCropRect.bottom * size.height
+                                drawRect(
+                                    color = MonkOrangeVibrant,
+                                    topLeft = Offset(l, t),
+                                    size = Size((r - l).coerceAtLeast(4f), (b - t).coerceAtLeast(4f)),
+                                    style = Stroke(width = 5f)
+                                )
+                                listOf(
+                                    Offset(l, t), Offset(r, t),
+                                    Offset(l, b), Offset(r, b)
+                                ).forEach { corner ->
+                                    drawCircle(color = Color.White, radius = 14f, center = corner)
+                                    drawCircle(color = MonkOrangePrimary, radius = 9f, center = corner)
+                                }
+                            }
+                        }
+                    }
+
+                    // Compact Edge Fine-Tune Panel
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF141418))
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Trim Edges", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { pendingCropRect = NormalizedCropRect() }) {
+                                    Text("No Crop", color = Color.White.copy(alpha = 0.8f))
+                                }
+                                TextButton(onClick = { pendingCropRect = DocumentEdgeDetector.detectDocumentBounds(rawBmp) }) {
+                                    Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = MonkOrangeVibrant, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Auto Fit", color = MonkOrangeVibrant)
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CompactDarkSlider("Left", pendingCropRect.left, 0f..0.45f, Modifier.weight(1f)) {
+                                pendingCropRect = pendingCropRect.copy(left = min(it, pendingCropRect.right - 0.2f))
+                            }
+                            CompactDarkSlider("Right", pendingCropRect.right, 0.55f..1f, Modifier.weight(1f)) {
+                                pendingCropRect = pendingCropRect.copy(right = max(it, pendingCropRect.left + 0.2f))
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CompactDarkSlider("Top", pendingCropRect.top, 0f..0.45f, Modifier.weight(1f)) {
+                                pendingCropRect = pendingCropRect.copy(top = min(it, pendingCropRect.bottom - 0.2f))
+                            }
+                            CompactDarkSlider("Bottom", pendingCropRect.bottom, 0.55f..1f, Modifier.weight(1f)) {
+                                pendingCropRect = pendingCropRect.copy(bottom = max(it, pendingCropRect.top + 0.2f))
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MonkGlassButton(
+                                onClick = {
+                                    pendingRawBitmap = null
+                                    stage = ScannerStage.CAMERA
+                                },
+                                modifier = Modifier.weight(0.45f)
+                            ) { Text("Retake", color = Color.White) }
+                            MonkPrimaryButton(
+                                enabled = !savingPage,
+                                onClick = {
+                                    if (savingPage) return@MonkPrimaryButton
+                                    savingPage = true
+                                    val cropSnapshot = pendingCropRect
+                                    val pageIdx = scannedPages.size
+                                    scope.launch {
+                                        val saved = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val croppedUri = DocumentEdgeDetector.saveCroppedScanUri(
+                                                    context = context,
+                                                    bitmap = rawBmp,
+                                                    crop = cropSnapshot,
+                                                    index = pageIdx
+                                                )
+                                                val thumb = DocumentEdgeDetector.cropBitmap(rawBmp, cropSnapshot)
+                                                val maxThumb = 900
+                                                val scaledThumb = if (maxOf(thumb.width, thumb.height) > maxThumb) {
+                                                    val ratio = maxThumb.toFloat() / maxOf(thumb.width, thumb.height)
+                                                    Bitmap.createScaledBitmap(
+                                                        thumb,
+                                                        (thumb.width * ratio).toInt().coerceAtLeast(1),
+                                                        (thumb.height * ratio).toInt().coerceAtLeast(1),
+                                                        true
+                                                    )
+                                                } else thumb
+                                                ScannedPageItem(uri = croppedUri, previewBmp = scaledThumb)
+                                            }
+                                        }
+                                        savingPage = false
+                                        saved.onSuccess { item ->
+                                            scannedPages.add(item)
+                                            pendingRawBitmap = null
+                                            stage = ScannerStage.CAMERA
+                                        }.onFailure { err ->
+                                            viewModel.postMessage(err.message ?: "Could not save scanned page.")
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f).testTag("accept_cropped_scan_btn")
+                            ) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (savingPage) "Saving..." else "Keep Page (${scannedPages.size + 1})")
+                            }
+                        }
+                    }
+                }
+            }
+
+            stage == ScannerStage.REVIEW && scannedPages.isNotEmpty() -> {
+                val pagerState = rememberPagerState(
+                    initialPage = (scannedPages.size - 1).coerceAtLeast(0),
+                    pageCount = { scannedPages.size }
+                )
+                val currentIdx = pagerState.currentPage.coerceIn(0, scannedPages.lastIndex)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                ) {
+                    // Adobe Scan-style Review Top Bar: Back | Editable Name | Save PDF
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF141418))
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(onClick = { stage = ScannerStage.CAMERA }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to camera", tint = Color.White)
+                        }
+                        BasicTextField(
+                            value = outName,
+                            onValueChange = { outName = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = Color.White,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            cursorBrush = SolidColor(MonkOrangeVibrant),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (savingPdf) MonkOrangePrimary.copy(alpha = 0.5f) else MonkOrangePrimary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(enabled = !savingPdf) {
+                                    savingPdf = true
+                                    viewModel.runImagesToPdfWithAutoOcr(
+                                        uris = scannedPages.map { it.uri },
+                                        outputName = outName,
+                                        preset = preset,
+                                        filterMode = filterMode,
+                                        quality = jpegQuality.roundToInt(),
+                                        autoOcr = autoOcrEnabled,
+                                        onCompleted = { savedDoc ->
+                                            savingPdf = false
+                                            onOpenReader(savedDoc.id)
+                                        }
+                                    )
+                                }
+                                .testTag("build_scanned_pdf_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (savingPdf) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                } else {
+                                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                }
+                                Text(
+                                    text = if (savingPdf) "OCR..." else "Save PDF",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    // Page Counter + Auto-OCR Status Pill
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Page ${currentIdx + 1} of ${scannedPages.size} · ${filterMode.label}",
+                            color = Color.White.copy(alpha = 0.78f),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (autoOcrEnabled) SuccessEmeraldDark.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { autoOcrEnabled = !autoOcrEnabled }
+                        ) {
+                            Text(
+                                text = if (autoOcrEnabled) "OCR ON · Searchable" else "OCR OFF",
+                                color = if (autoOcrEnabled) SuccessEmeraldDark else Color.White.copy(alpha = 0.7f),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    // Full-width Swipeable Scanned Pages Pager
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
+                        pageSpacing = 14.dp
+                    ) { pageIndex ->
+                        val pageItem = scannedPages[pageIndex]
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFF1A1A1F))
+                                .border(0.7.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = pageItem.previewBmp.asImageBitmap(),
+                                contentDescription = "Scanned page ${pageIndex + 1}",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+
+                    // Optional 2-Up ID Card button when 2 pages captured
+                    AnimatedVisibility(visible = scannedPages.size == 2) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                            MonkGlassButton(
+                                onClick = {
+                                    viewModel.runIdCardTwoUpPdf(
+                                        frontUri = scannedPages[0].uri,
+                                        backUri = scannedPages[1].uri,
+                                        outputName = "${outName}_ID_2Up",
+                                        filterMode = filterMode
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("build_id_card_twoup_btn")
+                            ) {
+                                Icon(Icons.Rounded.Badge, contentDescription = null, tint = MonkOrangeVibrant, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Combine Front + Back into 2-Up ID Card A4", color = Color.White)
+                            }
+                        }
+                    }
+
+                    // Adobe Scan Bottom Edit Bar
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF141418))
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ScannerActionButton(Icons.Rounded.AddAPhoto, "Add Page") {
+                            stage = ScannerStage.CAMERA
+                        }
+                        ScannerActionButton(Icons.Rounded.Tune, "Filters") {
+                            filtersSheetOpen = true
+                        }
+                        ScannerActionButton(Icons.AutoMirrored.Rounded.RotateRight, "Rotate") {
+                            val item = scannedPages[currentIdx]
+                            scope.launch {
+                                val updated = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val rotated = rotateBitmap90(item.previewBmp)
+                                        val newUri = DocumentEdgeDetector.saveCroppedScanUri(
+                                            context = context,
+                                            bitmap = rotated,
+                                            crop = NormalizedCropRect(),
+                                            index = currentIdx
+                                        )
+                                        ScannedPageItem(uri = newUri, previewBmp = rotated)
+                                    }.getOrNull()
+                                }
+                                if (updated != null && currentIdx in scannedPages.indices) {
+                                    scannedPages[currentIdx] = updated
+                                }
+                            }
+                        }
+                        ScannerActionButton(Icons.Rounded.DeleteOutline, "Delete") {
+                            if (currentIdx in scannedPages.indices) {
+                                scannedPages.removeAt(currentIdx)
+                                if (scannedPages.isEmpty()) stage = ScannerStage.CAMERA
+                            }
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                // Full-screen Live CameraX Adobe Scan Viewfinder
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AndroidView(
+                        factory = { ctx ->
+                            val previewView = PreviewView(ctx).apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                scaleType = PreviewView.ScaleType.FILL_CENTER
+                            }
+                            val providerFuture = ProcessCameraProvider.getInstance(ctx)
+                            providerFuture.addListener({
+                                runCatching {
+                                    val provider = providerFuture.get()
+                                    val preview = Preview.Builder().build().also {
+                                        it.surfaceProvider = previewView.surfaceProvider
+                                    }
+                                    val imgCap = ImageCapture.Builder()
+                                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                                        .build()
+                                    imageCaptureUseCase = imgCap
+                                    provider.unbindAll()
+                                    attachedCamera = provider.bindToLifecycle(
+                                        lifecycleOwner,
+                                        CameraSelector.DEFAULT_BACK_CAMERA,
+                                        preview,
+                                        imgCap
+                                    )
+                                }.onFailure { err ->
+                                    viewModel.postMessage(err.message ?: "Camera unavailable on this device.")
+                                }
+                            }, ContextCompat.getMainExecutor(ctx))
+                            previewView
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    // Adobe Scan-style Corner Document Framing Overlay
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 28.dp, vertical = 148.dp)
+                    ) {
+                        val corner = 44f
+                        val w = size.width
+                        val h = size.height
+                        val accent = Color(0xFFFF8F4D)
+                        drawRect(Color.White.copy(alpha = 0.22f), style = Stroke(width = 2f))
+                        drawLine(accent, Offset(0f, 0f), Offset(corner, 0f), strokeWidth = 6f)
+                        drawLine(accent, Offset(0f, 0f), Offset(0f, corner), strokeWidth = 6f)
+                        drawLine(accent, Offset(w, 0f), Offset(w - corner, 0f), strokeWidth = 6f)
+                        drawLine(accent, Offset(w, 0f), Offset(w, corner), strokeWidth = 6f)
+                        drawLine(accent, Offset(0f, h), Offset(corner, h), strokeWidth = 6f)
+                        drawLine(accent, Offset(0f, h), Offset(0f, h - corner), strokeWidth = 6f)
+                        drawLine(accent, Offset(w, h), Offset(w - corner, h), strokeWidth = 6f)
+                        drawLine(accent, Offset(w, h), Offset(w, h - corner), strokeWidth = 6f)
+                    }
+
+                    // Top Translucent Controls Bar
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.50f),
+                            modifier = Modifier.testTag("scanner_back")
+                        ) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close scanner", tint = Color.White)
+                            }
+                        }
+
+                        // Auto-OCR Pill Toggle (ON by default)
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (autoOcrEnabled) SuccessEmeraldDark.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.50f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .border(
+                                    0.8.dp,
+                                    if (autoOcrEnabled) SuccessEmeraldDark.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.28f),
+                                    RoundedCornerShape(999.dp)
+                                )
+                                .clickable { autoOcrEnabled = !autoOcrEnabled }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DocumentScanner,
+                                    contentDescription = null,
+                                    tint = if (autoOcrEnabled) SuccessEmeraldDark else Color.White,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = if (autoOcrEnabled) "AUTO OCR ON" else "OCR OFF",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = CircleShape,
+                            color = if (torchEnabled) MonkOrangePrimary else Color.Black.copy(alpha = 0.50f),
+                            modifier = Modifier.testTag("scanner_torch_toggle")
+                        ) {
+                            IconButton(onClick = {
+                                torchEnabled = !torchEnabled
+                                attachedCamera?.cameraControl?.enableTorch(torchEnabled)
+                            }) {
+                                Icon(
+                                    if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                                    contentDescription = "Toggle Flash",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                    }
+
+                    // Bottom Adobe Scan Controls Dock
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter)
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(top = 10.dp, bottom = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        // Mode Selector Strip (Whiteboard · Receipt · Document · ID Card · Form)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AdobeScanMode.entries.forEach { mode ->
+                                val active = mode == scanMode
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            scanMode = mode
+                                            filterMode = mode.defaultFilter
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        color = if (active) Color.White else Color.White.copy(alpha = 0.58f),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                    if (active) {
+                                        Spacer(Modifier.height(3.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 22.dp, height = 2.5.dp)
+                                                .clip(CircleShape)
+                                                .background(MonkOrangeVibrant)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Gallery | Double-Ring Shutter | Page Stack Badge
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 28.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Left: Gallery Import
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .clickable {
+                                        galleryLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Import from Gallery", tint = Color.White, modifier = Modifier.size(24.dp))
+                            }
+
+                            // Center: Adobe/Apple Double-Ring Shutter
+                            val shutterInteraction = remember { MutableInteractionSource() }
+                            val shutterPressed by shutterInteraction.collectIsPressedAsState()
+                            val shutterScale by animateFloatAsState(
+                                targetValue = if (shutterPressed) 0.90f else 1f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                label = "shutter_scale"
+                            )
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
+                                    .size(78.dp)
+                                    .graphicsLayer {
+                                        scaleX = shutterScale
+                                        scaleY = shutterScale
+                                    }
+                                    .border(4.dp, Color.White, CircleShape)
+                                    .padding(6.dp)
                                     .clip(CircleShape)
-                                    .background(MonkOrangePrimary),
+                                    .background(if (capturing) MonkOrangePrimary.copy(alpha = 0.7f) else Color.White)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("camera_shutter_button")
+                                    .clickable(
+                                        interactionSource = shutterInteraction,
+                                        indication = null,
+                                        onClick = ::snapPage
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (capturing) {
                                     CircularProgressIndicator(
                                         color = Color.White,
-                                        strokeWidth = 2.5.dp,
-                                        modifier = Modifier.size(26.dp)
+                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(28.dp)
                                     )
-                                } else {
-                                    Icon(Icons.Rounded.CameraAlt, contentDescription = "Capture page", tint = Color.White, modifier = Modifier.size(26.dp))
                                 }
                             }
-                        }
-                    }
-                }
 
-                // Scanned Pages Strip + Direct Export to IMAGES_TO_PDF Pipeline
-                if (scannedPages.isNotEmpty()) {
-                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Scanned Pages (${scannedPages.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                itemsIndexed(scannedPages) { idx, item ->
+                            // Right: Captured Page Stack Thumbnail (opens Review & Edit)
+                            if (scannedPages.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .clickable { stage = ScannerStage.REVIEW }
+                                        .testTag("open_scan_review_btn"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(
+                                        bitmap = scannedPages.last().previewBmp.asImageBitmap(),
+                                        contentDescription = "Review scanned pages",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .border(1.5.dp, Color.White, RoundedCornerShape(10.dp))
+                                    )
                                     Box(
                                         modifier = Modifier
-                                            .size(width = 96.dp, height = 128.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                                            .align(Alignment.TopEnd)
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(MonkOrangePrimary)
+                                            .border(1.5.dp, Color.White, CircleShape),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Image(
-                                            bitmap = item.previewBmp.asImageBitmap(),
-                                            contentDescription = "Scanned page ${idx + 1}",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
+                                        Text(
+                                            text = "${scannedPages.size}",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
                                         )
-                                        IconButton(
-                                            onClick = {
-                                                if (idx in scannedPages.indices) {
-                                                    scannedPages.removeAt(idx)
-                                                }
-                                            },
-                                            modifier = Modifier.align(Alignment.TopEnd)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(26.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color.Black.copy(alpha = 0.62f)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    Icons.Rounded.DeleteOutline,
-                                                    contentDescription = "Remove page",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
                                     }
                                 }
-                            }
-
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ScanFilterMode.entries.forEach { mode ->
-                                    FilterChip(selected = filterMode == mode, onClick = { filterMode = mode }, label = { Text(mode.label) })
-                                }
-                            }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PagePreset.entries.forEach { p ->
-                                    FilterChip(selected = preset == p, onClick = { preset = p }, label = { Text(p.name) })
-                                }
-                            }
-                            OutlinedTextField(
-                                value = outName,
-                                onValueChange = { outName = it },
-                                label = { Text("Output PDF Name") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            MonkPrimaryButton(
-                                onClick = {
-                                    viewModel.runImagesToPdf(
-                                        uris = scannedPages.map { it.uri },
-                                        outputName = outName,
-                                        preset = preset,
-                                        filterMode = filterMode,
-                                        quality = jpegQuality.roundToInt()
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth().testTag("build_scanned_pdf_btn")
-                            ) {
-                                Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Build ${scannedPages.size}-Page PDF Offline")
-                            }
-                            if (scannedPages.size == 2) {
-                                MonkGlassButton(
-                                    onClick = {
-                                        viewModel.runIdCardTwoUpPdf(
-                                            frontUri = scannedPages[0].uri,
-                                            backUri = scannedPages[1].uri,
-                                            outputName = "${outName}_ID_2Up",
-                                            filterMode = filterMode
-                                        )
-                                    },
-                                    modifier = Modifier.fillMaxWidth().testTag("build_id_card_twoup_btn")
-                                ) {
-                                    Text("Build 2-Up ID Card A4 (Front + Back)")
-                                }
+                            } else {
+                                Spacer(modifier = Modifier.size(54.dp))
                             }
                         }
                     }
                 }
-
-                ToolResultFeedbackCard(
-                    feedback = feedback,
-                    folders = folders,
-                    onOpenReader = onOpenReader,
-                    onShareFile = onShareFile,
-                    onSaveToDownloads = { file, mime -> viewModel.saveToDownloads(file, mime) },
-                    onSaveToAppFolder = { doc, targetFolder -> viewModel.moveDocumentToAppFolder(doc, targetFolder) }
-                )
             }
         }
+    }
+
+    if (filtersSheetOpen) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { filtersSheetOpen = false },
+            sheetState = sheetState
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Scan Filter & Page Options", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Color Filter", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ScanFilterMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = filterMode == mode,
+                            onClick = { filterMode = mode },
+                            label = { Text(mode.label) }
+                        )
+                    }
+                }
+                Text("Page Size", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PagePreset.entries.forEach { p ->
+                        FilterChip(
+                            selected = preset == p,
+                            onClick = { preset = p },
+                            label = { Text(p.name) }
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Auto-OCR (Searchable PDF)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Embeds selectable text automatically on save", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = autoOcrEnabled, onCheckedChange = { autoOcrEnabled = it })
+                }
+                MonkPrimaryButton(
+                    onClick = { filtersSheetOpen = false },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Done") }
+            }
         }
+    }
+}
+
+@Composable
+private fun ScannerActionButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = 0.88f),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun CompactDarkSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    onValueChange: (Float) -> Unit
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = "$label ${(value * 100).roundToInt()}%",
+            color = Color.White.copy(alpha = 0.7f),
+            style = MaterialTheme.typography.labelSmall
+        )
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = MonkOrangeVibrant,
+                activeTrackColor = MonkOrangePrimary,
+                inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+            )
+        )
     }
 }

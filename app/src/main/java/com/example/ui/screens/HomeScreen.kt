@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -100,6 +101,8 @@ fun HomeScreen(
     onOpenSupportPacks: () -> Unit,
     onOpenVault: (String?) -> Unit,
     onOpenMcpConnector: () -> Unit = {},
+    onVerifySignature: () -> Unit = {},
+    onSmartPickAnyFile: () -> Unit = {},
     contentPadding: PaddingValues
 ) {
     val installedPacks = supportPacks.count { it.state == PackInstallState.INSTALLED }
@@ -281,6 +284,51 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f),
                         testTag = "home_dock_${label.lowercase()}"
                     )
+                }
+            }
+        }
+
+        // Smart Universal File Picker Card (shows only actions matching PDF / Image / ZIP)
+        item {
+            GlassBentoCard(
+                onClick = onSmartPickAnyFile,
+                elevated = true,
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 20.dp,
+                testTag = "home_smart_pick_card"
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MonkIconBadge(
+                        icon = MonkUiIcons.PdfScroll,
+                        contentDescription = "Pick any file",
+                        accent = MonkOrangePrimary,
+                        size = 44.dp,
+                        iconSize = 22.dp
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = "Pick Any File",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "PDF, Image or ZIP — shows only related tools",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        MonkTagBadge(text = "PDF", accent = MonkOrangePrimary)
+                        MonkTagBadge(text = "ZIP", accent = InfoCobalt)
+                    }
                 }
             }
         }
@@ -478,10 +526,10 @@ fun HomeScreen(
                 ) { page ->
                     when (page) {
                         0 -> GlassBentoCard(
-                            onClick = onOpenSupportPacks,
+                            onClick = onVerifySignature,
                             elevated = true,
                             modifier = Modifier.fillMaxWidth(),
-                            testTag = "carousel_support_packs"
+                            testTag = "carousel_verify_signature"
                         ) {
                             Row(
                                 modifier = Modifier
@@ -490,24 +538,30 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                PlayfulBabyMonkVector(role = MonkRole.PACKS_CARRIER, size = 64.dp)
+                                MonkIconBadge(
+                                    icon = Icons.Rounded.Verified,
+                                    contentDescription = "Verify Digital Signature",
+                                    accent = SuccessEmerald,
+                                    size = 54.dp,
+                                    iconSize = 28.dp
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    MonkTagBadge(text = "$installedPacks/${supportPacks.size} PACKS READY")
+                                    MonkTagBadge(text = "OFFLINE PKCS#7 · GREEN TICK", accent = SuccessEmerald)
                                     Spacer(Modifier.height(4.dp))
-                                    Text("One-Click Support Packs", style = MaterialTheme.typography.titleMedium)
+                                    Text("Verify Digital Signature", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     Text(
-                                        text = "Download MIT fonts, letter templates & license docs offline.",
+                                        text = "Check e-Mitra, Jan Aadhaar, RajKaj & CCA India signed PDFs offline.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                MonkIconBadge(
-                                    icon = MonkUiIcons.ScrollDownload,
-                                    contentDescription = "Open Support Packs",
-                                    size = 42.dp,
-                                    iconSize = 20.dp
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = null,
+                                    tint = SuccessEmerald,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }

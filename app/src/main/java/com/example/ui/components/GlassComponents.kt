@@ -574,119 +574,193 @@ fun FloatingIslandBottomBar(
     items: List<NavIslandItem>,
     selectedId: String,
     onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    centerActionIcon: ImageVector? = null,
+    centerActionLabel: String = "Scan",
+    onCenterAction: (() -> Unit)? = null
 ) {
     val glass = LocalMonkGlass.current
     val haptic = LocalHapticFeedback.current
+    val hasCenter = onCenterAction != null && centerActionIcon != null && items.size == 4
     Box(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         val barShadow = if (glass.isDark) Color.Black.copy(alpha = 0.42f) else Color(0xFF1F1611).copy(alpha = 0.10f)
         val barBorder = if (glass.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF1F1611).copy(alpha = 0.08f)
-        Surface(
+        Box(
             modifier = Modifier
                 .widthIn(max = 520.dp)
-                .fillMaxWidth()
-                .shadow(
-                    elevation = 14.dp,
-                    shape = RoundedCornerShape(32.dp),
-                    ambientColor = barShadow,
-                    spotColor = barShadow
-                )
-                .border(0.7.dp, barBorder, RoundedCornerShape(32.dp)),
-            shape = RoundedCornerShape(32.dp),
-            color = glass.navIslandSurface
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center
         ) {
-            Row(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                    .shadow(
+                        elevation = 14.dp,
+                        shape = RoundedCornerShape(32.dp),
+                        ambientColor = barShadow,
+                        spotColor = barShadow
+                    )
+                    .border(0.7.dp, barBorder, RoundedCornerShape(32.dp)),
+                shape = RoundedCornerShape(32.dp),
+                color = glass.navIslandSurface
             ) {
-                items.forEach { item ->
-                    val isSelected = item.id == selectedId
-                    val pillColor by animateColorAsState(
-                        targetValue = when {
-                            isSelected && glass.isDark -> MonkOrangeVibrant.copy(alpha = 0.22f)
-                            isSelected -> MonkOrangePrimary.copy(alpha = 0.13f)
-                            else -> Color.Transparent
-                        },
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "nav_pill"
-                    )
-                    val contentColor by animateColorAsState(
-                        targetValue = when {
-                            isSelected && glass.isDark -> MonkOrangeVibrant
-                            isSelected -> MonkOrangePrimary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        label = "nav_fg"
-                    )
-                    val bounceScale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.0f else 0.96f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                        label = "nav_scale"
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val leftItems = if (hasCenter) items.take(2) else items
+                    val rightItems = if (hasCenter) items.drop(2) else emptyList()
 
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .graphicsLayer {
-                                scaleX = bounceScale
-                                scaleY = bounceScale
-                            }
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(pillColor)
-                            .then(
-                                if (isSelected) {
-                                    Modifier.border(
-                                        0.6.dp,
-                                        contentColor.copy(alpha = if (glass.isDark) 0.28f else 0.18f),
-                                        RoundedCornerShape(24.dp)
-                                    )
-                                } else Modifier
-                            )
-                            .testTag("nav_${item.id}")
-                            .clickable {
-                                if (!isSelected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelect(item.id)
+                    @Composable
+                    fun RowScope.RenderTab(item: NavIslandItem) {
+                        val isSelected = item.id == selectedId
+                        val pillColor by animateColorAsState(
+                            targetValue = when {
+                                isSelected && glass.isDark -> MonkOrangeVibrant.copy(alpha = 0.22f)
+                                isSelected -> MonkOrangePrimary.copy(alpha = 0.13f)
+                                else -> Color.Transparent
                             },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "nav_pill"
+                        )
+                        val contentColor by animateColorAsState(
+                            targetValue = when {
+                                isSelected && glass.isDark -> MonkOrangeVibrant
+                                isSelected -> MonkOrangePrimary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            label = "nav_fg"
+                        )
+                        val bounceScale by animateFloatAsState(
+                            targetValue = if (isSelected) 1.0f else 0.96f,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                            label = "nav_scale"
+                        )
+
+                        Box(
                             modifier = Modifier
-                                .animateContentSize(animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow))
-                                .padding(horizontal = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                                contentDescription = item.label,
-                                tint = contentColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            AnimatedVisibility(
-                                visible = isSelected,
-                                enter = fadeIn(tween(180)) + expandHorizontally(spring(dampingRatio = Spring.DampingRatioLowBouncy)),
-                                exit = fadeOut(tween(120)) + shrinkHorizontally(spring(stiffness = Spring.StiffnessMedium))
-                            ) {
-                                Text(
-                                    text = item.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = contentColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                .weight(1f)
+                                .height(48.dp)
+                                .graphicsLayer {
+                                    scaleX = bounceScale
+                                    scaleY = bounceScale
+                                }
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(pillColor)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.border(
+                                            0.6.dp,
+                                            contentColor.copy(alpha = if (glass.isDark) 0.28f else 0.18f),
+                                            RoundedCornerShape(24.dp)
+                                        )
+                                    } else Modifier
                                 )
+                                .testTag("nav_${item.id}")
+                                .clickable {
+                                    if (!isSelected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(item.id)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(if (hasCenter) 4.dp else 6.dp),
+                                modifier = Modifier
+                                    .animateContentSize(animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow))
+                                    .padding(horizontal = if (hasCenter) 6.dp else 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                    contentDescription = item.label,
+                                    tint = contentColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                AnimatedVisibility(
+                                    visible = isSelected,
+                                    enter = fadeIn(tween(180)) + expandHorizontally(spring(dampingRatio = Spring.DampingRatioLowBouncy)),
+                                    exit = fadeOut(tween(120)) + shrinkHorizontally(spring(stiffness = Spring.StiffnessMedium))
+                                ) {
+                                    Text(
+                                        text = item.label,
+                                        style = if (hasCenter) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = contentColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
+                    }
+
+                    leftItems.forEach { RenderTab(it) }
+                    if (hasCenter) {
+                        Spacer(modifier = Modifier.width(66.dp))
+                    }
+                    rightItems.forEach { RenderTab(it) }
+                }
+            }
+
+            if (hasCenter && centerActionIcon != null && onCenterAction != null) {
+                val centerInteraction = remember { MutableInteractionSource() }
+                val centerPressed by centerInteraction.collectIsPressedAsState()
+                val centerScale by animateFloatAsState(
+                    targetValue = if (centerPressed) 0.90f else 1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                    label = "center_scan_scale"
+                )
+                Box(
+                    modifier = Modifier
+                        .size(62.dp)
+                        .graphicsLayer {
+                            translationY = -10.dp.toPx()
+                            scaleX = centerScale
+                            scaleY = centerScale
+                        }
+                        .shadow(
+                            elevation = 14.dp,
+                            shape = CircleShape,
+                            ambientColor = MonkOrangePrimary.copy(alpha = 0.42f),
+                            spotColor = MonkOrangePrimary.copy(alpha = 0.48f)
+                        )
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(MonkOrangeVibrant, MonkOrangePrimary)
+                            )
+                        )
+                        .border(2.5.dp, if (glass.isDark) Color(0xFF1A1614) else Color.White, CircleShape)
+                        .testTag("nav_center_scan")
+                        .clickable(
+                            interactionSource = centerInteraction,
+                            indication = androidx.compose.material3.ripple(color = Color.White),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onCenterAction()
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = centerActionIcon,
+                            contentDescription = centerActionLabel,
+                            tint = Color.White,
+                            modifier = Modifier.size(25.dp)
+                        )
                     }
                 }
             }
