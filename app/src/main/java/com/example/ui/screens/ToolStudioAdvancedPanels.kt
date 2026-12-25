@@ -80,6 +80,8 @@ import com.example.pdf.PageNumberPosition
 import com.example.pdf.PdfColorTransformMode
 import com.example.pdf.PdfDocumentDetails
 import com.example.pdf.PdfDocumentInspector
+import com.example.pdf.PdfSignatureReport
+import com.example.pdf.PdfSignatureVerifier
 import com.example.pdf.PdfToolType
 import com.example.ui.MainViewModel
 import com.example.ui.ToolUiFeedback
@@ -752,10 +754,17 @@ fun AdvancedToolPanels(
 
         PdfToolType.METADATA -> {
             var details by remember(selectedDoc?.id) { mutableStateOf<PdfDocumentDetails?>(null) }
+            var signatureReport by remember(selectedDoc?.id) { mutableStateOf<PdfSignatureReport?>(null) }
             LaunchedEffect(selectedDoc?.id) {
                 selectedDoc?.let {
                     viewModel.loadMetadata(it)
-                    details = PdfDocumentInspector.inspectDetails(File(it.filePath))
+                    val targetFile = File(it.filePath)
+                    details = PdfDocumentInspector.inspectDetails(targetFile)
+                    signatureReport = if (!it.isEncrypted) {
+                        runCatching { PdfSignatureVerifier.verifyPdf(targetFile) }.getOrNull()
+                    } else {
+                        null
+                    }
                 }
             }
             var title by remember(feedback.metadata) { mutableStateOf(feedback.metadata?.title.orEmpty()) }
@@ -765,6 +774,18 @@ fun AdvancedToolPanels(
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("Inspect & Edit PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
+                signatureReport?.takeIf { it.hasSignatures }?.let { report ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = if (report.signatures.size == 1) "Digital Signature Verification" else "Digital Signatures (${report.signatures.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        report.signatures.forEach { sig ->
+                            SignatureCertificateCard(sig = sig)
+                        }
+                    }
+                }
                 feedback.metadata?.let { meta ->
                     GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

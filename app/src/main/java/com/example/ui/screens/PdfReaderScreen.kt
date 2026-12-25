@@ -151,6 +151,8 @@ import com.example.pdf.PdfFormWidgetKind
 import com.example.pdf.PdfMonkCoreBridge
 import com.example.pdf.PdfMonkEngine
 import com.example.pdf.PdfOutlineBookmark
+import com.example.pdf.PdfSignatureReport
+import com.example.pdf.PdfSignatureVerifier
 import com.example.pdf.PdfTextOverlayExtractor
 import com.example.pdf.PdfToolType
 import com.example.pdf.ReaderColorMode
@@ -262,6 +264,8 @@ fun PdfReaderScreen(
     var propertiesSheetOpen by remember { mutableStateOf(false) }
     var docDetails by remember(activeDoc.id, renderRevision) { mutableStateOf<PdfDocumentDetails?>(null) }
     var docDetailsLoading by remember { mutableStateOf(false) }
+    var signatureReport by remember(activeDoc.id, renderRevision) { mutableStateOf<PdfSignatureReport?>(null) }
+    var signatureSheetOpen by remember { mutableStateOf(false) }
     var pageLabels by remember(activeDoc.id, renderRevision) { mutableStateOf<List<String>>(emptyList()) }
     val userBookmarksStore = remember(context) {
         UserBookmarksStore(File(context.filesDir, "pdf_monk_user_bookmarks.json"))
@@ -273,6 +277,14 @@ fun PdfReaderScreen(
     LaunchedEffect(activeDoc.id, pageCount, renderRevision) {
         if (!activeDoc.isEncrypted) {
             pageLabels = PdfDocumentInspector.readPageLabels(file, pageCount)
+        }
+    }
+
+    LaunchedEffect(activeDoc.id, renderRevision) {
+        if (!activeDoc.isEncrypted) {
+            signatureReport = runCatching { PdfSignatureVerifier.verifyPdf(file) }.getOrNull()
+        } else {
+            signatureReport = null
         }
     }
 
@@ -1449,6 +1461,24 @@ fun PdfReaderScreen(
             }
         }
 
+        // Floating Green-Tick / Digital Signature Verification Pill (only when PDF contains signatures)
+        val activeSigReport = signatureReport
+        if (activeSigReport != null && activeSigReport.hasSignatures && !activeDoc.isEncrypted) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showChrome && !doodleMode && !fillSignMode && !searchActive,
+                enter = fadeIn() + slideInVertically { -it / 2 },
+                exit = fadeOut() + slideOutVertically { -it / 2 },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 72.dp)
+            ) {
+                DigitalSignatureStatusPill(
+                    report = activeSigReport,
+                    onClick = { signatureSheetOpen = true }
+                )
+            }
+        }
+
         // PdfCraft-inspired Grouped 7-Slot Bottom Quick Bar (replaces cluttered floating pills & FAB)
         if (!activeDoc.isEncrypted && selectedTextRun == null && activeTextWidget == null && !readAloudActive && !searchActive) {
             androidx.compose.animation.AnimatedVisibility(
@@ -1896,6 +1926,14 @@ fun PdfReaderScreen(
             loading = docDetailsLoading,
             isNativeRustCore = PdfMonkCoreBridge.isNativeRustAvailable,
             onDismiss = { propertiesSheetOpen = false }
+        )
+    }
+
+    val sheetSigReport = signatureReport
+    if (signatureSheetOpen && sheetSigReport != null && sheetSigReport.hasSignatures) {
+        DigitalSignatureVerificationSheet(
+            report = sheetSigReport,
+            onDismiss = { signatureSheetOpen = false }
         )
     }
 
