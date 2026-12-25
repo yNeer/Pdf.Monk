@@ -42,8 +42,8 @@ jobs:
         with:
           path: |
             app/src/main/jniLibs
-            rust/target/debug/libpdf_monk_core.so
-          key: rust-native-${{ runner.os }}-ndk28-${{ hashFiles('rust/**/*.rs', 'rust/**/Cargo.toml', 'rust/Cargo.lock') }}
+            rust-host-libs/libpdf_monk_core.so
+          key: rust-native-v2-${{ runner.os }}-ndk28-${{ hashFiles('rust/**/*.rs', 'rust/**/Cargo.toml', 'rust/Cargo.lock') }}
 
       - name: Set up Rust toolchain & Android targets (cache miss only)
         if: steps.rust_libs_cache.outputs.cache-hit != 'true'
@@ -67,7 +67,10 @@ jobs:
         if: steps.rust_libs_cache.outputs.cache-hit != 'true'
         run: |
           (cd rust && cargo test -p pdf_monk_core -p pdf_monk_cli)
-          (cd rust && cargo build -p pdf_monk_core --features android-jni)
+          (cd rust && cargo build -p pdf_monk_core --release --features android-jni)
+          mkdir -p rust-host-libs
+          cp rust/target/release/libpdf_monk_core.so rust-host-libs/libpdf_monk_core.so
+          strip --strip-unneeded rust-host-libs/libpdf_monk_core.so || true
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n1)
           NDK_VERSION="28.2.13676358"
@@ -83,7 +86,13 @@ jobs:
               -o "$GITHUB_WORKSPACE/app/src/main/jniLibs" \
               build -p pdf_monk_core --release --features android-jni
           )
-          ls -lh app/src/main/jniLibs/*/*.so
+          ls -lh app/src/main/jniLibs/*/*.so rust-host-libs/*.so
+
+      - name: Restore host libpdf_monk_core.so for JVM unit tests
+        run: |
+          mkdir -p rust/target/release
+          cp rust-host-libs/libpdf_monk_core.so rust/target/release/libpdf_monk_core.so
+          ls -lh rust/target/release/libpdf_monk_core.so
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
