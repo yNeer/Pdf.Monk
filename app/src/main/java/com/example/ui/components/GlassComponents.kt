@@ -260,17 +260,17 @@ fun MonkSearchPill(
     testTag: String? = null
 ) {
     val glass = LocalMonkGlass.current
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(16.dp)
+    val fill = if (glass.isDark) Color.White.copy(alpha = 0.07f) else Color(0xFF1F1611).copy(alpha = 0.05f)
     Box(
         modifier = modifier
-            .shadow(
-                elevation = 8.dp,
-                shape = shape,
-                ambientColor = MonkOrangePrimary.copy(alpha = 0.10f),
-                spotColor = MonkOrangePrimary.copy(alpha = 0.14f)
-            )
             .clip(shape)
-            .background(glass.glassSurfaceElevated)
+            .background(fill)
+            .border(
+                width = 0.6.dp,
+                color = if (glass.isDark) Color.White.copy(alpha = 0.10f) else Color(0xFF1F1611).copy(alpha = 0.06f),
+                shape = shape
+            )
     ) {
         OutlinedTextField(
             value = value,
@@ -286,7 +286,7 @@ fun MonkSearchPill(
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = "Search",
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
             trailingIcon = {
@@ -310,8 +310,8 @@ fun MonkSearchPill(
                 focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 cursorColor = MaterialTheme.colorScheme.primary,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = glass.glassBorder
+                focusedBorderColor = MonkOrangePrimary.copy(alpha = 0.45f),
+                unfocusedBorderColor = Color.Transparent
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -339,22 +339,20 @@ fun MonkPrimaryButton(
         label = "primary_btn_bounce"
     )
 
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(16.dp)
     val gradient = if (enabled) {
-        Brush.linearGradient(
-            colors = listOf(MonkOrangeVibrant, MonkOrangePrimary, MonkOrangeDeep),
-            start = Offset(0f, 0f),
-            end = Offset(600f, 120f)
+        Brush.verticalGradient(
+            colors = listOf(MonkOrangeVibrant, MonkOrangePrimary)
         )
     } else {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             colors = listOf(
-                MaterialTheme.colorScheme.surfaceVariant,
-                MaterialTheme.colorScheme.surfaceVariant
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
             )
         )
     }
-    val fgColor = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    val fgColor = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
 
     Box(
         modifier = modifier
@@ -366,18 +364,18 @@ fun MonkPrimaryButton(
             .then(
                 if (enabled) {
                     Modifier.shadow(
-                        elevation = 10.dp,
+                        elevation = 6.dp,
                         shape = shape,
-                        ambientColor = MonkOrangePrimary.copy(alpha = 0.40f),
-                        spotColor = MonkOrangePrimary.copy(alpha = 0.45f)
+                        ambientColor = MonkOrangePrimary.copy(alpha = 0.24f),
+                        spotColor = MonkOrangePrimary.copy(alpha = 0.28f)
                     )
                 } else Modifier
             )
             .clip(shape)
             .background(gradient)
             .border(
-                width = 1.dp,
-                color = if (enabled) Color.White.copy(alpha = 0.34f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                width = 0.7.dp,
+                color = if (enabled) Color.White.copy(alpha = 0.28f) else Color.Transparent,
                 shape = shape
             )
             .clickable(
@@ -412,6 +410,7 @@ fun MonkGlassButton(
     content: @Composable RowScope.() -> Unit
 ) {
     val glass = LocalMonkGlass.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -422,30 +421,35 @@ fun MonkGlassButton(
         ),
         label = "glass_btn_bounce"
     )
-    val shape = RoundedCornerShape(20.dp)
-    val fgColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    val shape = RoundedCornerShape(16.dp)
+    val fill = if (glass.isDark) Color.White.copy(alpha = 0.09f) else Color(0xFF1F1611).copy(alpha = 0.05f)
+    val hairline = if (glass.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF1F1611).copy(alpha = 0.08f)
+    val fgColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
 
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 44.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
             .clip(shape)
-            .background(glass.glassSurfaceElevated)
-            .border(1.dp, glass.glassBorder, shape)
+            .background(fill)
+            .border(0.6.dp, hairline, shape)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(),
-                onClick = onClick
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
             )
             .padding(contentPadding),
         contentAlignment = Alignment.Center
     ) {
         CompositionLocalProvider(LocalContentColor provides fgColor) {
-            ProvideTextStyle(value = MaterialTheme.typography.labelLarge) {
+            ProvideTextStyle(value = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
@@ -503,6 +507,7 @@ fun MonkSquircleIconButton(
     enabled: Boolean = true
 ) {
     val glass = LocalMonkGlass.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -510,6 +515,8 @@ fun MonkSquircleIconButton(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "squircle_btn"
     )
+    val restFill = if (glass.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFF1F1611).copy(alpha = 0.05f)
+    val restBorder = if (glass.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF1F1611).copy(alpha = 0.07f)
     Box(
         modifier = modifier
             .size(48.dp)
@@ -518,27 +525,30 @@ fun MonkSquircleIconButton(
                 scaleY = scale
                 alpha = if (enabled) 1f else 0.38f
             }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(CircleShape)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(bounded = false),
-                onClick = onClick
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
             ),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .size(36.dp)
+                .clip(CircleShape)
                 .background(
-                    if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                    else glass.glassSurfaceElevated
+                    if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    else restFill
                 )
                 .border(
-                    width = 1.dp,
-                    color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else glass.glassBorder,
-                    shape = RoundedCornerShape(13.dp)
+                    width = 0.6.dp,
+                    color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.36f) else restBorder,
+                    shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -546,7 +556,7 @@ fun MonkSquircleIconButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = if (active) MaterialTheme.colorScheme.primary else tint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
     }
@@ -575,40 +585,50 @@ fun FloatingIslandBottomBar(
             .padding(horizontal = 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
+        val barShadow = if (glass.isDark) Color.Black.copy(alpha = 0.42f) else Color(0xFF1F1611).copy(alpha = 0.10f)
+        val barBorder = if (glass.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF1F1611).copy(alpha = 0.08f)
         Surface(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .shadow(
-                    elevation = 18.dp,
+                    elevation = 14.dp,
                     shape = RoundedCornerShape(32.dp),
-                    ambientColor = MonkOrangePrimary.copy(alpha = 0.28f),
-                    spotColor = MonkOrangePrimary.copy(alpha = 0.30f)
+                    ambientColor = barShadow,
+                    spotColor = barShadow
                 )
-                .border(1.dp, glass.glassBorder, RoundedCornerShape(32.dp)),
+                .border(0.7.dp, barBorder, RoundedCornerShape(32.dp)),
             shape = RoundedCornerShape(32.dp),
             color = glass.navIslandSurface
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 items.forEach { item ->
                     val isSelected = item.id == selectedId
                     val pillColor by animateColorAsState(
-                        targetValue = if (isSelected) MonkOrangePrimary else Color.Transparent,
+                        targetValue = when {
+                            isSelected && glass.isDark -> MonkOrangeVibrant.copy(alpha = 0.22f)
+                            isSelected -> MonkOrangePrimary.copy(alpha = 0.13f)
+                            else -> Color.Transparent
+                        },
                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                         label = "nav_pill"
                     )
                     val contentColor by animateColorAsState(
-                        targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        targetValue = when {
+                            isSelected && glass.isDark -> MonkOrangeVibrant
+                            isSelected -> MonkOrangePrimary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         label = "nav_fg"
                     )
                     val bounceScale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.04f else 1f,
+                        targetValue = if (isSelected) 1.0f else 0.96f,
                         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
                         label = "nav_scale"
                     )
@@ -616,32 +636,27 @@ fun FloatingIslandBottomBar(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp)
+                            .height(48.dp)
                             .graphicsLayer {
                                 scaleX = bounceScale
                                 scaleY = bounceScale
                             }
-                            .clip(RoundedCornerShape(25.dp))
-                            .background(
-                                if (isSelected) {
-                                    Brush.linearGradient(
-                                        listOf(MonkOrangeVibrant, pillColor, MonkOrangeDeep)
-                                    )
-                                } else {
-                                    Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
-                                }
-                            )
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(pillColor)
                             .then(
                                 if (isSelected) {
                                     Modifier.border(
-                                        1.dp,
-                                        Color.White.copy(alpha = 0.32f),
-                                        RoundedCornerShape(25.dp)
+                                        0.6.dp,
+                                        contentColor.copy(alpha = if (glass.isDark) 0.28f else 0.18f),
+                                        RoundedCornerShape(24.dp)
                                     )
                                 } else Modifier
                             )
                             .testTag("nav_${item.id}")
-                            .clickable { onSelect(item.id) },
+                            .clickable {
+                                if (!isSelected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(item.id)
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Row(
@@ -665,6 +680,7 @@ fun FloatingIslandBottomBar(
                                 Text(
                                     text = item.label,
                                     style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = contentColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -810,55 +826,83 @@ fun MonkSegmentedSwitch(
     testTagPrefix: String = "segment"
 ) {
     val glass = LocalMonkGlass.current
-    val shape = RoundedCornerShape(18.dp)
+    val haptic = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(14.dp)
+    val trackFill = if (glass.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFF1F1611).copy(alpha = 0.06f)
+    val thumbShadow = if (glass.isDark) Color.Black.copy(alpha = 0.36f) else Color(0xFF1F1611).copy(alpha = 0.09f)
     Row(
         modifier = modifier
             .clip(shape)
-            .background(glass.glassSurface)
-            .border(1.dp, glass.glassBorder, shape)
+            .background(trackFill)
+            .border(
+                0.6.dp,
+                if (glass.isDark) Color.White.copy(alpha = 0.10f) else Color(0xFF1F1611).copy(alpha = 0.05f),
+                shape
+            )
             .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         options.forEachIndexed { idx, label ->
             val selected = idx == selectedIndex
             val bgColor by animateColorAsState(
-                targetValue = if (selected) MonkOrangePrimary else Color.Transparent,
+                targetValue = when {
+                    selected && glass.isDark -> Color(0xFF3E3028)
+                    selected -> Color.White
+                    else -> Color.Transparent
+                },
                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                 label = "seg_bg"
             )
             val fgColor by animateColorAsState(
-                targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 label = "seg_fg"
             )
             val segScale by animateFloatAsState(
-                targetValue = if (selected) 1.0f else 0.96f,
+                targetValue = if (selected) 1.0f else 0.97f,
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
                 label = "seg_scale"
             )
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
+                    .defaultMinSize(minHeight = 40.dp)
                     .graphicsLayer {
                         scaleX = segScale
                         scaleY = segScale
                     }
-                    .clip(RoundedCornerShape(14.dp))
+                    .then(
+                        if (selected) {
+                            Modifier.shadow(
+                                elevation = 3.dp,
+                                shape = RoundedCornerShape(11.dp),
+                                ambientColor = thumbShadow,
+                                spotColor = thumbShadow
+                            )
+                        } else Modifier
+                    )
+                    .clip(RoundedCornerShape(11.dp))
                     .background(bgColor)
                     .then(
-                        if (selected) Modifier.border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+                        if (selected) Modifier.border(
+                            0.6.dp,
+                            if (glass.isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.04f),
+                            RoundedCornerShape(11.dp)
+                        )
                         else Modifier
                     )
-                    .clickable { onSelect(idx) }
+                    .clickable {
+                        if (!selected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelect(idx)
+                    }
                     .testTag("${testTagPrefix}_$idx")
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = fgColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
