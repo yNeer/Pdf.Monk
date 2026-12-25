@@ -140,20 +140,20 @@ fun HomeScreen(
                 top = contentPadding.calculateTopPadding() + 8.dp,
                 bottom = contentPadding.calculateBottomPadding() + 104.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(204.dp)
+                    .height(158.dp)
                     .shadow(
-                        elevation = 18.dp,
-                        shape = RoundedCornerShape(30.dp),
-                        ambientColor = MonkOrangePrimary.copy(alpha = 0.34f),
-                        spotColor = MonkOrangePrimary.copy(alpha = 0.38f)
+                        elevation = 16.dp,
+                        shape = RoundedCornerShape(28.dp),
+                        ambientColor = MonkOrangePrimary.copy(alpha = 0.32f),
+                        spotColor = MonkOrangePrimary.copy(alpha = 0.36f)
                     )
-                    .clip(RoundedCornerShape(30.dp))
+                    .clip(RoundedCornerShape(28.dp))
                     .border(
                         width = 1.2.dp,
                         brush = Brush.linearGradient(
@@ -162,7 +162,7 @@ fun HomeScreen(
                                 Color.White.copy(alpha = 0.16f)
                             )
                         ),
-                        shape = RoundedCornerShape(30.dp)
+                        shape = RoundedCornerShape(28.dp)
                     )
             ) {
                 Image(
@@ -187,49 +187,51 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(Color.White.copy(alpha = 0.22f))
-                                .border(0.8.dp, Color.White.copy(alpha = 0.40f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .border(0.8.dp, Color.White.copy(alpha = 0.40f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = "28 TOOLS  •  100% OFFLINE",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                         Text(
                             text = "Every PDF tool,\nin one calm vault.",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = Color.White
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
                         )
                         Row(
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .shadow(8.dp, RoundedCornerShape(24.dp))
-                                .clip(RoundedCornerShape(24.dp))
+                                .defaultMinSize(minHeight = 40.dp)
+                                .shadow(6.dp, RoundedCornerShape(20.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .background(Color.White)
-                                .border(1.dp, Color.White, RoundedCornerShape(24.dp))
+                                .border(1.dp, Color.White, RoundedCornerShape(20.dp))
                                 .clickable(onClick = onImportPdf)
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
                                 .testTag("home_import_pdf_button"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = MonkUiIcons.PdfScroll,
                                 contentDescription = "Save or Open PDF",
                                 tint = MonkOrangeDeep,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 "Save & Open PDF",
@@ -242,7 +244,7 @@ fun HomeScreen(
                     Box(contentAlignment = Alignment.Center) {
                         Box(
                             modifier = Modifier
-                                .size(106.dp)
+                                .size(92.dp)
                                 .clip(CircleShape)
                                 .background(
                                     Brush.radialGradient(
@@ -252,7 +254,7 @@ fun HomeScreen(
                         )
                         PlayfulBabyMonkVector(
                             role = MonkRole.MEDITATE_READER,
-                            size = 116.dp
+                            size = 98.dp
                         )
                     }
                 }

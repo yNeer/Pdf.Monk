@@ -3,6 +3,14 @@ package com.example.ui.navigation
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,10 +26,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -80,7 +90,9 @@ import com.example.ui.MainViewModel
 import com.example.ui.components.FloatingIslandBottomBar
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkBackgroundAura
+import androidx.compose.material3.SnackbarDuration
 import com.example.ui.components.MonkGlassNavigationRail
+import com.example.ui.components.MonkGlassToastPill
 import com.example.ui.components.MonkIconBadge
 import com.example.ui.components.MonkSegmentedSwitch
 import com.example.ui.components.MonkSquircleIconButton
@@ -142,9 +154,14 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(snackbarMsg) {
-        snackbarMsg?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.clearSnackbar()
+        val msg = snackbarMsg ?: return@LaunchedEffect
+        viewModel.clearSnackbar()
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
+                message = msg,
+                duration = SnackbarDuration.Short
+            )
         }
     }
 
@@ -439,7 +456,10 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                     snackbarHost = {
                         SnackbarHost(
                             hostState = snackbarHostState,
-                            modifier = Modifier.padding(bottom = if (showChrome && !useRail) 88.dp else 16.dp)
+                            modifier = Modifier
+                                .windowInsetsPadding(WindowInsets.navigationBars)
+                                .padding(bottom = if (showChrome && !useRail) 88.dp else 14.dp),
+                            snackbar = { data -> MonkGlassToastPill(data = data) }
                         )
                     },
                     topBar = {
@@ -530,7 +550,27 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                             NavHost(
                                 navController = navController,
-                                startDestination = RouteHome
+                                startDestination = RouteHome,
+                                enterTransition = {
+                                    fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                                        slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 14 } +
+                                        scaleIn(tween(300, easing = FastOutSlowInEasing), initialScale = 0.97f)
+                                },
+                                exitTransition = {
+                                    fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                        slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 18 } +
+                                        scaleOut(tween(240, easing = FastOutSlowInEasing), targetScale = 0.985f)
+                                },
+                                popEnterTransition = {
+                                    fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                                        slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { -it / 16 } +
+                                        scaleIn(tween(280, easing = FastOutSlowInEasing), initialScale = 0.98f)
+                                },
+                                popExitTransition = {
+                                    fadeOut(tween(200, easing = FastOutSlowInEasing)) +
+                                        slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 12 } +
+                                        scaleOut(tween(260, easing = FastOutSlowInEasing), targetScale = 0.965f)
+                                }
                             ) {
                         composable<RouteHome> {
                             HomeScreen(

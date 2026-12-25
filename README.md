@@ -8,14 +8,24 @@
 
 # PDF Monk
 
-*One quiet temple on your device for reading, doodling, converting, securing, and organizing PDFs — completely offline, with zero cloud noise.*
+*One quiet temple on your device for reading, doodling, converting, securing, and organizing PDFs — **100% Free Forever, Open Source, 100% Offline**, with zero ads, zero subscriptions, and zero cloud tracking.*
 
 <p>
-  <img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024--37)-FF6A1A?style=for-the-badge&logo=android&logoColor=white" alt="Android 7.0+" />
-  <img src="https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin 2.4.21" />
-  <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
-  <img src="https://img.shields.io/badge/MCP-JSON--RPC%202.0%20Local-1E9E63?style=for-the-badge" alt="Local MCP JSON-RPC 2.0" />
+  <a href="https://github.com/yNeer/Pdf.Monk/releases/latest">
+    <img src="https://img.shields.io/badge/Download-Signed%20APK%20Release-FF6A1A?style=for-the-badge&logo=android&logoColor=white" alt="Download Signed APK" />
+  </a>
+  <img src="https://img.shields.io/badge/Open%20Source-100%25%20Free-1E9E63?style=for-the-badge&logo=github&logoColor=white" alt="Open Source & Free" />
   <img src="https://img.shields.io/badge/100%25%20Offline-Zero%20Tracking-281D18?style=for-the-badge" alt="100% Offline" />
+  <img src="https://img.shields.io/badge/Rust%20Core-pdf__monk__core-DEA584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust Core" />
+  <img src="https://img.shields.io/badge/Jetpack%20Compose-Liquid%20Glass%20M3-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Liquid Glass" />
+</p>
+
+<p align="center">
+  <strong>28 Offline PDF Tools</strong> &bull;
+  <strong>Zero Cloud Uploads</strong> &bull;
+  <strong>Zero Ads or Paywalls</strong> &bull;
+  <strong>Long-Press Text Selection</strong> &bull;
+  <strong>Signed Per-ABI APKs (~17–20 MB)</strong>
 </p>
 
 <br />
@@ -57,41 +67,143 @@
 
 <p align="center"><img src="docs/images/monk_lotus_divider.svg" alt="Section divider" width="100%" /></p>
 
-## Inside the App — Screen Gallery
+## Inside the App — Screen & Feature Mockup Gallery (19 Showcases)
+
+> *All screens below are Calm Saffron & Liquid Glass UI design mockups showcasing PDF Monk's 28 offline tools, reader, scanner, studio, and local MCP bridge — 100% free, open source, and zero cloud uploads.*
+
+### Core Sanctuary, Reader & Navigation
 
 <table>
   <tr>
     <td align="center" width="33%">
       <img src="docs/images/screen_home_light.jpg" alt="Home Sanctuary Light Mode" width="100%" />
-      <br /><strong>Home Sanctuary (Light)</strong><br />
+      <br /><strong>1. Home Sanctuary (Light)</strong><br />
       <sub>Bento overview, quick search pill, App Folders &amp; floating island bar</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/images/screen_tools_hub.jpg" alt="28 PDF Tools Bento Hub" width="100%" />
-      <br /><strong>28 PDF Tools Hub</strong><br />
-      <sub>7-category Bento grid pairing every PDF utility with zero-reupload pipeline chaining</sub>
+      <br /><strong>2. 28 PDF Tools Hub</strong><br />
+      <sub>7-category Bento grid &amp; compact list view with Rust Native badge</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/images/screen_reader_doodle.jpg" alt="Google Drive-Style PDF Reader and Doodle Overlay" width="100%" />
-      <br /><strong>Drive Reader &amp; Doodle Mode</strong><br />
+      <br /><strong>3. Drive Reader &amp; Doodle</strong><br />
       <sub>Fast-scroll thumb, floating page pill, ink swatches &amp; highlighter</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_open_source_offline.jpg" alt="Long-Press Selection and Liquid Glass Toast" width="100%" />
+      <br /><strong>4. Long-Press Select &amp; Glass Toast</strong><br />
+      <sub>Drive-style long-press word select, Copy/Highlight/Note &amp; emerald toast pill</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/screen_vault_dark.jpg" alt="Dark Obsidian App Vault" width="100%" />
+      <br /><strong>5. Dark Obsidian Vault</strong><br />
+      <sub>High-contrast warm obsidian surfaces, Quick Access favorites &amp; FTS4 search</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/screen_mcp_bridge.jpg" alt="Pure-Kotlin Local MCP Connector" width="100%" />
+      <br /><strong>6. Local MCP Bridge</strong><br />
+      <sub>Zero-dependency HTTP/SSE JSON-RPC 2.0 server exposing 9 Vault tools</sub>
     </td>
   </tr>
 </table>
 
-<br />
+### Organize, Layout & Edit Studios
 
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img src="docs/images/screen_vault_dark.jpg" alt="Dark Obsidian App Vault" width="76%" />
-      <br /><strong>Dark Obsidian App Folders &amp; Vault</strong><br />
-      <sub>High-contrast warm obsidian surfaces, Quick Access favorites &amp; instant search</sub>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_merge_split.jpg" alt="Merge and Split PDFs Studio" width="100%" />
+      <br /><strong>7. Merge &amp; Split PDFs</strong><br />
+      <sub>Reorder queue, custom ranges, every-N interval &amp; even/odd split</sub>
     </td>
-    <td align="center" width="50%">
-      <img src="docs/images/screen_mcp_bridge.jpg" alt="Pure-Kotlin Local MCP Connector" width="76%" />
-      <br /><strong>Pure-Kotlin Local MCP Bridge</strong><br />
-      <sub>Zero-dependency HTTP/SSE server exposing 9 Vault tools locally</sub>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_page_organizer.jpg" alt="Visual Page Organizer" width="100%" />
+      <br /><strong>8. Visual Page Organizer</strong><br />
+      <sub>Reorder, rotate single or all +90°, duplicate &amp; delete thumbnails</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_resize_booklet.jpg" alt="Resize, N-Up and Booklet Imposition" width="100%" />
+      <br /><strong>9. Resize, N-Up &amp; Booklet</strong><br />
+      <sub>A4/Letter/Legal/A5, 2-up/4-up sheets, saddle-stitch booklet &amp; 2x2 poster</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_redact_pdf.jpg" alt="Permanent Redact PDF Studio" width="100%" />
+      <br /><strong>10. Permanent Redact PDF</strong><br />
+      <sub>Live page preview with blackout or whiteout permanent redaction seal</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_watermark_studio.jpg" alt="Watermark Studio Live Preview" width="100%" />
+      <br /><strong>11. Watermark Studio</strong><br />
+      <sub>Live A4 overlay, quick presets, color swatches, opacity &amp; angle</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_header_footer.jpg" alt="Header, Footer and Page Numbers Studio" width="100%" />
+      <br /><strong>12. Header, Footer &amp; Numbers</strong><br />
+      <sub>Live page preview, 6-slot placement grid &amp; custom Page X of Y</sub>
+    </td>
+  </tr>
+</table>
+
+### Sign, Forms, Scan, Convert & Optimize
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_forms_studio.jpg" alt="Forms Fill and Builder Studio" width="100%" />
+      <br /><strong>13. Forms Fill &amp; Builder</strong><br />
+      <sub>Fill/flatten existing AcroForms or drag/place Text, Date &amp; Checkbox fields</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_sign_pdf.jpg" alt="Sign PDF Studio" width="100%" />
+      <br /><strong>14. Sign PDF (3 Modes)</strong><br />
+      <sub>Draw, Type, or Upload signature image with Copy-to-All-Pages toggle</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_images_to_pdf.jpg" alt="Images to PDF Studio" width="100%" />
+      <br /><strong>15. Images to PDF</strong><br />
+      <sub>Batch photo scan filters, A4/Letter presets, margins &amp; quality slider</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_docs_export.jpg" alt="Docs to PDF and Export" width="100%" />
+      <br /><strong>16. Docs ↔ PDF Converter</strong><br />
+      <sub>Convert DOCX, ODT, EPUB, MD, HTML, CSV, JSON &amp; TXT completely offline</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_camera_scanner.jpg" alt="Live Camera Page Scanner" width="100%" />
+      <br /><strong>17. Live Camera Scanner</strong><br />
+      <sub>CameraX viewfinder with auto edge detection, torch &amp; multi-page crop</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_word_canvas.jpg" alt="Word and Canvas Studio" width="100%" />
+      <br /><strong>18. Word &amp; Canvas Studio</strong><br />
+      <sub>Design letters, resumes &amp; flyers with draggable text, photos &amp; signatures</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/mockup_ocr_compress.jpg" alt="Compress PDF and Offline OCR" width="100%" />
+      <br /><strong>19. Compress &amp; Offline OCR</strong><br />
+      <sub>Smart size presets with live estimate + Tesseract searchable PDF layer</sub>
+    </td>
+    <td align="center" width="66%" colspan="2">
+      <h3>Why PDF Monk?</h3>
+      <p align="left">
+        &bull; <strong>100% Free Forever</strong> — No subscriptions, no watermarks, no page limits.<br />
+        &bull; <strong>100% Open Source</strong> — Transparent Kotlin + Jetpack Compose + Rust (<code>pdf_monk_core</code>) codebase.<br />
+        &bull; <strong>100% Offline &amp; Private</strong> — Zero cloud uploads, zero telemetry, zero ads.<br />
+        &bull; <strong>28 Tools in One App</strong> — Organize, Redact, Sign, Forms, Scan, Convert, OCR, Compress, AES-128 &amp; Visual Diff.<br />
+        &bull; <strong>Fluid Liquid Glass UI</strong> — Calm Saffron Light &amp; Dark Obsidian with Material 3 spring animations, long-press text selection, and smart glass toast notifications.
+      </p>
+      <p align="left">
+        <a href="https://github.com/yNeer/Pdf.Monk/releases/latest"><strong>&rarr; Download Latest Signed APK Release</strong></a>
+      </p>
     </td>
   </tr>
 </table>

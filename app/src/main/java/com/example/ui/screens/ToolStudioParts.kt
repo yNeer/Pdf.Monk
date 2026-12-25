@@ -103,53 +103,64 @@ fun VaultPdfPickerCard(
 ) {
     var pickerOpen by remember { mutableStateOf(false) }
 
-    GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    GlassBentoCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = { pickerOpen = true },
+        cornerRadius = 18.dp,
+        elevated = selectedDoc != null
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                MonkIconBadge(
-                    icon = MonkUiIcons.PdfScroll,
-                    contentDescription = null,
-                    size = 42.dp,
-                    iconSize = 20.dp
+            MonkIconBadge(
+                icon = MonkUiIcons.PdfScroll,
+                contentDescription = null,
+                size = 38.dp,
+                iconSize = 18.dp,
+                accent = if (selectedDoc != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = selectedDoc?.fileName ?: "Tap to choose PDF",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (selectedDoc != null) {
                     Text(
-                        text = selectedDoc?.fileName ?: "No PDF selected",
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = "${selectedDoc.pageCount}p · ${formatBytes(selectedDoc.sizeBytes)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (selectedDoc != null) {
-                        Text(
-                            text = "${selectedDoc.pageCount}p  |  ${formatBytes(selectedDoc.sizeBytes)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
-                MonkGlassButton(
-                    onClick = { pickerOpen = true },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    modifier = Modifier.testTag("pick_vault_pdf_button")
-                ) {
-                    Text("Choose")
-                }
-                MonkSquircleIconButton(
-                    onClick = onImportExternal,
-                    icon = Icons.Rounded.FolderOpen,
-                    contentDescription = "Import from device",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.testTag("import_external_pdf_button")
-                )
             }
+            MonkGlassButton(
+                onClick = { pickerOpen = true },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("pick_vault_pdf_button")
+            ) {
+                Text(if (selectedDoc != null) "Change" else "Choose")
+            }
+            MonkSquircleIconButton(
+                onClick = onImportExternal,
+                icon = Icons.Rounded.FolderOpen,
+                contentDescription = "Import from device",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("import_external_pdf_button")
+            )
         }
     }
 
@@ -234,7 +245,7 @@ fun PageOrganizerGrid(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -242,7 +253,8 @@ fun PageOrganizerGrid(
         ) {
             Text(
                 text = "Pages (${itemsList.size})",
-                style = MaterialTheme.typography.titleSmall
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
             )
             FilterChip(
                 selected = false,
@@ -257,14 +269,14 @@ fun PageOrganizerGrid(
                 modifier = Modifier.testTag("organize_rotate_all_button")
             )
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(itemsList, key = { _, it -> "${it.uid}_${it.rotationDegrees}" }) { idx, item ->
                 val bmp = remember(thumbTick, item.originalIndex) { thumbnails[item.originalIndex] }
-                GlassBentoCard(cornerRadius = 16.dp, modifier = Modifier.width(146.dp)) {
+                GlassBentoCard(elevated = true, cornerRadius = 16.dp, modifier = Modifier.width(142.dp)) {
                     Column(
-                        modifier = Modifier.padding(10.dp),
+                        modifier = Modifier.padding(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Box(
                             modifier = Modifier

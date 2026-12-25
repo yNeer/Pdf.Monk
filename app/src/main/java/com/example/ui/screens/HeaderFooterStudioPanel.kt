@@ -164,13 +164,13 @@ fun HeaderFooterStudioPanel(
             (footerEnabled && footerText.isNotBlank()) ||
             pageNumbersEnabled
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         VaultPdfPickerCard("Target PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
 
         // 1. Live Visual Page Preview Card
         GlassBentoCard(elevated = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
@@ -246,7 +246,7 @@ fun HeaderFooterStudioPanel(
 
         // 2. Header Studio Card
         GlassBentoCard(elevated = true, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -305,7 +305,7 @@ fun HeaderFooterStudioPanel(
 
         // 3. Footer Studio Card
         GlassBentoCard(elevated = true, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -364,7 +364,7 @@ fun HeaderFooterStudioPanel(
 
         // 4. Page Numbering Card (6-slot visual grid + formats + start # + skip cover)
         GlassBentoCard(elevated = true, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -475,7 +475,7 @@ fun HeaderFooterStudioPanel(
 
         // 5. Typography, Margin & Color Card
         GlassBentoCard(elevated = true, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MonkIconBadge(
                         icon = Icons.Rounded.Palette,

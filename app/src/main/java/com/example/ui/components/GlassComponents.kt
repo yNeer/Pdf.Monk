@@ -1,9 +1,21 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +50,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +62,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -91,40 +106,54 @@ fun MonkBackgroundAura(
     val glass = LocalMonkGlass.current
     val glow = glass.warmGlow
     val amberGlow = MonkAmberAccent.copy(alpha = if (glass.isDark) 0.14f else 0.18f)
+    val drift = rememberInfiniteTransition(label = "liquid_glass_aura")
+    val phase by drift.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 14000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "aura_phase"
+    )
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(bg)
             .drawBehind {
-                // Top-right warm saffron sunlight orb
+                val p = phase
+                val c1 = Offset(size.width * (0.82f + 0.12f * p), size.height * (0.04f + 0.08f * p))
+                val c2 = Offset(size.width * (0.04f + 0.10f * (1f - p)), size.height * (0.38f + 0.09f * p))
+                val c3 = Offset(size.width * (0.70f + 0.14f * (1f - p)), size.height * (0.94f - 0.07f * p))
+                // Top-right warm saffron liquid sunlight orb
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(glow, Color.Transparent),
-                        center = Offset(size.width * 0.88f, size.height * 0.06f),
-                        radius = size.width * 0.88f
+                        center = c1,
+                        radius = size.width * 0.90f
                     ),
-                    radius = size.width * 0.88f,
-                    center = Offset(size.width * 0.88f, size.height * 0.06f)
+                    radius = size.width * 0.90f,
+                    center = c1
                 )
                 // Mid-left soft golden amber bokeh
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(amberGlow, Color.Transparent),
-                        center = Offset(size.width * 0.06f, size.height * 0.42f),
-                        radius = size.width * 0.72f
+                        center = c2,
+                        radius = size.width * 0.74f
                     ),
-                    radius = size.width * 0.72f,
-                    center = Offset(size.width * 0.06f, size.height * 0.42f)
+                    radius = size.width * 0.74f,
+                    center = c2
                 )
-                // Bottom-right subtle ember glow behind floating island
+                // Bottom-right subtle ember glow behind floating glass island
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(glow.copy(alpha = glow.alpha * 0.8f), Color.Transparent),
-                        center = Offset(size.width * 0.76f, size.height * 0.92f),
-                        radius = size.width * 0.68f
+                        colors = listOf(glow.copy(alpha = glow.alpha * 0.82f), Color.Transparent),
+                        center = c3,
+                        radius = size.width * 0.70f
                     ),
-                    radius = size.width * 0.68f,
-                    center = Offset(size.width * 0.76f, size.height * 0.92f)
+                    radius = size.width * 0.70f,
+                    center = c3
                 )
             }
     ) {
@@ -612,7 +641,9 @@ fun FloatingIslandBottomBar(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp)
+                            modifier = Modifier
+                                .animateContentSize(animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow))
+                                .padding(horizontal = 10.dp)
                         ) {
                             Icon(
                                 imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
@@ -620,7 +651,11 @@ fun FloatingIslandBottomBar(
                                 tint = contentColor,
                                 modifier = Modifier.size(20.dp)
                             )
-                            if (isSelected) {
+                            AnimatedVisibility(
+                                visible = isSelected,
+                                enter = fadeIn(tween(180)) + expandHorizontally(spring(dampingRatio = Spring.DampingRatioLowBouncy)),
+                                exit = fadeOut(tween(120)) + shrinkHorizontally(spring(stiffness = Spring.StiffnessMedium))
+                            ) {
                                 Text(
                                     text = item.label,
                                     style = MaterialTheme.typography.labelLarge,
@@ -790,12 +825,25 @@ fun MonkSegmentedSwitch(
                 targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                 label = "seg_fg"
             )
+            val segScale by animateFloatAsState(
+                targetValue = if (selected) 1.0f else 0.96f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "seg_scale"
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
+                    .graphicsLayer {
+                        scaleX = segScale
+                        scaleY = segScale
+                    }
                     .clip(RoundedCornerShape(14.dp))
                     .background(bgColor)
+                    .then(
+                        if (selected) Modifier.border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+                        else Modifier
+                    )
                     .clickable { onSelect(idx) }
                     .testTag("${testTagPrefix}_$idx")
                     .padding(horizontal = 10.dp, vertical = 10.dp),
@@ -1227,6 +1275,93 @@ fun MonkOneLineStat(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
+    }
+}
+
+@Composable
+fun MonkGlassToastPill(
+    data: SnackbarData,
+    modifier: Modifier = Modifier
+) {
+    val glass = LocalMonkGlass.current
+    val msg = data.visuals.message
+    val lower = msg.lowercase()
+    val isError = lower.contains("fail") || lower.contains("error") || lower.contains("unable") ||
+        lower.contains("invalid") || lower.contains("wrong") || lower.contains("could not") ||
+        lower.contains("couldn't") || lower.contains("missing") || lower.contains("empty")
+    val isSuccess = !isError && (
+        lower.contains("saved") || lower.contains("copied") || lower.contains("done") ||
+            lower.contains("success") || lower.contains("created") || lower.contains("merged") ||
+            lower.contains("split") || lower.contains("exported") || lower.contains("ready") ||
+            lower.contains("unlocked") || lower.contains("protected") || lower.contains("encrypted") ||
+            lower.contains("updated") || lower.contains("moved") || lower.contains("added") ||
+            lower.contains("deleted") || lower.contains("imported")
+        )
+    val accent = when {
+        isError -> MaterialTheme.colorScheme.error
+        isSuccess -> Color(0xFF10B981)
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val icon = when {
+        isError -> Icons.Rounded.ErrorOutline
+        isSuccess -> Icons.Rounded.CheckCircle
+        else -> Icons.Rounded.Info
+    }
+    val shape = RoundedCornerShape(20.dp)
+    Surface(
+        shape = shape,
+        color = glass.navIslandSurface.copy(alpha = 0.96f),
+        shadowElevation = 12.dp,
+        modifier = modifier
+            .padding(horizontal = 16.dp)
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .border(1.dp, accent.copy(alpha = if (glass.isDark) 0.55f else 0.35f), shape)
+            .clip(shape)
+            .clickable { data.dismiss() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (data.visuals.actionLabel != null) {
+                TextButton(
+                    onClick = { data.performAction() },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = data.visuals.actionLabel.orEmpty(),
+                        color = accent,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Dismiss notification",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
     }
 }
 

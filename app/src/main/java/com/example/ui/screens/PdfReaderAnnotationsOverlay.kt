@@ -4,7 +4,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -86,6 +92,24 @@ val NotePaletteArgb = listOf(
     0xFF64B5F6.toInt()  // Sky Slate
 )
 
+internal fun findHitTextRun(
+    textRuns: List<NormalizedTextRun>,
+    nx: Float,
+    ny: Float
+): NormalizedTextRun? {
+    return textRuns.minByOrNull { run ->
+        val cx = (run.left + run.right) / 2f
+        val cy = (run.top + run.bottom) / 2f
+        val inBox = nx in (run.left - 0.022f)..(run.right + 0.022f) &&
+            ny in (run.top - 0.022f)..(run.bottom + 0.022f)
+        if (inBox) (cx - nx) * (cx - nx) + (cy - ny) * (cy - ny)
+        else Float.MAX_VALUE
+    }?.takeIf { run ->
+        nx in (run.left - 0.032f)..(run.right + 0.032f) &&
+            ny in (run.top - 0.032f)..(run.bottom + 0.032f)
+    }
+}
+
 @Composable
 fun PageAnnotationsOverlay(
     pageIndex: Int,
@@ -97,8 +121,10 @@ fun PageAnnotationsOverlay(
     onTapAddStickyNote: (normX: Float, normY: Float) -> Unit,
     onTapExistingNote: (PdfAnnotationEntity) -> Unit,
     onTapHighlight: (PdfAnnotationEntity) -> Unit,
+    onLongPressSelectText: ((normX: Float, normY: Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     val pageHighlights = remember(annotations, pageIndex) {
         annotations.filter { it.pageIndex == pageIndex && it.kind == AnnotationKind.HIGHLIGHT }
     }
@@ -108,41 +134,54 @@ fun PageAnnotationsOverlay(
 
     BoxWithConstraints(
         modifier = modifier.then(
-            if (mode == ReaderInteractionMode.SELECT_TEXT || mode == ReaderInteractionMode.STICKY_NOTE) {
-                Modifier.pointerInput(pageIndex, mode, textRuns, pageHighlights) {
-                    detectTapGestures { offset ->
-                        val nx = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        val ny = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        when (mode) {
-                            ReaderInteractionMode.STICKY_NOTE -> onTapAddStickyNote(nx, ny)
-                            ReaderInteractionMode.SELECT_TEXT -> {
-                                val hitHighlight = pageHighlights.firstOrNull { h ->
-                                    nx in (h.normLeft - 0.015f)..(h.normRight + 0.015f) &&
-                                        ny in (h.normTop - 0.015f)..(h.normBottom + 0.015f)
-                                }
-                                if (hitHighlight != null) {
-                                    onTapHighlight(hitHighlight)
-                                } else {
-                                    val hitRun = textRuns.minByOrNull { run ->
-                                        val cx = (run.left + run.right) / 2f
-                                        val cy = (run.top + run.bottom) / 2f
-                                        val inBox = nx in (run.left - 0.018f)..(run.right + 0.018f) &&
-                                            ny in (run.top - 0.018f)..(run.bottom + 0.018f)
-                                        if (inBox) (cx - nx) * (cx - nx) + (cy - ny) * (cy - ny)
-                                        else Float.MAX_VALUE
-                                    }?.takeIf { run ->
-                                        nx in (run.left - 0.025f)..(run.right + 0.025f) &&
-                                            ny in (run.top - 0.025f)..(run.bottom + 0.025f)
+            when {
+                mode == ReaderInteractionMode.SELECT_TEXT || mode == ReaderInteractionMode.STICKY_NOTE -> {
+                    Modifier.pointerInput(pageIndex, mode, textRuns, pageHighlights) {
+                        detectTapGestures { offset ->
+                            val nx = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            val ny = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            when (mode) {
+                                ReaderInteractionMode.STICKY_NOTE -> onTapAddStickyNote(nx, ny)
+                                ReaderInteractionMode.SELECT_TEXT -> {
+                                    val hitHighlight = pageHighlights.firstOrNull { h ->
+                                        nx in (h.normLeft - 0.015f)..(h.normRight + 0.015f) &&
+                                            ny in (h.normTop - 0.015f)..(h.normBottom + 0.015f)
                                     }
-                                    if (hitRun != null) onSelectTextRun(hitRun)
+                                    if (hitHighlight != null) {
+                                        onTapHighlight(hitHighlight)
+                                    } else {
+                                        val hitRun = findHitTextRun(textRuns, nx, ny)
+                                        if (hitRun != null) onSelectTextRun(hitRun)
+                                    }
                                 }
+                                else -> Unit
                             }
-                            else -> Unit
                         }
                     }
                 }
-            } else {
-                Modifier
+                mode == ReaderInteractionMode.VIEW && onLongPressSelectText != null -> {
+                    Modifier.pointerInput(pageIndex, mode, onLongPressSelectText) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var isLongPress = false
+                            try {
+                                withTimeout(viewConfiguration.longPressTimeoutMillis) {
+                                    waitForUpOrCancellation()
+                                }
+                            } catch (_: PointerEventTimeoutCancellationException) {
+                                isLongPress = true
+                            }
+                            if (isLongPress) {
+                                val nx = (down.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                val ny = (down.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onLongPressSelectText(nx, ny)
+                                waitForUpOrCancellation()?.consume()
+                            }
+                        }
+                    }
+                }
+                else -> Modifier
             }
         )
     ) {

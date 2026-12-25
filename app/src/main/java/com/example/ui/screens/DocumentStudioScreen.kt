@@ -252,11 +252,11 @@ fun DocumentStudioScreen(
                         top = innerPadding.calculateTopPadding() + 8.dp,
                         bottom = innerPadding.calculateBottomPadding() + 36.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                 // 1. Starter Templates & Paper Presets
                 item {
-                    GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                         Column(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)

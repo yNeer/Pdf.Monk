@@ -124,10 +124,10 @@ fun AdvancedToolPanels(
             var quality by remember { mutableFloatStateOf(68f) }
             var dpiWidth by remember { mutableFloatStateOf(1100f) }
             var presetTier by remember { mutableIntStateOf(1) } // 0=Compact, 1=Balanced, 2=Print Crisp
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("PDF to Compress", selectedDoc, documents, onSelectDoc, onImportExternal)
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Compression Preset", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         MonkSelectableTile(
                             selected = presetTier == 0,
@@ -205,10 +205,10 @@ fun AdvancedToolPanels(
 
         PdfToolType.FLATTEN -> {
             var mode by remember { mutableStateOf(PdfColorTransformMode.GRAYSCALE) }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("PDF for Color Mode / Flatten", selectedDoc, documents, onSelectDoc, onImportExternal)
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Select Processing Mode (4)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         PdfColorTransformMode.entries.forEach { m ->
                             val (modeIcon, modeAccent) = PdfToolIcons.forColorMode(m)
@@ -241,10 +241,10 @@ fun AdvancedToolPanels(
             var allowPrint by remember { mutableStateOf(true) }
             var allowCopy by remember { mutableStateOf(false) }
             var allowModify by remember { mutableStateOf(false) }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("PDF to Encrypt", selectedDoc, documents, onSelectDoc, onImportExternal)
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("AES-128 Credentials", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
                             value = userPwd,
@@ -308,10 +308,10 @@ fun AdvancedToolPanels(
         PdfToolType.UNLOCK -> {
             var password by remember { mutableStateOf("") }
             var showPassword by remember { mutableStateOf(false) }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("Locked PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Authorize Decryption", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
                             value = password,
@@ -371,10 +371,10 @@ fun AdvancedToolPanels(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("PDF to Sign", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Signature Input Method", style = MaterialTheme.typography.labelLarge)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SignInputMode.entries.forEach { m ->
@@ -532,12 +532,12 @@ fun AdvancedToolPanels(
             val presets = listOf("CONFIDENTIAL", "DRAFT", "APPROVED", "COPY", "SAMPLE")
             val anglePresets = listOf("Diagonal" to 42f, "Flat" to 0f, "Steep" to 60f, "Reverse" to -42f)
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("PDF to Watermark", selectedDoc, documents, onSelectDoc, onImportExternal)
                 // Live A4 Page Preview (iLovePDF / PDF24 / TinyWow style)
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -582,7 +582,7 @@ fun AdvancedToolPanels(
                     }
                 }
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Quick Presets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             presets.forEach { p ->
@@ -678,12 +678,12 @@ fun AdvancedToolPanels(
                 if (effectivePayload.isNotBlank()) viewModel.engine.generateQrBitmap(effectivePayload, 240) else null
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("Target PDF (Optional for Standalone PNG)", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         MonkSegmentedSwitch(
@@ -763,11 +763,11 @@ fun AdvancedToolPanels(
             var subject by remember(feedback.metadata) { mutableStateOf(feedback.metadata?.subject.orEmpty()) }
             var keywords by remember(feedback.metadata) { mutableStateOf(feedback.metadata?.keywords.orEmpty()) }
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("Inspect & Edit PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
                 feedback.metadata?.let { meta ->
                     GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -793,7 +793,7 @@ fun AdvancedToolPanels(
                     }
                 }
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Edit Document Info Tags", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = author, onValueChange = { author = it }, label = { Text("Author") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -832,13 +832,13 @@ fun AdvancedToolPanels(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("Baseline PDF (Left)", selectedDoc, documents, onSelectDoc, onImportExternal)
                 VaultPdfPickerCard("Revised PDF (Right)", rightDoc, documents, { rightDoc = it }, onImportExternal)
 
                 visualTriple?.let { (leftBmp, rightBmp, diffBmp) ->
                     val maxPages = maxOf(selectedDoc?.pageCount ?: 1, rightDoc?.pageCount ?: 1)
-                    GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Side-by-Side Visual Diff (Page ${diffPageIdx + 1}/$maxPages)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

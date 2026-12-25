@@ -226,7 +226,7 @@ enum class PdfToolType(
     OCR_SCAN(
         title = "Offline OCR & Searchable",
         shortTitle = "OCR Scan",
-        subtitle = "Recognize text via Apache-2.0 Tesseract and build 3 Tr searchable PDFs",
+        subtitle = "Recognize text via Apache-2.0 Tesseract and build searchable PDFs",
         category = ToolCategory.OCR_OPTIMIZE,
         monkRole = MonkRole.OCR_DETECTIVE,
         badge = "Tesseract"

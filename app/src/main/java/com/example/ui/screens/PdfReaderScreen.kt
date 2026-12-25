@@ -989,7 +989,7 @@ fun PdfReaderScreen(
                                     )
                                 }
 
-                                // Selectable Text Highlights & Anchored Sticky Notes overlay
+                                // Selectable Text Highlights & Anchored Sticky Notes overlay (supports Google Drive-style long-press selection in VIEW mode)
                                 PageAnnotationsOverlay(
                                     pageIndex = pageIdx,
                                     mode = if (doodleMode || fillSignMode) ReaderInteractionMode.VIEW else interactionMode,
@@ -1000,6 +1000,30 @@ fun PdfReaderScreen(
                                     onTapAddStickyNote = { nx, ny -> pendingNewNotePos = Triple(pageIdx, nx, ny) },
                                     onTapExistingNote = { note -> editingNote = note },
                                     onTapHighlight = { hl -> deletingHighlightPrompt = hl },
+                                    onLongPressSelectText = if (!doodleMode && !fillSignMode && interactionMode == ReaderInteractionMode.VIEW) {
+                                        { nx, ny ->
+                                            val hitHighlight = annotations.firstOrNull { h ->
+                                                h.pageIndex == pageIdx &&
+                                                    h.kind == com.example.data.local.AnnotationKind.HIGHLIGHT &&
+                                                    nx in (h.normLeft - 0.015f)..(h.normRight + 0.015f) &&
+                                                    ny in (h.normTop - 0.015f)..(h.normBottom + 0.015f)
+                                            }
+                                            if (hitHighlight != null) {
+                                                deletingHighlightPrompt = hitHighlight
+                                            } else {
+                                                scope.launch {
+                                                    val runs = pageTextRuns[pageIdx]
+                                                        ?: PdfTextOverlayExtractor.extractPageTextRuns(file, pageIdx).also {
+                                                            pageTextRuns[pageIdx] = it
+                                                        }
+                                                    val hit = findHitTextRun(runs, nx, ny)
+                                                    if (hit != null) {
+                                                        selectedTextRun = pageIdx to hit
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else null,
                                     modifier = Modifier.fillMaxSize()
                                 )
 

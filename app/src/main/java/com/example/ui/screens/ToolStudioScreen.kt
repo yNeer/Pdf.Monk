@@ -162,8 +162,6 @@ fun ToolStudioScreen(
         viewModel.resetToolFeedback()
     }
 
-    val descriptor = remember(activeTool) { PdfToolRegistry.descriptorFor(activeTool) }
-
     val glass = LocalMonkGlass.current
     MonkBackgroundAura {
         Scaffold(
@@ -172,7 +170,36 @@ fun ToolStudioScreen(
             topBar = {
                 Column {
                     TopAppBar(
-                        title = { Text(activeTool.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        title = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                MonkIconBadge(
+                                    icon = PdfToolIcons.forTool(activeTool),
+                                    contentDescription = null,
+                                    size = 34.dp,
+                                    iconSize = 18.dp,
+                                    accent = PdfToolIcons.accentForCategory(activeTool.category)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                                    Text(
+                                        activeTool.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        activeTool.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        },
                         navigationIcon = {
                             MonkSquircleIconButton(
                                 onClick = {
@@ -185,7 +212,7 @@ fun ToolStudioScreen(
                             )
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = glass.navIslandSurface.copy(alpha = 0.88f),
+                            containerColor = glass.navIslandSurface.copy(alpha = 0.92f),
                             titleContentColor = MaterialTheme.colorScheme.onSurface,
                             navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
                             actionIconContentColor = MaterialTheme.colorScheme.onSurface
@@ -206,10 +233,10 @@ fun ToolStudioScreen(
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = innerPadding.calculateTopPadding() + 10.dp,
-                        bottom = innerPadding.calculateBottomPadding() + 32.dp
+                        top = innerPadding.calculateTopPadding() + 8.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 28.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
                         val stepIndex = when {
@@ -222,69 +249,26 @@ fun ToolStudioScreen(
                             activeStepIndex = stepIndex
                         )
                     }
-                if (pipelineHistory.isNotEmpty()) {
-                    item {
-                        GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text("Pipeline Chain Active (Zero Re-upload)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                Text(
-                                    text = pipelineHistory.joinToString(" -> ") { it.tool.shortTitle } + " -> ${activeTool.shortTitle}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            PlayfulBabyMonkVector(role = activeTool.monkRole, size = 86.dp)
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
+                    if (pipelineHistory.isNotEmpty()) {
+                        item {
+                            GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
                                 Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    MonkIconBadge(
-                                        icon = PdfToolIcons.forTool(activeTool),
-                                        contentDescription = null,
-                                        size = 28.dp,
-                                        iconSize = 15.dp,
-                                        accent = PdfToolIcons.accentForCategory(activeTool.category)
-                                    )
-                                    MonkTagBadge(
-                                        text = "${activeTool.category.title}  |  ${activeTool.badge}",
-                                        accent = PdfToolIcons.accentForCategory(activeTool.category)
+                                    MonkTagBadge(text = "CHAIN", accent = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        text = pipelineHistory.joinToString(" → ") { it.tool.shortTitle } + " → ${activeTool.shortTitle}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(activeTool.title, style = MaterialTheme.typography.titleLarge)
-                                Text(
-                                    activeTool.subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    descriptor.stepHint,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
                             }
                         }
                     }
-                }
 
                 item {
                     when (activeTool) {
@@ -431,15 +415,15 @@ private fun MergePanel(
     }
     var outputName by remember { mutableStateOf("Merged_Monk_Doc") }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Merge Queue (${queue.size})", style = MaterialTheme.typography.titleMedium)
+                    Text("Merge Queue (${queue.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     MonkGlassButton(
                         onClick = onImportExternal,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
@@ -516,6 +500,8 @@ private fun MergePanel(
             enabled = queue.size >= 2,
             modifier = Modifier.fillMaxWidth().testTag("execute_merge_button")
         ) {
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
             Text("Merge ${queue.size} PDFs Offline")
         }
     }
@@ -544,10 +530,10 @@ private fun SplitPanel(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         VaultPdfPickerCard("Source PDF to Split", selectedDoc, documents, onSelectDoc, onImportExternal)
-        GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = splitMode == 0,
@@ -638,10 +624,10 @@ private fun ImagesToPdfPanel(
         pickedUris.addAll(uris)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Selected Photos (${pickedUris.size})", style = MaterialTheme.typography.titleMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Selected Photos (${pickedUris.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -709,6 +695,8 @@ private fun ImagesToPdfPanel(
             enabled = pickedUris.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().testTag("execute_images_to_pdf")
         ) {
+            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
             Text("Build PDF from ${pickedUris.size} Image(s)")
         }
     }
@@ -730,10 +718,10 @@ private fun DocToPdfPanel(
         if (uri != null) pickedUri = uri
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Supported Offline Formats (8)", style = MaterialTheme.typography.titleMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Supported Offline Formats (8)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("docx", "odt", "epub", "md", "html", "csv", "json", "txt").forEach { ext ->
                         Row(
@@ -803,35 +791,39 @@ private fun CreatePdfPanel(
     var body by remember { mutableStateOf(templates.firstOrNull()?.second ?: "# Document Title\n\nWrite Markdown here.") }
     val preset = defaultPreset
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Load Support Pack Template:", style = MaterialTheme.typography.labelLarge)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(templates) { (name, content) ->
-                FilterChip(
-                    selected = false,
-                    onClick = {
-                        title = name.replace(' ', '_')
-                        body = content
-                    },
-                    label = { Text(name) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Templates", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(templates) { (name, content) ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                title = name.replace(' ', '_')
+                                body = content
+                            },
+                            label = { Text(name) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("PDF Title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = body,
+                    onValueChange = { body = it },
+                    label = { Text("Markdown / Rich Text Body") },
+                    minLines = 6,
+                    maxLines = 14,
+                    modifier = Modifier.fillMaxWidth().testTag("create_pdf_body_input")
                 )
             }
         }
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it },
-            label = { Text("PDF Title") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = body,
-            onValueChange = { body = it },
-            label = { Text("Markdown / Rich Text Body") },
-            minLines = 7,
-            maxLines = 14,
-            modifier = Modifier.fillMaxWidth().testTag("create_pdf_body_input")
-        )
         MonkPrimaryButton(
             onClick = { onExecute(title, body, preset) },
             modifier = Modifier.fillMaxWidth().testTag("execute_create_pdf")
@@ -855,10 +847,10 @@ private fun PdfToImagesPanel(
     var dpiWidth by remember { mutableFloatStateOf(1400f) }
     var grayscale by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         VaultPdfPickerCard("Source PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
-        GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = asPng,
@@ -912,10 +904,10 @@ private fun PdfToDocsPanel(
         Triple("json", "JSON Data (.json)", "Structured page-indexed JSON")
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         VaultPdfPickerCard("Source PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
         GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Target Export Format (6)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     formats.forEach { (ext, label, _) ->
@@ -958,10 +950,10 @@ private fun OcrPanel(
     onExecute: (VaultEntity, Boolean) -> Unit
 ) {
     var alsoBuildPdf by remember { mutableStateOf(true) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         VaultPdfPickerCard("Scanned / Image PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
         GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -973,7 +965,7 @@ private fun OcrPanel(
                 MonkSelectableTile(
                     selected = alsoBuildPdf,
                     onClick = { alsoBuildPdf = true },
-                    title = "Searchable 3 Tr PDF + Text",
+                    title = "Searchable PDF + Text",
                     subtitle = "Saves recognized text as a selectable & searchable PDF in Vault",
                     badge = "RECOMMENDED",
                     icon = Icons.Rounded.DocumentScanner,

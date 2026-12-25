@@ -92,10 +92,10 @@ fun ToolsHubScreen(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 104.dp
+                top = contentPadding.calculateTopPadding() + 6.dp,
+                bottom = contentPadding.calculateBottomPadding() + 96.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
                 Row(
@@ -103,15 +103,9 @@ fun ToolsHubScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("PDF Monk Studio", style = MaterialTheme.typography.headlineMedium)
-                        Text(
-                            "${PdfToolType.entries.size} modular offline tools with zero cloud uploads",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    MonkTagBadge(text = "${filteredTools.size} shown")
+                    Text("Tools Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    val engineNote = if (PdfMonkCoreBridge.isNativeRustAvailable) "Rust Native" else "Offline"
+                    MonkTagBadge(text = "${filteredTools.size} · $engineNote", accent = SuccessEmerald)
                 }
             }
 
@@ -119,7 +113,7 @@ fun ToolsHubScreen(
                 MonkSearchPill(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = "Search ${PdfToolType.entries.size} tools (Redact, Scan, UPI, Letter)...",
+                    placeholder = "Search ${PdfToolType.entries.size} tools (Merge, Scan, Sign)...",
                     modifier = Modifier.fillMaxWidth(),
                     testTag = "tools_search_input"
                 )
@@ -127,25 +121,11 @@ fun ToolsHubScreen(
 
             item {
                 MonkSegmentedSwitch(
-                    options = listOf("Bento Grid", "Compact List"),
+                    options = listOf("Grid", "List"),
                     selectedIndex = viewModeIndex,
                     onSelect = { viewModeIndex = it },
                     modifier = Modifier.fillMaxWidth(),
                     testTagPrefix = "tools_view_mode"
-                )
-            }
-
-            item {
-                val engineNote = if (PdfMonkCoreBridge.isNativeRustAvailable) {
-                    "Rust native active"
-                } else {
-                    "Rust-ready offline engine"
-                }
-                MonkOneLineStat(
-                    text = "${ToolCategory.entries.size} categories · ${PdfToolType.entries.size} tools · $engineNote",
-                    icon = Icons.Rounded.VerifiedUser,
-                    accent = SuccessEmerald,
-                    testTag = "tools_live_stat"
                 )
             }
 

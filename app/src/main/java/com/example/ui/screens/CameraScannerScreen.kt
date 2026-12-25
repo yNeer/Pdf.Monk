@@ -275,14 +275,14 @@ fun CameraScannerScreen(
                             top = innerPadding.calculateTopPadding() + 8.dp,
                             bottom = innerPadding.calculateBottomPadding() + 28.dp
                         ),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                 if (!hasCameraPermission) {
                     GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(22.dp),
+                            modifier = Modifier.fillMaxWidth().padding(18.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             PlayfulBabyMonkVector(role = MonkRole.CAMERA_SCANNER, size = 86.dp)
                             Text("Camera Permission Needed", style = MaterialTheme.typography.titleLarge)
@@ -308,7 +308,7 @@ fun CameraScannerScreen(
                     val aspect = (rawBmp.width.toFloat() / rawBmp.height.coerceAtLeast(1)).coerceIn(0.45f, 1.8f)
 
                     GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -602,8 +602,8 @@ fun CameraScannerScreen(
 
                 // Scanned Pages Strip + Direct Export to IMAGES_TO_PDF Pipeline
                 if (scannedPages.isNotEmpty()) {
-                    GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Scanned Pages (${scannedPages.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 itemsIndexed(scannedPages) { idx, item ->

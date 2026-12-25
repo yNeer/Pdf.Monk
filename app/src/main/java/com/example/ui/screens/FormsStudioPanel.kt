@@ -169,7 +169,7 @@ fun FormsStudioPanel(
         normH = if (fieldKind == NewFormFieldKind.CHECKBOX) 0.036f else fieldH.coerceIn(0.03f, 0.12f)
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         VaultPdfPickerCard("Target Form PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
 
         // Engine status pill + mode switch
@@ -184,7 +184,7 @@ fun FormsStudioPanel(
         if (!builderTab) {
             // --- FILL EXISTING ACROFORM TAB ---
             GlassBentoCard(elevated = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -315,7 +315,7 @@ fun FormsStudioPanel(
         } else {
             // --- BUILD FILLABLE FIELDS TAB (WITH LIVE INTERACTIVE VISUAL PREVIEW) ---
             GlassBentoCard(elevated = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -494,7 +494,7 @@ fun FormsStudioPanel(
 
             // Field Properties Card
             GlassBentoCard(elevated = true, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Field Type & Quick Presets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NewFormFieldKind.entries.forEach { k ->
@@ -598,7 +598,7 @@ fun FormsStudioPanel(
             // Queued Fields List
             if (addedFields.isNotEmpty()) {
                 GlassBentoCard(elevated = true, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Queued Fields (${addedFields.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         addedFields.forEachIndexed { idx, spec ->
                             Row(

@@ -104,10 +104,10 @@ fun UtilityToolPanels(
             var targetSize by remember { mutableStateOf(PdfTargetSize.A4) }
             var nUp by remember { mutableIntStateOf(2) }
             var landscape by remember { mutableStateOf(true) }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("PDF to Resize / Impose", selectedDoc, documents, onSelectDoc, onImportExternal)
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Target Sheet Paper Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PdfTargetSize.entries.forEach { sz ->
@@ -147,6 +147,8 @@ fun UtilityToolPanels(
                     enabled = selectedDoc != null,
                     modifier = Modifier.fillMaxWidth().testTag("execute_resize_nup")
                 ) {
+                    Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("Rebuild ${nUp}-Up ${targetSize.label} PDF")
                 }
             }
@@ -154,10 +156,10 @@ fun UtilityToolPanels(
 
         PdfToolType.BOOKLET_POSTER -> {
             var bookletMode by remember { mutableStateOf(true) }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("Source PDF for Print Layout", selectedDoc, documents, onSelectDoc, onImportExternal)
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Imposition Print Layout", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         MonkSelectableTile(
                             selected = bookletMode,
@@ -184,6 +186,12 @@ fun UtilityToolPanels(
                     enabled = selectedDoc != null,
                     modifier = Modifier.fillMaxWidth().testTag("execute_booklet_poster")
                 ) {
+                    Icon(
+                        if (bookletMode) Icons.AutoMirrored.Rounded.MenuBook else Icons.Rounded.ViewAgenda,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Text(if (bookletMode) "Build Saddle-Stitch Booklet PDF" else "Generate 2x2 Poster Print PDF")
                 }
             }
@@ -207,10 +215,10 @@ fun UtilityToolPanels(
             }
 
             val currentPageInt = pageIdx.roundToInt()
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("PDF to Redact Permanently", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = useBlackBox, onClick = { useBlackBox = true }, label = { Text("Solid Blackout") })
                             FilterChip(selected = !useBlackBox, onClick = { useBlackBox = false }, label = { Text("Solid Whiteout") })
@@ -304,11 +312,11 @@ fun UtilityToolPanels(
             var newPage by remember { mutableStateOf("1") }
             var prependToc by remember { mutableStateOf(true) }
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("PDF to Bookmark", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Outline Bookmarks (${entries.size})", style = MaterialTheme.typography.titleSmall)
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Outline Bookmarks (${entries.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         entries.forEachIndexed { idx, item ->
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${idx + 1}. ${item.title}  (p. ${item.pageOneBased})", modifier = Modifier.weight(1f))
@@ -331,6 +339,8 @@ fun UtilityToolPanels(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text("Add Bookmark Entry")
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -347,6 +357,8 @@ fun UtilityToolPanels(
                     enabled = selectedDoc != null && entries.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth().testTag("execute_bookmarks_toc")
                 ) {
+                    Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("Save Bookmarks & TOC")
                 }
             }
@@ -368,11 +380,15 @@ fun UtilityToolPanels(
             val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxItems = 25)) {
                 pickedUris.addAll(it)
             }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassBentoCard(
+                    elevated = true,
+                    onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Selected Images (${pickedUris.size})", style = MaterialTheme.typography.titleMedium)
+                            Text("Selected Images (${pickedUris.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             MonkGlassButton(
                                 onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -380,7 +396,7 @@ fun UtilityToolPanels(
                             ) {
                                 Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Choose")
+                                Text(if (pickedUris.isEmpty()) "Choose" else "Add More")
                             }
                         }
                         Text("Target Format", style = MaterialTheme.typography.labelLarge)
@@ -416,11 +432,15 @@ fun UtilityToolPanels(
             val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxItems = 18)) {
                 pickedUris.addAll(it)
             }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassBentoCard(
+                    elevated = true,
+                    onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Photos (${pickedUris.size})", style = MaterialTheme.typography.titleMedium)
+                            Text("Photos (${pickedUris.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             MonkGlassButton(
                                 onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -428,7 +448,7 @@ fun UtilityToolPanels(
                             ) {
                                 Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Add Photos")
+                                Text(if (pickedUris.isEmpty()) "Add Photos" else "Add More")
                             }
                         }
                         Text("Grid Layout", style = MaterialTheme.typography.labelLarge)
