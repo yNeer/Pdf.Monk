@@ -106,7 +106,22 @@ jobs:
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x gradlew
 
+      - name: Check signing secrets availability
+        id: signing
+        env:
+          HAS_KS: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+          HAS_SP: ${{ secrets.STORE_PASSWORD != '' }}
+          HAS_KP: ${{ secrets.KEY_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_KS" = "true" ] && [ "$HAS_SP" = "true" ] && [ "$HAS_KP" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signing secrets (RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not set. Publishing installable debug APK to the GitHub Release."
+          fi
+
       - name: Prepare debug keystore for CI build
+        if: steps.signing.outputs.enabled != 'true'
         run: |
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
@@ -144,20 +159,6 @@ jobs:
           echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "release_title=${REL_TITLE}" >> "$GITHUB_OUTPUT"
 
-      - name: Check signing secrets availability
-        id: signing
-        env:
-          HAS_KS: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
-          HAS_SP: ${{ secrets.STORE_PASSWORD != '' }}
-          HAS_KP: ${{ secrets.KEY_PASSWORD != '' }}
-        run: |
-          if [ "$HAS_KS" = "true" ] && [ "$HAS_SP" = "true" ] && [ "$HAS_KP" = "true" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Signing secrets (RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not set. Publishing installable debug APK to the GitHub Release."
-          fi
-
       - name: Test & Build R8-Shrunk Installable APK (debug-signed)
         if: steps.signing.outputs.enabled != 'true'
         run: ./gradlew :app:testDebugUnitTest :app:assembleMinified --build-cache --parallel --stacktrace
@@ -171,7 +172,7 @@ jobs:
         run: |
           echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > "$KEYSTORE_PATH"
           ./gradlew :app:testDebugUnitTest :app:assembleRelease --build-cache --parallel --stacktrace
-          ./gradlew :app:bundleRelease -PdisableAbiSplits=true --build-cache --parallel --stacktrace
+          ./gradlew :app:bundleRelease --build-cache --parallel --stacktrace
           rm -f "$KEYSTORE_PATH"
 
       - name: Stage APK/AAB assets & SHA-256 checksums
@@ -229,20 +230,22 @@ jobs:
             echo "- **SHA-256 Checksums**: \`PDF-Monk-${TAG}-sha256.txt\`"
           } > release-notes.md
 
-      - name: Publish GitHub Release
+      - name: Publish GitHub Release (parallel upload)
         if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.meta.outputs.release_tag }}
-          target_commitish: ${{ github.sha }}
-          name: ${{ steps.meta.outputs.release_title }}
-          draft: false
-          prerelease: false
-          make_latest: "true"
-          overwrite_files: true
-          generate_release_notes: true
-          body_path: release-notes.md
-          files: |
-            release-assets/*.apk
-            release-assets/*.aab
-            release-assets/*.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.release_tag }}
+          TITLE: ${{ steps.meta.outputs.release_title }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md --latest
+          else
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes-file release-notes.md \
+              --generate-notes \
+              --latest
+          fi
+          find release-assets -type f \( -name '*.apk' -o -name '*.aab' -o -name '*.txt' \) -print0 \
+            | xargs -0 -P 4 -I {} gh release upload "$TAG" "{}" --clobber
