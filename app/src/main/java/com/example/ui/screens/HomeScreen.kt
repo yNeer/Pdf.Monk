@@ -337,7 +337,7 @@ fun HomeScreen(
             MonkSearchPill(
                 value = homeSearch,
                 onValueChange = { homeSearch = it },
-                placeholder = "Spotlight search: PDFs, folders, or any of 28 tools...",
+                placeholder = "Spotlight search: PDFs, folders, or any of 29 tools...",
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "home_quick_search_input"
             )

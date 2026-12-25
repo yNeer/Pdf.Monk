@@ -57,9 +57,9 @@ class PdfMonkModularSuiteTest {
     }
 
     @Test
-    fun `tool registry covers all 28 modular tools across 7 categories`() {
+    fun `tool registry covers all 29 modular tools across 7 categories`() {
         assertEquals(7, ToolCategory.entries.size)
-        assertEquals(28, PdfToolType.entries.size)
+        assertEquals(29, PdfToolType.entries.size)
 
         PdfToolType.entries.forEach { tool ->
             val desc = PdfToolRegistry.descriptorFor(tool)
@@ -76,6 +76,7 @@ class PdfMonkModularSuiteTest {
         assertTrue(PdfToolRegistry.matchesQuery(PdfToolType.QR_STAMP, "upi"))
         assertTrue(PdfToolRegistry.matchesQuery(PdfToolType.RESIZE_NUP, "2-up"))
         assertTrue(PdfToolRegistry.matchesQuery(PdfToolType.BOOKMARKS_TOC, "outline"))
+        assertTrue(PdfToolRegistry.matchesQuery(PdfToolType.VERIFY_SIGNATURE, "green tick"))
     }
 
     @Test

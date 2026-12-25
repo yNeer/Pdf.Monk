@@ -166,6 +166,7 @@ fun ToolsHubScreen(
                 item {
                     val quickWorkflows = listOf(
                         PdfToolType.CAMERA_SCAN,
+                        PdfToolType.VERIFY_SIGNATURE,
                         PdfToolType.LETTER_STUDIO,
                         PdfToolType.REDACT,
                         PdfToolType.COMPARE,

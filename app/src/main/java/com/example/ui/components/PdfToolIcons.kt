@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.ui.graphics.Color
@@ -85,6 +86,7 @@ object PdfToolIcons {
         PdfToolType.UNLOCK -> Icons.Rounded.LockOpen
         PdfToolType.METADATA -> Icons.Rounded.Info
         PdfToolType.COMPARE -> Icons.AutoMirrored.Rounded.CompareArrows
+        PdfToolType.VERIFY_SIGNATURE -> Icons.Rounded.Verified
     }
 
     fun forCategory(category: ToolCategory): ImageVector = when (category) {

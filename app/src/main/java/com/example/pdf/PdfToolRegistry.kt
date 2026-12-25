@@ -189,6 +189,12 @@ object PdfToolRegistry {
             keywords = listOf("diff", "compare", "visual", "side-by-side"),
             stepHint = "Pick Left PDF & Right PDF -> Run Visual + Text Diff -> Review changes",
             chainTargets = emptyList()
+        ),
+        PdfToolType.VERIFY_SIGNATURE to PdfToolDescriptor(
+            tool = PdfToolType.VERIFY_SIGNATURE,
+            keywords = listOf("verify", "digital signature", "green tick", "dsc", "pkcs7", "cms", "cca", "emitra", "e-mitra", "jan aadhaar", "rajkaj", "rajasthan", "gov"),
+            stepHint = "Pick signed PDF -> Verify offline PKCS#7 -> Inspect certificate details",
+            chainTargets = listOf(PdfToolType.METADATA, PdfToolType.PROTECT)
         )
     )
 

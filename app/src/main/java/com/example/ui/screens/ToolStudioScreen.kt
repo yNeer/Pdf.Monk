@@ -1,9 +1,18 @@
 package com.example.ui.screens
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,6 +93,7 @@ import com.example.ui.components.MonkIconBadge
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.MonkSelectableTile
 import com.example.ui.components.MonkSquircleIconButton
+import com.example.ui.components.MonkSegmentedSwitch
 import com.example.ui.components.MonkStepProgressHeader
 import com.example.ui.components.MonkTagBadge
 import com.example.ui.components.MonkUiIcons
@@ -95,6 +105,43 @@ import com.example.ui.theme.MonkOrangePrimary
 import com.example.ui.theme.SuccessEmerald
 import java.io.File
 import kotlin.math.roundToInt
+
+private fun toolTabsFor(tool: PdfToolType): List<String> = when (tool) {
+    // Dedicated studio / custom 3-tab UIs handle their own tabs/stages
+    PdfToolType.CAMERA_SCAN,
+    PdfToolType.LETTER_STUDIO,
+    PdfToolType.VERIFY_SIGNATURE -> emptyList()
+
+    // 2-tab multi-input / creation / comparison tools
+    PdfToolType.MERGE -> listOf("Combine", "Result")
+    PdfToolType.IMAGES_TO_PDF -> listOf("Photos", "Result")
+    PdfToolType.DOC_TO_PDF -> listOf("Document", "Result")
+    PdfToolType.CREATE_PDF -> listOf("Write", "Result")
+    PdfToolType.IMAGE_CONVERTER -> listOf("Convert", "Result")
+    PdfToolType.PHOTO_COLLAGE -> listOf("Layout", "Result")
+    PdfToolType.QR_STAMP -> listOf("Design", "Result")
+    PdfToolType.COMPARE -> listOf("Compare", "Result")
+
+    // 3-tab single-PDF workflow tools (File | tailored action | Result)
+    PdfToolType.SPLIT -> listOf("File", "Split", "Result")
+    PdfToolType.ORGANIZE -> listOf("File", "Arrange", "Result")
+    PdfToolType.RESIZE_NUP -> listOf("File", "Resize", "Result")
+    PdfToolType.BOOKLET_POSTER -> listOf("File", "Layout", "Result")
+    PdfToolType.REDACT -> listOf("File", "Redact", "Result")
+    PdfToolType.WATERMARK -> listOf("File", "Design", "Result")
+    PdfToolType.PAGE_NUMBERS -> listOf("File", "Style", "Result")
+    PdfToolType.BOOKMARKS_TOC -> listOf("File", "Index", "Result")
+    PdfToolType.SIGN -> listOf("File", "Sign", "Result")
+    PdfToolType.FORMS_STUDIO -> listOf("File", "Forms", "Result")
+    PdfToolType.PDF_TO_IMAGES -> listOf("File", "Export", "Result")
+    PdfToolType.PDF_TO_DOCS -> listOf("File", "Export", "Result")
+    PdfToolType.COMPRESS -> listOf("File", "Compress", "Result")
+    PdfToolType.OCR_SCAN -> listOf("File", "OCR", "Result")
+    PdfToolType.FLATTEN -> listOf("File", "Optimize", "Result")
+    PdfToolType.PROTECT -> listOf("File", "Lock", "Result")
+    PdfToolType.UNLOCK -> listOf("File", "Unlock", "Result")
+    PdfToolType.METADATA -> listOf("File", "Inspect", "Result")
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -225,174 +272,316 @@ fun ToolStudioScreen(
                 }
             }
         ) { innerPadding ->
+            val tabs = remember(activeTool) { toolTabsFor(activeTool) }
+            val isThreeTabSinglePdf = tabs.size == 3
+            val resultTabIndex = tabs.lastIndex
+            val hasResult = !feedback.busy && (
+                feedback.resultFile != null ||
+                    feedback.resultDoc != null ||
+                    feedback.summaryText != null
+                )
+            var activeTabIndex by remember(activeTool) {
+                mutableStateOf(
+                    if (isThreeTabSinglePdf && selectedDoc != null) 1 else 0
+                )
+            }
+            LaunchedEffect(hasResult) {
+                if (hasResult && tabs.isNotEmpty()) {
+                    activeTabIndex = resultTabIndex
+                }
+            }
+            BackHandler(enabled = tabs.isNotEmpty() && activeTabIndex > 0) {
+                activeTabIndex = if (activeTabIndex == resultTabIndex && isThreeTabSinglePdf && selectedDoc != null) 1 else activeTabIndex - 1
+            }
+
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                LazyColumn(
+                Column(
                     modifier = Modifier
                         .widthIn(max = 860.dp)
-                        .fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = innerPadding.calculateTopPadding() + 8.dp,
-                        bottom = innerPadding.calculateBottomPadding() + 28.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .fillMaxSize()
+                        .padding(
+                            top = innerPadding.calculateTopPadding() + 8.dp
+                        )
                 ) {
-                    item {
-                        val stepIndex = when {
-                            feedback.resultFile != null || feedback.resultDoc != null || feedback.summaryText != null -> 2
-                            selectedDoc != null -> 1
-                            else -> 0
-                        }
-                        MonkStepProgressHeader(
-                            steps = listOf("Input", "Options", "Save & Chain"),
-                            activeStepIndex = stepIndex
+                    if (tabs.isNotEmpty()) {
+                        MonkSegmentedSwitch(
+                            options = tabs,
+                            selectedIndex = activeTabIndex.coerceIn(0, tabs.lastIndex),
+                            onSelect = { activeTabIndex = it },
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .testTag("tool_studio_tabs")
                         )
                     }
                     if (pipelineHistory.isNotEmpty()) {
-                        item {
-                            GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    MonkTagBadge(text = "CHAIN", accent = MaterialTheme.colorScheme.primary)
-                                    Text(
-                                        text = pipelineHistory.joinToString(" → ") { it.tool.shortTitle } + " → ${activeTool.shortTitle}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                item {
-                    when (activeTool) {
-                        PdfToolType.MERGE -> MergePanel(
-                            documents = documents,
-                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
-                            onExecute = { list, outName -> viewModel.runMerge(list, outName) }
-                        )
-
-                        PdfToolType.SPLIT -> SplitPanel(
-                            selectedDoc = selectedDoc,
-                            documents = documents,
-                            onSelectDoc = { selectedDoc = it },
-                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
-                            onExecute = { doc, byRange, rangeSpec, everyN, evenOdd ->
-                                viewModel.runSplit(doc, byRange, rangeSpec, everyN, evenOdd)
-                            }
-                        )
-
-                        PdfToolType.ORGANIZE -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                VaultPdfPickerCard(
-                                    label = "Document to Organize",
-                                    selectedDoc = selectedDoc,
-                                    documents = documents,
-                                    onSelectDoc = { selectedDoc = it },
-                                    onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) }
+                        GlassBentoCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            cornerRadius = 14.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                MonkTagBadge(text = "CHAIN", accent = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    text = pipelineHistory.joinToString(" → ") { it.tool.shortTitle } + " → ${activeTool.shortTitle}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                selectedDoc?.let { doc ->
-                                    PageOrganizerGrid(
-                                        doc = doc,
-                                        engine = viewModel.engine,
-                                        onApply = { transforms ->
-                                            viewModel.runOrganize(doc, transforms, "${doc.fileName.substringBeforeLast('.')}_organized")
+                            }
+                        }
+                    }
+
+                    val targetTabKey = if (tabs.isEmpty()) 0 else activeTabIndex.coerceIn(0, tabs.lastIndex)
+                    AnimatedContent(
+                        targetState = targetTabKey,
+                        transitionSpec = {
+                            if (targetState > initialState) {
+                                (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(200))) togetherWith
+                                    (slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 10 } + fadeOut(tween(150)))
+                            } else {
+                                (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 8 } + fadeIn(tween(200))) togetherWith
+                                    (slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 6 } + fadeOut(tween(150)))
+                            }
+                        },
+                        label = "tool_studio_page"
+                    ) { tabIdx ->
+                        val showingResultPage = tabs.isNotEmpty() && tabIdx == resultTabIndex
+                        val showingInputPage = isThreeTabSinglePdf && tabIdx == 0
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 10.dp,
+                                bottom = innerPadding.calculateBottomPadding() + 28.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (showingResultPage) {
+                                if (hasResult) {
+                                    item {
+                                        ToolResultFeedbackCard(
+                                            feedback = feedback,
+                                            folders = folders,
+                                            currentTool = activeTool,
+                                            onOpenReader = onOpenReader,
+                                            onShareFile = onShareFile,
+                                            onSaveToDownloads = { file, mime -> viewModel.saveToDownloads(file, mime) },
+                                            onSaveToAppFolder = { resultDoc, targetFolder ->
+                                                viewModel.moveDocumentToAppFolder(resultDoc, targetFolder)
+                                            },
+                                            onChainToTool = { nextTool, producedDoc ->
+                                                viewModel.recordPipelineChainStep(activeTool, producedDoc)
+                                                selectedDoc = producedDoc
+                                                activeTool = nextTool
+                                            }
+                                        )
+                                    }
+                                    item {
+                                        MonkGlassButton(
+                                            onClick = { activeTabIndex = if (isThreeTabSinglePdf) 1 else 0 },
+                                            modifier = Modifier.fillMaxWidth().testTag("tool_back_to_options")
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Back to ${if (isThreeTabSinglePdf) tabs[1] else tabs[0]}")
                                         }
+                                    }
+                                } else {
+                                    item {
+                                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                MonkIconBadge(
+                                                    icon = PdfToolIcons.forTool(activeTool),
+                                                    contentDescription = null,
+                                                    accent = PdfToolIcons.accentForCategory(activeTool.category),
+                                                    size = 48.dp,
+                                                    iconSize = 24.dp
+                                                )
+                                                Text("No result yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    "Configure ${activeTool.shortTitle} and run it to preview, save, share, or chain your output here.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                MonkPrimaryButton(
+                                                    onClick = { activeTabIndex = if (isThreeTabSinglePdf) 1 else 0 },
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text("Go to ${if (isThreeTabSinglePdf) tabs[1] else tabs[0]}")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (showingInputPage) {
+                                item {
+                                    VaultPdfPickerCard(
+                                        label = "Choose PDF for ${activeTool.shortTitle}",
+                                        selectedDoc = selectedDoc,
+                                        documents = documents,
+                                        onSelectDoc = {
+                                            selectedDoc = it
+                                            activeTabIndex = 1
+                                        },
+                                        onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) }
                                     )
+                                }
+                                if (selectedDoc != null) {
+                                    item {
+                                        MonkPrimaryButton(
+                                            onClick = { activeTabIndex = 1 },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("Continue to ${tabs[1]} →")
+                                        }
+                                    }
+                                }
+                            } else {
+                                item {
+                                    when (activeTool) {
+                                        PdfToolType.MERGE -> MergePanel(
+                                            documents = documents,
+                                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
+                                            onExecute = { list, outName -> viewModel.runMerge(list, outName) }
+                                        )
+
+                                        PdfToolType.SPLIT -> SplitPanel(
+                                            selectedDoc = selectedDoc,
+                                            documents = documents,
+                                            onSelectDoc = { selectedDoc = it },
+                                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
+                                            onExecute = { doc, byRange, rangeSpec, everyN, evenOdd ->
+                                                viewModel.runSplit(doc, byRange, rangeSpec, everyN, evenOdd)
+                                            }
+                                        )
+
+                                        PdfToolType.ORGANIZE -> {
+                                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                VaultPdfPickerCard(
+                                                    label = "Document to Organize",
+                                                    selectedDoc = selectedDoc,
+                                                    documents = documents,
+                                                    onSelectDoc = { selectedDoc = it },
+                                                    onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) }
+                                                )
+                                                selectedDoc?.let { doc ->
+                                                    PageOrganizerGrid(
+                                                        doc = doc,
+                                                        engine = viewModel.engine,
+                                                        onApply = { transforms ->
+                                                            viewModel.runOrganize(doc, transforms, "${doc.fileName.substringBeforeLast('.')}_organized")
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        PdfToolType.CAMERA_SCAN, PdfToolType.LETTER_STUDIO -> Unit
+
+                                        PdfToolType.IMAGES_TO_PDF -> ImagesToPdfPanel(
+                                            defaultPreset = prefs.defaultPagePreset,
+                                            defaultQuality = prefs.compressionQuality,
+                                            onLaunchCameraScanner = { activeTool = PdfToolType.CAMERA_SCAN },
+                                            onExecute = { uris, name, preset, filter, quality, margin, orientation ->
+                                                viewModel.runImagesToPdf(uris, name, preset, filter, quality, margin, orientation)
+                                            }
+                                        )
+
+                                        PdfToolType.DOC_TO_PDF -> DocToPdfPanel(
+                                            defaultPreset = prefs.defaultPagePreset,
+                                            onExecute = { uri, outName, preset ->
+                                                viewModel.runDocToPdf(uri, outName, preset)
+                                            }
+                                        )
+
+                                        PdfToolType.CREATE_PDF -> CreatePdfPanel(
+                                            templates = viewModel.supportPackManager.getTemplatesList(),
+                                            defaultPreset = prefs.defaultPagePreset,
+                                            onExecute = { title, md, preset ->
+                                                viewModel.runCreateMarkdownPdf(title, md, preset)
+                                            }
+                                        )
+
+                                        PdfToolType.PDF_TO_IMAGES -> PdfToImagesPanel(
+                                            selectedDoc = selectedDoc,
+                                            documents = documents,
+                                            onSelectDoc = { selectedDoc = it },
+                                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
+                                            onExecute = { doc, asPng, dpi, gray -> viewModel.runPdfToImagesZip(doc, asPng, dpi, gray) }
+                                        )
+
+                                        PdfToolType.PDF_TO_DOCS -> PdfToDocsPanel(
+                                            selectedDoc = selectedDoc,
+                                            documents = documents,
+                                            onSelectDoc = { selectedDoc = it },
+                                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
+                                            onExecute = { doc, fmt -> viewModel.runPdfToDocExport(doc, fmt) }
+                                        )
+
+                                        PdfToolType.OCR_SCAN -> OcrPanel(
+                                            selectedDoc = selectedDoc,
+                                            documents = documents,
+                                            onSelectDoc = { selectedDoc = it },
+                                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
+                                            onExecute = { doc, makePdf -> viewModel.runOcrScan(doc, makePdf) }
+                                        )
+
+                                        PdfToolType.VERIFY_SIGNATURE -> VerifySignatureToolPanel(
+                                            selectedDoc = selectedDoc,
+                                            documents = documents,
+                                            onSelectDoc = { selectedDoc = it },
+                                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) }
+                                        )
+
+                                        else -> AdvancedToolPanels(
+                                            tool = activeTool,
+                                            selectedDoc = selectedDoc,
+                                            documents = documents,
+                                            feedback = feedback,
+                                            onSelectDoc = { selectedDoc = it },
+                                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
+                                            viewModel = viewModel
+                                        )
+                                    }
+                                }
+                                if (feedback.busy || feedback.error != null) {
+                                    item {
+                                        ToolResultFeedbackCard(
+                                            feedback = feedback,
+                                            folders = folders,
+                                            currentTool = activeTool,
+                                            onOpenReader = onOpenReader,
+                                            onShareFile = onShareFile,
+                                            onSaveToDownloads = { file, mime -> viewModel.saveToDownloads(file, mime) },
+                                            onSaveToAppFolder = { resultDoc, targetFolder ->
+                                                viewModel.moveDocumentToAppFolder(resultDoc, targetFolder)
+                                            },
+                                            onChainToTool = { nextTool, producedDoc ->
+                                                viewModel.recordPipelineChainStep(activeTool, producedDoc)
+                                                selectedDoc = producedDoc
+                                                activeTool = nextTool
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
-
-                        PdfToolType.CAMERA_SCAN, PdfToolType.LETTER_STUDIO -> Unit
-
-                        PdfToolType.IMAGES_TO_PDF -> ImagesToPdfPanel(
-                            defaultPreset = prefs.defaultPagePreset,
-                            defaultQuality = prefs.compressionQuality,
-                            onLaunchCameraScanner = { activeTool = PdfToolType.CAMERA_SCAN },
-                            onExecute = { uris, name, preset, filter, quality, margin, orientation ->
-                                viewModel.runImagesToPdf(uris, name, preset, filter, quality, margin, orientation)
-                            }
-                        )
-
-                        PdfToolType.DOC_TO_PDF -> DocToPdfPanel(
-                            defaultPreset = prefs.defaultPagePreset,
-                            onExecute = { uri, outName, preset ->
-                                viewModel.runDocToPdf(uri, outName, preset)
-                            }
-                        )
-
-                        PdfToolType.CREATE_PDF -> CreatePdfPanel(
-                            templates = viewModel.supportPackManager.getTemplatesList(),
-                            defaultPreset = prefs.defaultPagePreset,
-                            onExecute = { title, md, preset ->
-                                viewModel.runCreateMarkdownPdf(title, md, preset)
-                            }
-                        )
-
-                        PdfToolType.PDF_TO_IMAGES -> PdfToImagesPanel(
-                            selectedDoc = selectedDoc,
-                            documents = documents,
-                            onSelectDoc = { selectedDoc = it },
-                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
-                            onExecute = { doc, asPng, dpi, gray -> viewModel.runPdfToImagesZip(doc, asPng, dpi, gray) }
-                        )
-
-                        PdfToolType.PDF_TO_DOCS -> PdfToDocsPanel(
-                            selectedDoc = selectedDoc,
-                            documents = documents,
-                            onSelectDoc = { selectedDoc = it },
-                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
-                            onExecute = { doc, fmt -> viewModel.runPdfToDocExport(doc, fmt) }
-                        )
-
-                        PdfToolType.OCR_SCAN -> OcrPanel(
-                            selectedDoc = selectedDoc,
-                            documents = documents,
-                            onSelectDoc = { selectedDoc = it },
-                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
-                            onExecute = { doc, makePdf -> viewModel.runOcrScan(doc, makePdf) }
-                        )
-
-                        else -> AdvancedToolPanels(
-                            tool = activeTool,
-                            selectedDoc = selectedDoc,
-                            documents = documents,
-                            feedback = feedback,
-                            onSelectDoc = { selectedDoc = it },
-                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
-                            viewModel = viewModel
-                        )
                     }
-                }
-
-                item {
-                    ToolResultFeedbackCard(
-                        feedback = feedback,
-                        folders = folders,
-                        currentTool = activeTool,
-                        onOpenReader = onOpenReader,
-                        onShareFile = onShareFile,
-                        onSaveToDownloads = { file, mime -> viewModel.saveToDownloads(file, mime) },
-                        onSaveToAppFolder = { resultDoc, targetFolder ->
-                            viewModel.moveDocumentToAppFolder(resultDoc, targetFolder)
-                        },
-                        onChainToTool = { nextTool, producedDoc ->
-                            viewModel.recordPipelineChainStep(activeTool, producedDoc)
-                            selectedDoc = producedDoc
-                            activeTool = nextTool
-                        }
-                    )
                 }
             }
         }
     }
-}
 }
 
 @Composable

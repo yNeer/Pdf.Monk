@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -729,9 +730,10 @@ fun ToolResultFeedbackCard(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(210.dp)
+                                .height(260.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White),
+                                .background(Color.White)
+                                .clickable { onOpenReader(previewDoc.id) },
                             contentAlignment = Alignment.Center
                         ) {
                             val bmp = previewBmp
@@ -763,46 +765,56 @@ fun ToolResultFeedbackCard(
                         Text("- $line", style = MaterialTheme.typography.bodySmall, color = glass.errorText)
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     feedback.resultDoc?.let { doc ->
-                        MonkPrimaryButton(
-                            onClick = { onOpenReader(doc.id) },
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                            modifier = Modifier.weight(1f).testTag("result_open_reader")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Preview")
+                            MonkPrimaryButton(
+                                onClick = { onOpenReader(doc.id) },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
+                                modifier = Modifier.weight(1f).testTag("result_open_reader")
+                            ) {
+                                Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Preview")
+                            }
+                            MonkSquircleIconButton(
+                                onClick = { appFolderPickerOpen = true },
+                                icon = Icons.Rounded.CreateNewFolder,
+                                contentDescription = "Save to App Folder",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.testTag("result_save_app_folder")
+                            )
                         }
-                        MonkSquircleIconButton(
-                            onClick = { appFolderPickerOpen = true },
-                            icon = Icons.Rounded.CreateNewFolder,
-                            contentDescription = "Save to App Folder",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.testTag("result_save_app_folder")
-                        )
                     }
                     feedback.resultFile?.let { file ->
-                        MonkGlassButton(
-                            onClick = { onSaveToDownloads(file, feedback.resultMimeType) },
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                            modifier = Modifier.weight(1f).testTag("result_save_downloads")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(MonkUiIcons.ScrollDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Save")
+                            MonkGlassButton(
+                                onClick = { onSaveToDownloads(file, feedback.resultMimeType) },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
+                                modifier = Modifier.weight(1f).testTag("result_save_downloads")
+                            ) {
+                                Icon(MonkUiIcons.ScrollDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Save")
+                            }
+                            MonkGlassButton(
+                                onClick = { onShareFile(file, feedback.resultMimeType) },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
+                                modifier = Modifier.weight(1f).testTag("result_share")
+                            ) {
+                                Icon(MonkUiIcons.LotusShare, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Share")
+                            }
                         }
-                        MonkSquircleIconButton(
-                            onClick = { onShareFile(file, feedback.resultMimeType) },
-                            icon = MonkUiIcons.LotusShare,
-                            contentDescription = "Share output",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.testTag("result_share")
-                        )
                     }
                 }
 

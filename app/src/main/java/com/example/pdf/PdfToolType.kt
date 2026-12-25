@@ -272,5 +272,13 @@ enum class PdfToolType(
         category = ToolCategory.SECURITY_COMPARE,
         monkRole = MonkRole.COMPARE_DIFF,
         badge = "Visual Diff"
+    ),
+    VERIFY_SIGNATURE(
+        title = "Verify Digital Signature",
+        shortTitle = "Verify Sign",
+        subtitle = "Offline PKCS#7 & green-tick check for e-Mitra, Jan Aadhaar, RajKaj & CCA India PDFs",
+        category = ToolCategory.SECURITY_COMPARE,
+        monkRole = MonkRole.LOCK_GUARDIAN,
+        badge = "Green Tick"
     )
 }
