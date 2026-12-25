@@ -107,59 +107,10 @@ fun MonkBackgroundAura(
     content: @Composable () -> Unit
 ) {
     val bg = MaterialTheme.colorScheme.background
-    val glass = LocalMonkGlass.current
-    val glow = glass.warmGlow
-    val amberGlow = MonkAmberAccent.copy(alpha = if (glass.isDark) 0.14f else 0.18f)
-    val drift = rememberInfiniteTransition(label = "liquid_glass_aura")
-    val phase by drift.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 14000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "aura_phase"
-    )
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(bg)
-            .drawBehind {
-                val p = phase
-                val c1 = Offset(size.width * (0.82f + 0.12f * p), size.height * (0.04f + 0.08f * p))
-                val c2 = Offset(size.width * (0.04f + 0.10f * (1f - p)), size.height * (0.38f + 0.09f * p))
-                val c3 = Offset(size.width * (0.70f + 0.14f * (1f - p)), size.height * (0.94f - 0.07f * p))
-                // Top-right warm saffron liquid sunlight orb
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(glow, Color.Transparent),
-                        center = c1,
-                        radius = size.width * 0.90f
-                    ),
-                    radius = size.width * 0.90f,
-                    center = c1
-                )
-                // Mid-left soft golden amber bokeh
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(amberGlow, Color.Transparent),
-                        center = c2,
-                        radius = size.width * 0.74f
-                    ),
-                    radius = size.width * 0.74f,
-                    center = c2
-                )
-                // Bottom-right subtle ember glow behind floating glass island
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(glow.copy(alpha = glow.alpha * 0.82f), Color.Transparent),
-                        center = c3,
-                        radius = size.width * 0.70f
-                    ),
-                    radius = size.width * 0.70f,
-                    center = c3
-                )
-            }
     ) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
             content()
@@ -171,7 +122,7 @@ fun MonkBackgroundAura(
 fun GlassBentoCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    cornerRadius: Dp = 24.dp,
+    cornerRadius: Dp = 18.dp,
     elevated: Boolean = false,
     testTag: String? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -182,8 +133,8 @@ fun GlassBentoCard(
     val isHovered by interactionSource.collectIsHoveredAsState()
     val scale by animateFloatAsState(
         targetValue = when {
-            isPressed && onClick != null -> 0.965f
-            isHovered && onClick != null -> 1.012f
+            isPressed && onClick != null -> 0.975f
+            isHovered && onClick != null -> 1.008f
             else -> 1f
         },
         animationSpec = spring(
@@ -194,24 +145,19 @@ fun GlassBentoCard(
     )
 
     val shape = RoundedCornerShape(cornerRadius)
-    val hairlineBorder = Brush.linearGradient(
-        colors = listOf(
-            if (isHovered && onClick != null) MonkOrangeVibrant.copy(alpha = 0.50f)
-            else if (glass.isDark) Color.White.copy(alpha = 0.14f)
-            else Color.White.copy(alpha = 0.90f),
-            if (glass.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFF1F1611).copy(alpha = 0.06f),
-            if (glass.isDark) Color.White.copy(alpha = 0.05f) else Color(0xFF1F1611).copy(alpha = 0.04f)
-        ),
-        start = Offset(0f, 0f),
-        end = Offset(500f, 500f)
-    )
-    val cardSheen = Brush.verticalGradient(
-        colors = listOf(
-            if (elevated || isHovered) glass.glassSurfaceElevated else glass.glassSurface,
-            if (elevated) glass.glassSurface.copy(alpha = 0.96f) else glass.glassSurface.copy(alpha = 0.90f)
-        )
-    )
-    val neutralShadow = if (glass.isDark) Color.Black.copy(alpha = 0.34f) else Color(0xFF1F1611).copy(alpha = 0.07f)
+    val hairlineColor = when {
+        isHovered && onClick != null -> MonkOrangePrimary.copy(alpha = 0.55f)
+        glass.isDark -> Color.White.copy(alpha = 0.10f)
+        else -> Color(0xFFE0E0E0)
+    }
+    val hairlineBorder = Brush.linearGradient(colors = listOf(hairlineColor, hairlineColor))
+    val cardFill = when {
+        glass.isDark && elevated -> Color(0xFF2A2A2C)
+        glass.isDark -> Color(0xFF272729)
+        else -> Color(0xFFFFFFFF)
+    }
+    val cardSheen = Brush.verticalGradient(colors = listOf(cardFill, cardFill))
+    val neutralShadow = if (glass.isDark) Color.Black.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.03f)
 
     val baseModifier = modifier
         .graphicsLayer {
@@ -223,7 +169,7 @@ fun GlassBentoCard(
     Box(
         modifier = baseModifier
             .shadow(
-                elevation = if (elevated || isHovered) 8.dp else 2.dp,
+                elevation = if (elevated || isHovered) 2.dp else 0.dp,
                 shape = shape,
                 ambientColor = neutralShadow,
                 spotColor = neutralShadow
@@ -325,13 +271,13 @@ fun MonkPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 13.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.955f else 1f,
+        targetValue = if (isPressed && enabled) 0.95f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -339,45 +285,23 @@ fun MonkPrimaryButton(
         label = "primary_btn_bounce"
     )
 
-    val shape = RoundedCornerShape(16.dp)
-    val gradient = if (enabled) {
-        Brush.verticalGradient(
-            colors = listOf(MonkOrangeVibrant, MonkOrangePrimary)
-        )
+    val shape = CircleShape
+    val fill = if (enabled) {
+        MonkOrangePrimary
     } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-            )
-        )
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
     }
-    val fgColor = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    val fgColor = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
 
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 46.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .then(
-                if (enabled) {
-                    Modifier.shadow(
-                        elevation = 6.dp,
-                        shape = shape,
-                        ambientColor = MonkOrangePrimary.copy(alpha = 0.24f),
-                        spotColor = MonkOrangePrimary.copy(alpha = 0.28f)
-                    )
-                } else Modifier
-            )
             .clip(shape)
-            .background(gradient)
-            .border(
-                width = 0.7.dp,
-                color = if (enabled) Color.White.copy(alpha = 0.28f) else Color.Transparent,
-                shape = shape
-            )
+            .background(fill)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -389,7 +313,7 @@ fun MonkPrimaryButton(
     ) {
         CompositionLocalProvider(LocalContentColor provides fgColor) {
             ProvideTextStyle(
-                value = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                value = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -406,7 +330,7 @@ fun MonkGlassButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 11.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     val glass = LocalMonkGlass.current
@@ -414,17 +338,18 @@ fun MonkGlassButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.96f else 1f,
+        targetValue = if (isPressed && enabled) 0.95f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "glass_btn_bounce"
     )
-    val shape = RoundedCornerShape(16.dp)
-    val fill = if (glass.isDark) Color.White.copy(alpha = 0.09f) else Color(0xFF1F1611).copy(alpha = 0.05f)
-    val hairline = if (glass.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF1F1611).copy(alpha = 0.08f)
-    val fgColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    val shape = CircleShape
+    val accent = if (glass.isDark) MonkOrangeVibrant else MonkOrangePrimary
+    val fill = Color.Transparent
+    val borderColor = if (enabled) accent else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+    val fgColor = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
 
     Box(
         modifier = modifier
@@ -435,7 +360,7 @@ fun MonkGlassButton(
             }
             .clip(shape)
             .background(fill)
-            .border(0.6.dp, hairline, shape)
+            .border(1.dp, borderColor, shape)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
