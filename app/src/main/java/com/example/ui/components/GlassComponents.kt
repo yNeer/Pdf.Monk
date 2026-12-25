@@ -145,19 +145,15 @@ fun GlassBentoCard(
     )
 
     val shape = RoundedCornerShape(cornerRadius)
-    val hairlineColor = when {
-        isHovered && onClick != null -> MonkOrangePrimary.copy(alpha = 0.55f)
-        glass.isDark -> Color.White.copy(alpha = 0.10f)
-        else -> Color(0xFFE0E0E0)
+    val hairlineColor = if (isHovered && onClick != null) {
+        MonkOrangeVibrant.copy(alpha = 0.55f)
+    } else {
+        glass.glassBorder
     }
     val hairlineBorder = Brush.linearGradient(colors = listOf(hairlineColor, hairlineColor))
-    val cardFill = when {
-        glass.isDark && elevated -> Color(0xFF2A2A2C)
-        glass.isDark -> Color(0xFF272729)
-        else -> Color(0xFFFFFFFF)
-    }
+    val cardFill = if (elevated || isHovered) glass.glassSurfaceElevated else glass.glassSurface
     val cardSheen = Brush.verticalGradient(colors = listOf(cardFill, cardFill))
-    val neutralShadow = if (glass.isDark) Color.Black.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.03f)
+    val neutralShadow = MonkOrangePrimary.copy(alpha = if (elevated || isHovered) 0.16f else 0.08f)
 
     val baseModifier = modifier
         .graphicsLayer {
