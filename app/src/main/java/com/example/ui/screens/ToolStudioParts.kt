@@ -41,11 +41,14 @@ import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,6 +87,7 @@ import com.example.ui.components.MonkGlassButton
 import com.example.ui.components.MonkIconBadge
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.MonkProgressBar
+import com.example.ui.components.MonkShimmerBox
 import com.example.ui.components.MonkSquircleIconButton
 import com.example.ui.components.MonkTagBadge
 import com.example.ui.components.MonkUiIcons
@@ -93,6 +97,7 @@ import com.example.ui.theme.LocalMonkGlass
 import com.example.ui.theme.MonkOrangePrimary
 import java.io.File
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VaultPdfPickerCard(
     label: String,
@@ -127,8 +132,8 @@ fun VaultPdfPickerCard(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -158,60 +163,120 @@ fun VaultPdfPickerCard(
                 onClick = onImportExternal,
                 icon = Icons.Rounded.FolderOpen,
                 contentDescription = "Import from device",
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("import_external_pdf_button")
             )
         }
     }
 
     if (pickerOpen) {
-        AlertDialog(
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
             onDismissRequest = { pickerOpen = false },
-            title = { Text("Select PDF from Vault") },
-            text = {
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Select PDF",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${documents.size} document(s) in your local Vault",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    MonkGlassButton(
+                        onClick = {
+                            pickerOpen = false
+                            onImportExternal()
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Device")
+                    }
+                }
                 if (documents.isEmpty()) {
-                    Text("Vault is empty. Import a PDF from device storage.")
+                    Text(
+                        "Your Vault is empty. Tap Device to import a PDF from storage.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 18.dp)
+                    )
                 } else {
                     LazyColumn(
-                        modifier = Modifier.height(300.dp),
+                        modifier = Modifier.height(320.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(documents, key = { it.id }) { item ->
+                            val isSelected = selectedDoc?.id == item.id
                             GlassBentoCard(
                                 onClick = {
                                     onSelectDoc(item)
                                     pickerOpen = false
                                 },
-                                cornerRadius = 14.dp
+                                cornerRadius = 16.dp,
+                                elevated = isSelected
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(12.dp),
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
+                                    MonkIconBadge(
+                                        icon = Icons.Rounded.PictureAsPdf,
+                                        contentDescription = null,
+                                        size = 36.dp,
+                                        iconSize = 18.dp,
+                                        accent = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(item.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${item.pageCount}p - ${formatBytes(item.sizeBytes)}", style = MaterialTheme.typography.bodySmall)
+                                        Text(
+                                            item.fileName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            "${item.pageCount}p · ${formatBytes(item.sizeBytes)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
-                                    MonkTagBadge(text = item.actionTag)
+                                    if (isSelected) {
+                                        Icon(
+                                            Icons.Rounded.CheckCircle,
+                                            contentDescription = "Selected",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { pickerOpen = false }) { Text("Close") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    pickerOpen = false
-                    onImportExternal()
-                }) { Text("Browse Device") }
             }
-        )
+        }
     }
 }
 
@@ -294,7 +359,7 @@ fun PageOrganizerGrid(
                                     modifier = Modifier.fillMaxSize()
                                 )
                             } else {
-                                Text("P${item.originalIndex + 1}", color = Color.DarkGray)
+                                MonkShimmerBox(modifier = Modifier.fillMaxSize(), cornerRadius = 8.dp)
                             }
                             Box(
                                 modifier = Modifier

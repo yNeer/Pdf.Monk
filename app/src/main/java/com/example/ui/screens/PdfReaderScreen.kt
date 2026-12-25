@@ -327,6 +327,21 @@ fun PdfReaderScreen(
     var interactionMode by remember(activeDoc.id) { mutableStateOf(ReaderInteractionMode.VIEW) }
     val pageTextRuns = remember(activeDoc.id, renderRevision) { mutableStateMapOf<Int, List<NormalizedTextRun>>() }
     var selectedTextRun by remember { mutableStateOf<Pair<Int, NormalizedTextRun>?>(null) }
+    var selectedTextRange by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
+    fun clearTextSelection() {
+        selectedTextRun = null
+        selectedTextRange = null
+    }
+    fun updateTextSelectionRange(pageIdx: Int, startIdx: Int, endIdx: Int) {
+        val runs = pageTextRuns[pageIdx].orEmpty()
+        if (runs.isEmpty()) return
+        val s = minOf(startIdx, endIdx).coerceIn(0, runs.lastIndex)
+        val e = maxOf(startIdx, endIdx).coerceIn(s, runs.lastIndex)
+        selectedTextRange = Triple(pageIdx, s, e)
+        buildMergedTextRun(runs, s..e)?.let { merged ->
+            selectedTextRun = pageIdx to merged
+        }
+    }
     var pendingNewNotePos by remember { mutableStateOf<Triple<Int, Float, Float>?>(null) }
     var editingNote by remember { mutableStateOf<PdfAnnotationEntity?>(null) }
     var deletingHighlightPrompt by remember { mutableStateOf<PdfAnnotationEntity?>(null) }
@@ -989,14 +1004,23 @@ fun PdfReaderScreen(
                                     )
                                 }
 
-                                // Selectable Text Highlights & Anchored Sticky Notes overlay (supports Google Drive-style long-press selection in VIEW mode)
+                                // Selectable Text Highlights & Anchored Sticky Notes overlay (supports Google Drive-style long-press multi-word selection + drag handles)
                                 PageAnnotationsOverlay(
                                     pageIndex = pageIdx,
                                     mode = if (doodleMode || fillSignMode) ReaderInteractionMode.VIEW else interactionMode,
                                     textRuns = pageTextRuns[pageIdx].orEmpty(),
                                     annotations = annotations,
                                     selectedRun = selectedTextRun?.takeIf { it.first == pageIdx }?.second,
-                                    onSelectTextRun = { run -> selectedTextRun = pageIdx to run },
+                                    selectedRange = selectedTextRange?.takeIf { it.first == pageIdx }?.let { it.second..it.third },
+                                    onSelectTextRun = { run ->
+                                        val idx = pageTextRuns[pageIdx]?.indexOfFirst { it === run || (it.text == run.text && it.left == run.left && it.top == run.top) } ?: -1
+                                        if (idx >= 0) updateTextSelectionRange(pageIdx, idx, idx)
+                                        else {
+                                            selectedTextRange = null
+                                            selectedTextRun = pageIdx to run
+                                        }
+                                    },
+                                    onUpdateSelectedRange = { s, e -> updateTextSelectionRange(pageIdx, s, e) },
                                     onTapAddStickyNote = { nx, ny -> pendingNewNotePos = Triple(pageIdx, nx, ny) },
                                     onTapExistingNote = { note -> editingNote = note },
                                     onTapHighlight = { hl -> deletingHighlightPrompt = hl },
@@ -1016,9 +1040,9 @@ fun PdfReaderScreen(
                                                         ?: PdfTextOverlayExtractor.extractPageTextRuns(file, pageIdx).also {
                                                             pageTextRuns[pageIdx] = it
                                                         }
-                                                    val hit = findHitTextRun(runs, nx, ny)
-                                                    if (hit != null) {
-                                                        selectedTextRun = pageIdx to hit
+                                                    val hitIdx = findHitTextRunIndex(runs, nx, ny)
+                                                    if (hitIdx != null) {
+                                                        updateTextSelectionRange(pageIdx, hitIdx, hitIdx)
                                                     }
                                                 }
                                             }
@@ -1515,23 +1539,36 @@ fun PdfReaderScreen(
             }
         }
 
-        // Floating Action Bar for Selected PDF Text Run
+        // Floating Action Bar for Selected PDF Text (multi-word with drag handles, Line & All)
         selectedTextRun?.let { (selPageIdx, selRun) ->
+            val activeRange = selectedTextRange?.takeIf { it.first == selPageIdx }
+            val activeRuns = pageTextRuns[selPageIdx].orEmpty()
+            val wordCount = activeRange?.let { (it.third - it.second + 1).coerceAtLeast(1) } ?: 1
             SelectedTextActionBar(
                 selectedRun = selRun,
+                selectedWordCount = wordCount,
+                onSelectLine = if (activeRange != null && activeRuns.isNotEmpty()) {
+                    {
+                        val lineRange = findLineRange(activeRuns, activeRange.second)
+                        updateTextSelectionRange(selPageIdx, lineRange.first, lineRange.last)
+                    }
+                } else null,
+                onSelectAll = if (activeRuns.isNotEmpty()) {
+                    { updateTextSelectionRange(selPageIdx, 0, activeRuns.lastIndex) }
+                } else null,
                 onHighlight = { colorArgb ->
                     onAddHighlight(selPageIdx, selRun.left, selRun.top, selRun.right, selRun.bottom, selRun.text, colorArgb)
-                    selectedTextRun = null
+                    clearTextSelection()
                 },
                 onCopy = {
                     clipboard.setText(AnnotatedString(selRun.text))
-                    selectedTextRun = null
+                    clearTextSelection()
                 },
                 onConvertToNote = {
                     onAddStickyNote(selPageIdx, selRun.left, selRun.top, selRun.text, NotePaletteArgb.first())
-                    selectedTextRun = null
+                    clearTextSelection()
                 },
-                onDismiss = { selectedTextRun = null },
+                onDismiss = { clearTextSelection() },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .windowInsetsPadding(WindowInsets.navigationBars)
@@ -1588,6 +1625,14 @@ fun PdfReaderScreen(
                 if (idx >= 0) {
                     val cur = fillSignElements[idx]
                     fillSignElements[idx] = cur.copy(scale = (cur.scale * factor).coerceIn(0.45f, 3.2f))
+                }
+            },
+            onRotateSelectedElement = { delta ->
+                val idx = fillSignElements.indexOfFirst { it.id == selectedFillElementId }
+                if (idx >= 0) {
+                    val cur = fillSignElements[idx]
+                    val nextAngle = if (delta == 0f) 0f else ((cur.rotationDegrees + delta) % 360f + 360f) % 360f
+                    fillSignElements[idx] = cur.copy(rotationDegrees = nextAngle)
                 }
             },
             onRecolorSelectedElement = { color ->

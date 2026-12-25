@@ -43,7 +43,7 @@ enum class PdfToolType(
         subtitle = "Combine multiple PDFs in any custom order",
         category = ToolCategory.ORGANIZE_PAGES,
         monkRole = MonkRole.MERGE_TWINS,
-        badge = "PDFBox"
+        badge = "Combine"
     ),
     SPLIT(
         title = "Split & Extract",
@@ -127,7 +127,7 @@ enum class PdfToolType(
         subtitle = "Fill or flatten existing fields and add text, checkbox or date fields",
         category = ToolCategory.SIGN_FORMS,
         monkRole = MonkRole.SIGN_SCRIBE,
-        badge = "AcroForm"
+        badge = "Fillable"
     ),
 
     // 4. Convert To & From PDF
@@ -176,10 +176,10 @@ enum class PdfToolType(
     CAMERA_SCAN(
         title = "Live Camera Page Scanner",
         shortTitle = "Camera Scan",
-        subtitle = "CameraX viewfinder with automatic document edge crop to PDF",
+        subtitle = "Live viewfinder with automatic document edge crop to PDF",
         category = ToolCategory.CREATE_DESIGN,
         monkRole = MonkRole.CAMERA_SCANNER,
-        badge = "CameraX"
+        badge = "Live Scan"
     ),
     LETTER_STUDIO(
         title = "Word & Canvas Studio",
@@ -226,10 +226,10 @@ enum class PdfToolType(
     OCR_SCAN(
         title = "Offline OCR & Searchable",
         shortTitle = "OCR Scan",
-        subtitle = "Recognize text via Apache-2.0 Tesseract and build searchable PDFs",
+        subtitle = "Recognize text offline and build searchable PDFs",
         category = ToolCategory.OCR_OPTIMIZE,
         monkRole = MonkRole.OCR_DETECTIVE,
-        badge = "Tesseract"
+        badge = "Offline OCR"
     ),
     FLATTEN(
         title = "Color Modes & Flatten",

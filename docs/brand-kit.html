@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF Monk — Official Brand Kit &amp; Design System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      /* Brand Saffron */
+      --monk-orange: #FF5E14;
+      --monk-orange-deep: #D84300;
+      --monk-orange-vibrant: #FF7A33;
+      --monk-amber: #FFA94D;
+      --monk-coral-soft: #FFD8C4;
+      --monk-cream: #FFF1E8;
+
+      /* Light Sanctuary */
+      --monk-bg: #FFF8F4;
+      --monk-surface: #FFFFFF;
+      --monk-surface-container: #FFF2EA;
+      --monk-surface-variant: #FFEDE2;
+      --monk-outline: #E7CFC0;
+      --monk-text: #1F1611;
+      --monk-text-muted: #6B5548;
+
+      /* Semantic */
+      --monk-success: #1E9E63;
+      --monk-warning: #E88B00;
+      --monk-error: #D93829;
+      --monk-info: #2A7DE1;
+
+      /* Liquid Glass */
+      --monk-glass: rgba(255, 255, 255, 0.82);
+      --monk-glass-elevated: rgba(255, 255, 255, 0.94);
+      --monk-glass-border: rgba(255, 174, 130, 0.40);
+      --monk-specular: rgba(255, 255, 255, 0.92);
+      --monk-glow: rgba(255, 94, 20, 0.16);
+      --monk-amber-glow: rgba(255, 169, 77, 0.20);
+      --monk-nav-island: rgba(255, 255, 255, 0.94);
+      --monk-shadow: 0 12px 32px rgba(255, 94, 20, 0.12), 0 2px 8px rgba(31, 22, 17, 0.05);
+
+      /* Fonts */
+      --font-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
+      --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    }
+
+    [data-theme="dark"] {
+      --monk-bg: #140F0C;
+      --monk-surface: #1F1713;
+      --monk-surface-container: #281D17;
+      --monk-surface-variant: #33251D;
+      --monk-outline: #836350;
+      --monk-text: #FFFBF8;
+      --monk-text-muted: #E6D2C5;
+
+      --monk-success: #5AE6A2;
+      --monk-warning: #FFC157;
+      --monk-error: #FF867C;
+      --monk-info: #7CB8FF;
+
+      --monk-glass: rgba(44, 32, 26, 0.88);
+      --monk-glass-elevated: rgba(57, 41, 33, 0.94);
+      --monk-glass-border: rgba(255, 194, 158, 0.34);
+      --monk-specular: rgba(255, 255, 255, 0.22);
+      --monk-glow: rgba(255, 94, 20, 0.24);
+      --monk-amber-glow: rgba(255, 169, 77, 0.14);
+      --monk-nav-island: rgba(38, 27, 21, 0.96);
+      --monk-shadow: 0 16px 40px rgba(0, 0, 0, 0.45), 0 0 24px rgba(255, 94, 20, 0.16);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-body);
+      background: var(--monk-bg);
+      color: var(--monk-text);
+      line-height: 1.55;
+      overflow-x: hidden;
+      transition: background 0.35s ease, color 0.35s ease;
+    }
+
+    /* Ambient drifting saffron liquid-glass aura orbs */
+    .aura {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      overflow: hidden;
+    }
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(70px);
+      will-change: transform;
+      animation: drift 14s ease-in-out infinite alternate;
+    }
+    .orb-1 {
+      width: 520px; height: 520px;
+      top: -120px; right: -100px;
+      background: radial-gradient(circle, var(--monk-glow) 0%, transparent 70%);
+    }
+    .orb-2 {
+      width: 440px; height: 440px;
+      top: 32%; left: -120px;
+      background: radial-gradient(circle, var(--monk-amber-glow) 0%, transparent 70%);
+      animation-delay: -5s;
+    }
+    .orb-3 {
+      width: 480px; height: 480px;
+      bottom: -140px; right: 18%;
+      background: radial-gradient(circle, var(--monk-glow) 0%, transparent 70%);
+      animation-delay: -9s;
+    }
+    @keyframes drift {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(36px, -28px) scale(1.08); }
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 20px 80px;
+    }
+
+    /* Sticky Glass Topbar */
+    .topbar {
+      position: sticky;
+      top: 12px;
+      z-index: 40;
+      max-width: 1080px;
+      margin: 12px auto 0;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-radius: 26px;
+      background: var(--monk-nav-island);
+      border: 1px solid var(--monk-glass-border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: var(--monk-shadow);
+    }
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--monk-text);
+    }
+    .emblem {
+      width: 36px; height: 36px;
+      border-radius: 12px;
+      display: grid; place-items: center;
+      background: linear-gradient(135deg, #FF7A33, #FF5E14, #D84300);
+      color: #fff;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 16px;
+      border: 1px solid rgba(255,255,255,0.45);
+      box-shadow: 0 4px 12px rgba(255, 94, 20, 0.35);
+    }
+    .wordmark {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+    }
+    .nav-links a {
+      text-decoration: none;
+      color: var(--monk-text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 12px;
+      transition: background 0.2s, color 0.2s;
+    }
+    .nav-links a:hover {
+      background: var(--monk-surface-variant);
+      color: var(--monk-text);
+    }
+    @media (max-width: 780px) {
+      .nav-links { display: none; }
+    }
+
+    /* Buttons */
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 11px 20px;
+      border: 1px solid rgba(255,255,255,0.34);
+      border-radius: 22px;
+      background: linear-gradient(135deg, #FF7A33 0%, #FF5E14 50%, #D84300 100%);
+      color: #fff;
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      box-shadow: 0 8px 22px rgba(255, 94, 20, 0.36);
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s;
+    }
+    .btn-primary:hover { transform: translateY(-1px) scale(1.015); }
+    .btn-primary:active { transform: scale(0.955); }
+
+    .btn-glass {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 16px;
+      border: 1px solid var(--monk-glass-border);
+      border-radius: 20px;
+      background: var(--monk-glass-elevated);
+      color: var(--monk-text);
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s;
+    }
+    .btn-glass:hover { transform: scale(1.015); border-color: var(--monk-orange); }
+    .btn-glass:active { transform: scale(0.96); }
+
+    /* Glass Bento Card */
+    .card {
+      background: linear-gradient(180deg, var(--monk-glass-elevated), var(--monk-glass));
+      border: 1px solid var(--monk-glass-border);
+      border-top-color: var(--monk-specular);
+      border-radius: 24px;
+      padding: 20px;
+      box-shadow: var(--monk-shadow);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.25s;
+    }
+    .card-interactive:hover { transform: translateY(-2px); border-color: rgba(255, 122, 51, 0.6); }
+    .card-interactive:active { transform: scale(0.97); }
+
+    /* Tag Badge */
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 10px;
+      background: rgba(255, 94, 20, 0.12);
+      color: var(--monk-orange);
+      border: 1px solid rgba(255, 94, 20, 0.28);
+      letter-spacing: 0.02em;
+    }
+    .badge-green {
+      background: rgba(30, 158, 99, 0.14);
+      color: var(--monk-success);
+      border-color: rgba(30, 158, 99, 0.35);
+    }
+    .badge-info {
+      background: rgba(42, 125, 225, 0.14);
+      color: var(--monk-info);
+      border-color: rgba(42, 125, 225, 0.32);
+    }
+
+    /* Hero */
+    .hero {
+      margin-top: 28px;
+      border-radius: 30px;
+      padding: 42px 32px;
+      background: linear-gradient(135deg, #FF7A33 0%, #FF5E14 55%, #D84300 100%);
+      color: #fff;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 22px 48px rgba(255, 94, 20, 0.30);
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      width: 340px; height: 340px;
+      right: -80px; top: -80px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 225, 160, 0.45), transparent 70%);
+      pointer-events: none;
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(30px, 5vw, 48px);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      margin: 14px 0 12px;
+    }
+    .hero p {
+      max-width: 660px;
+      margin: 0 0 22px;
+      font-size: 16px;
+      color: rgba(255, 255, 255, 0.94);
+    }
+    .hero-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+    .hero-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.20);
+      border: 1px solid rgba(255, 255, 255, 0.36);
+      backdrop-filter: blur(8px);
+    }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn-white {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 11px 20px;
+      border-radius: 22px;
+      background: #fff;
+      color: #D84300;
+      font-weight: 700;
+      font-size: 13px;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .btn-white:hover { transform: scale(1.02); }
+
+    /* Sections */
+    section { margin-top: 48px; scroll-margin-top: 86px; }
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .section-head h2 {
+      font-family: var(--font-display);
+      font-size: 26px;
+      letter-spacing: -0.02em;
+      margin: 0;
+    }
+    .section-head span {
+      color: var(--monk-text-muted);
+      font-size: 13px;
+    }
+
+    /* Grids */
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; }
+    .grid-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+
+    /* Color Swatches */
+    .swatch {
+      background: var(--monk-surface);
+      border: 1px solid var(--monk-outline);
+      border-radius: 18px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s;
+    }
+    .swatch:hover { transform: translateY(-2px); border-color: var(--monk-orange); }
+    .swatch:active { transform: scale(0.96); }
+    .swatch-color { height: 74px; width: 100%; border-bottom: 1px solid rgba(0,0,0,0.06); }
+    .swatch-meta { padding: 10px 12px; }
+    .swatch-name { font-weight: 700; font-size: 12px; }
+    .swatch-hex {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--monk-text-muted);
+      margin-top: 2px;
+    }
+    .swatch-role { font-size: 11px; color: var(--monk-text-muted); margin-top: 4px; }
+
+    .gradient-bar {
+      height: 82px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #FF7A33 0%, #FF5E14 50%, #D84300 100%);
+      border: 1px solid rgba(255,255,255,0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+      color: #fff;
+      cursor: pointer;
+      box-shadow: 0 12px 28px rgba(255, 94, 20, 0.28);
+      margin-top: 14px;
+    }
+    .gradient-bar code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: rgba(0,0,0,0.18);
+      padding: 6px 10px;
+      border-radius: 10px;
+    }
+
+    /* Typography rows */
+    .type-row {
+      display: grid;
+      grid-template-columns: 165px 1fr 140px;
+      gap: 14px;
+      align-items: baseline;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--monk-outline);
+    }
+    .type-row:last-child { border-bottom: none; }
+    .type-token { font-family: var(--font-mono); font-size: 11px; color: var(--monk-orange); font-weight: 600; }
+    .type-spec { font-family: var(--font-mono); font-size: 11px; color: var(--monk-text-muted); text-align: right; }
+    @media (max-width: 640px) {
+      .type-row { grid-template-columns: 1fr; gap: 4px; }
+      .type-spec { text-align: left; }
+    }
+
+    /* Segmented switch demo */
+    .seg {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 18px;
+      background: var(--monk-glass);
+      border: 1px solid var(--monk-glass-border);
+      flex-wrap: wrap;
+    }
+    .seg button {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--monk-text-muted);
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 14px;
+      cursor: pointer;
+      transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .seg button.active {
+      background: var(--monk-orange);
+      color: #fff;
+      border-color: rgba(255,255,255,0.28);
+      box-shadow: 0 4px 12px rgba(255,94,20,0.32);
+    }
+
+    /* Shape demo */
+    .shape-box {
+      height: 76px;
+      background: var(--monk-surface-variant);
+      border: 1.5px solid var(--monk-orange);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* Tables */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--monk-outline); }
+    th { font-family: var(--font-mono); font-size: 11px; color: var(--monk-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    tr:last-child td { border-bottom: none; }
+
+    /* Code block */
+    pre {
+      margin: 0;
+      padding: 16px;
+      border-radius: 18px;
+      background: #1B1410;
+      color: #FFEFE6;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.6;
+      overflow-x: auto;
+      border: 1px solid #4A352A;
+    }
+
+    /* Tool card */
+    .tool-card {
+      padding: 14px;
+      border-radius: 18px;
+      background: var(--monk-glass-elevated);
+      border: 1px solid var(--monk-glass-border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .tool-card:hover { transform: translateY(-2px); border-color: var(--monk-orange); }
+    .tool-card strong { font-size: 13px; }
+    .tool-card small { font-size: 11px; color: var(--monk-text-muted); }
+
+    /* Gallery */
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .shot {
+      background: var(--monk-glass-elevated);
+      border: 1px solid var(--monk-glass-border);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: var(--monk-shadow);
+    }
+    .shot img { width: 100%; display: block; aspect-ratio: 3/4; object-fit: cover; }
+    .shot-cap { padding: 10px 12px; }
+    .shot-cap strong { display: block; font-size: 13px; }
+    .shot-cap span { font-size: 11px; color: var(--monk-text-muted); }
+
+    /* Toast Pill */
+    #toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translate(-50%, 100px);
+      opacity: 0;
+      z-index: 100;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 18px;
+      border-radius: 20px;
+      background: var(--monk-nav-island);
+      border: 1px solid rgba(30, 158, 99, 0.45);
+      color: var(--monk-text);
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22);
+      backdrop-filter: blur(16px);
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s;
+      pointer-events: none;
+    }
+    #toast.show { transform: translate(-50%, 0); opacity: 1; }
+    #toast .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--monk-success); }
+
+    .footer {
+      margin-top: 56px;
+      text-align: center;
+      color: var(--monk-text-muted);
+      font-size: 13px;
+    }
+    .sub-h {
+      font-family: var(--font-display);
+      font-size: 16px;
+      margin: 22px 0 10px;
+    }
+    .companion-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="aura">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <!-- Sticky Glass Topbar -->
+  <header class="topbar">
+    <a class="brand-lockup" href="#top">
+      <div class="emblem">PM</div>
+      <span class="wordmark">PDF Monk</span>
+      <span class="badge">BRAND KIT</span>
+    </a>
+    <nav class="nav-links">
+      <a href="#colors">Colors</a>
+      <a href="#glass">Glass</a>
+      <a href="#typography">Type</a>
+      <a href="#components">UI</a>
+      <a href="#tools">28 Tools</a>
+      <a href="#gallery">Mockups</a>
+      <a href="#tokens">CSS</a>
+    </nav>
+    <button class="btn-glass" id="themeToggle" type="button">🌙 Dark</button>
+  </header>
+
+  <main class="container" id="top">
+    <!-- Hero -->
+    <section class="hero" style="margin-top:24px;">
+      <div class="hero-pills">
+        <span class="hero-pill">100% FREE FOREVER</span>
+        <span class="hero-pill">OPEN SOURCE</span>
+        <span class="hero-pill">100% OFFLINE</span>
+        <span class="hero-pill">RUST NATIVE CORE</span>
+        <span class="hero-pill">itAppLabs</span>
+      </div>
+      <h1>Calm Saffron &amp; Liquid Glass.</h1>
+      <p>
+        Official Brand Kit &amp; Design System for <strong>PDF Monk</strong> — one quiet temple on your device
+        for reading, doodling, converting, securing, and organizing PDFs with zero cloud noise.
+      </p>
+      <div class="hero-actions">
+        <a class="btn-white" href="https://github.com/yNeer/Pdf.Monk/releases/latest" target="_blank" rel="noopener">↓ Download Signed APK</a>
+        <a class="btn-white" style="background:rgba(255,255,255,0.18);color:#fff;border:1px solid rgba(255,255,255,0.38);" href="https://github.com/yNeer/Pdf.Monk" target="_blank" rel="noopener">GitHub Repository →</a>
+        <button class="btn-white" style="background:rgba(0,0,0,0.16);color:#fff;border:1px solid rgba(255,255,255,0.30);" type="button" onclick="copyText('https://github.com/yNeer/Pdf.Monk','GitHub URL copied')">Copy Repo Link</button>
+      </div>
+    </section>
+
+    <!-- Pillars -->
+    <section>
+      <div class="section-head">
+        <h2>Brand Pillars</h2>
+        <span>Grounded, quiet, private &amp; fast</span>
+      </div>
+      <div class="grid-3">
+        <div class="card card-interactive"><span class="badge">CALM</span><h3 style="margin:10px 0 6px;">Zero Visual Noise</h3><p style="margin:0;color:var(--monk-text-muted);font-size:13px;">Warm alabaster and obsidian frosted glass surfaces inspired by saffron sunlight and rice paper.</p></div>
+        <div class="card card-interactive"><span class="badge badge-green">PRIVATE</span><h3 style="margin:10px 0 6px;">100% Offline</h3><p style="margin:0;color:var(--monk-text-muted);font-size:13px;">Documents never leave your device. Zero cloud uploads, zero telemetry, zero ads, zero paywalls.</p></div>
+        <div class="card card-interactive"><span class="badge badge-info">NATIVE</span><h3 style="margin:10px 0 6px;">Rust Core · ~17–20 MB</h3><p style="margin:0;color:var(--monk-text-muted);font-size:13px;">Single-engine <code>pdf_monk_core</code> powers 28 PDF tools cleanly with R8-minified per-ABI APKs.</p></div>
+      </div>
+    </section>
+
+    <!-- Colors -->
+    <section id="colors">
+      <div class="section-head">
+        <h2>Color System</h2>
+        <span>Click any swatch or gradient to copy hex / CSS</span>
+      </div>
+
+      <div class="sub-h">Brand Saffron Palette</div>
+      <div class="grid-swatches" id="swatchBrand"></div>
+
+      <div class="gradient-bar" onclick="copyText('linear-gradient(135deg, #FF7A33 0%, #FF5E14 50%, #D84300 100%)','Signature gradient copied')">
+        <div>
+          <strong style="display:block;font-family:var(--font-display);font-size:16px;">Signature Saffron Gradient</strong>
+          <span style="font-size:12px;opacity:0.9;">Primary CTAs · Active Bottom Island Pill · Hero</span>
+        </div>
+        <code>135deg · #FF7A33 → #FF5E14 → #D84300</code>
+      </div>
+
+      <div class="sub-h">Light Sanctuary Surfaces (Warm Alabaster)</div>
+      <div class="grid-swatches" id="swatchLight"></div>
+
+      <div class="sub-h">Dark Obsidian Surfaces (High-Contrast Espresso)</div>
+      <div class="grid-swatches" id="swatchDark"></div>
+
+      <div class="sub-h">Semantic Status Pairs (Light &amp; Dark)</div>
+      <div class="grid-swatches" id="swatchSemantic"></div>
+
+      <div class="sub-h">Monk Companion Vector Palette</div>
+      <div class="grid-swatches" id="swatchCharacter"></div>
+    </section>
+
+    <!-- Liquid Glass -->
+    <section id="glass">
+      <div class="section-head">
+        <h2>Liquid Glass Surface System</h2>
+        <span>Toggle Dark Mode in the header to test both palettes live</span>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <span class="badge">LIGHT SANCTUARY</span>
+          <h3 style="margin:10px 0 8px;">Frosted Ivory Glass</h3>
+          <table>
+            <tr><th>Token</th><th>Value</th></tr>
+            <tr><td><code>glassSurface</code></td><td><code>#FFFFFF @ 82%</code></td></tr>
+            <tr><td><code>glassSurfaceElevated</code></td><td><code>#FFFFFF @ 95%</code></td></tr>
+            <tr><td><code>navIslandSurface</code></td><td><code>#FFFFFF @ 95%</code></td></tr>
+            <tr><td><code>glassBorder</code></td><td><code>#FFAE82 @ 36%</code></td></tr>
+            <tr><td><code>warmGlow</code></td><td><code>#FF5E14 @ 15%</code></td></tr>
+          </table>
+        </div>
+        <div class="card">
+          <span class="badge">DARK OBSIDIAN</span>
+          <h3 style="margin:10px 0 8px;">Ember Espresso Glass</h3>
+          <table>
+            <tr><th>Token</th><th>Value</th></tr>
+            <tr><td><code>glassSurface</code></td><td><code>#2C201A @ 90%</code></td></tr>
+            <tr><td><code>glassSurfaceElevated</code></td><td><code>#392921 @ 95%</code></td></tr>
+            <tr><td><code>navIslandSurface</code></td><td><code>#261B15 @ 96%</code></td></tr>
+            <tr><td><code>glassBorder</code></td><td><code>#FFC29E @ 36%</code></td></tr>
+            <tr><td><code>warmGlow</code></td><td><code>#FF5E14 @ 24%</code></td></tr>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Typography -->
+    <section id="typography">
+      <div class="section-head">
+        <h2>Typography Scale</h2>
+        <span>Space Grotesk · Plus Jakarta Sans · JetBrains Mono</span>
+      </div>
+      <div class="card">
+        <div class="type-row">
+          <span class="type-token">displaySmall</span>
+          <div style="font-family:var(--font-display);font-weight:700;font-size:32px;letter-spacing:-0.5px;line-height:1.18;">Every PDF tool, calm.</div>
+          <span class="type-spec">Space Grotesk · 32/38 · 700</span>
+        </div>
+        <div class="type-row">
+          <span class="type-token">headlineMedium</span>
+          <div style="font-family:var(--font-display);font-weight:700;font-size:24px;letter-spacing:-0.3px;">Tools Studio</div>
+          <span class="type-spec">Space Grotesk · 24/30 · 700</span>
+        </div>
+        <div class="type-row">
+          <span class="type-token">titleLarge</span>
+          <div style="font-family:var(--font-display);font-weight:600;font-size:18px;">PDF Monk Sanctuary</div>
+          <span class="type-spec">Space Grotesk · 18/24 · 600</span>
+        </div>
+        <div class="type-row">
+          <span class="type-token">titleMedium</span>
+          <div style="font-family:var(--font-body);font-weight:600;font-size:15px;">Header, Footer &amp; Page Numbers</div>
+          <span class="type-spec">Plus Jakarta · 15/21 · 600</span>
+        </div>
+        <div class="type-row">
+          <span class="type-token">bodyLarge</span>
+          <div style="font-family:var(--font-body);font-size:15px;">Process, sign, redact, OCR, and organize PDFs locally with zero cloud uploads.</div>
+          <span class="type-spec">Plus Jakarta · 15/22 · 400</span>
+        </div>
+        <div class="type-row">
+          <span class="type-token">labelMedium</span>
+          <div style="font-family:var(--font-mono);font-size:11px;font-weight:500;">28 · RUST NATIVE · AES-128 · 12p · 2.4 MB</div>
+          <span class="type-spec">JetBrains Mono · 11/14 · 500</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Shapes & Interactive Components -->
+    <section id="components">
+      <div class="section-head">
+        <h2>Shapes, Motion &amp; Core Components</h2>
+        <span>Click buttons &amp; switches to feel spring physics</span>
+      </div>
+      <div class="grid-4" style="margin-bottom:16px;">
+        <div class="shape-box" style="border-radius:10px;">10.dp<small style="font-weight:400;color:var(--monk-text-muted);">extraSmall</small></div>
+        <div class="shape-box" style="border-radius:14px;">14.dp<small style="font-weight:400;color:var(--monk-text-muted);">small</small></div>
+        <div class="shape-box" style="border-radius:20px;">20.dp<small style="font-weight:400;color:var(--monk-text-muted);">medium</small></div>
+        <div class="shape-box" style="border-radius:28px;">26–32.dp<small style="font-weight:400;color:var(--monk-text-muted);">large / island</small></div>
+      </div>
+      <div class="card" style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;">
+        <button class="btn-primary" type="button" onclick="showToast('Saved offline · Zero cloud')">Merge 3 PDFs Offline</button>
+        <button class="btn-glass" type="button" onclick="showToast('Toast pill positioned safely above nav bar')">Preview Glass Toast</button>
+        <span class="badge">OFFLINE</span>
+        <span class="badge badge-green">Rust Native</span>
+        <span class="badge badge-info">AcroForm</span>
+        <div class="seg" id="demoSeg">
+          <button class="active" type="button" onclick="pickSeg(this)">Grid</button>
+          <button type="button" onclick="pickSeg(this)">List</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Voice & Tone -->
+    <section>
+      <div class="section-head">
+        <h2>Voice, Tone &amp; Copy</h2>
+        <span>Calm, clear, direct — never noisy or hype-driven</span>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table>
+          <tr><th>Do</th><th>Don't</th></tr>
+          <tr><td><code>Merge 3 PDFs Offline</code></td><td><code>MERGE NOW — SUPER FAST PDF!!</code></td></tr>
+          <tr><td><code>Saved offline · Zero cloud</code></td><td><code>Uploaded securely to AI Cloud</code></td></tr>
+          <tr><td><code>100% Free · Open Source · Offline</code></td><td><code>Upgrade to PRO to remove watermark</code></td></tr>
+          <tr><td><code>Tap to choose PDF</code> / <code>Change</code></td><td><code>No file selected. Please click below to browse.</code></td></tr>
+        </table>
+      </div>
+    </section>
+
+    <!-- 28 Tools -->
+    <section id="tools">
+      <div class="section-head">
+        <h2>All 28 Offline PDF Tools</h2>
+        <span>Filter across all 7 categories</span>
+      </div>
+      <div class="seg" id="catFilter" style="margin-bottom:14px;"></div>
+      <div class="grid-4" id="toolGrid"></div>
+
+      <div class="sub-h">15 Illustrated Monk Companions</div>
+      <div class="companion-grid">
+        <span class="badge">Meditate Reader</span>
+        <span class="badge">Merge Twins</span>
+        <span class="badge">Split Chop</span>
+        <span class="badge">Organize Architect</span>
+        <span class="badge">Convert Juggler</span>
+        <span class="badge">Compress Squish</span>
+        <span class="badge">Lock Guardian</span>
+        <span class="badge">Sign Scribe</span>
+        <span class="badge">OCR Detective</span>
+        <span class="badge">Packs Carrier</span>
+        <span class="badge">Camera Scanner</span>
+        <span class="badge">Studio Designer</span>
+        <span class="badge">Redact Censor</span>
+        <span class="badge">Compare Diff</span>
+        <span class="badge">QR Creator</span>
+      </div>
+    </section>
+
+    <!-- 19 Mockups Gallery -->
+    <section id="gallery">
+      <div class="section-head">
+        <h2>19 Screen &amp; Feature Mockups</h2>
+        <span>Served live from <code>docs/images/</code> on GitHub Pages</span>
+      </div>
+      <div class="gallery" id="galleryGrid"></div>
+    </section>
+
+    <!-- CSS Tokens -->
+    <section id="tokens">
+      <div class="section-head">
+        <h2>Copy-Ready CSS Tokens</h2>
+        <button class="btn-glass" type="button" onclick="copyText(document.getElementById('cssTokens').innerText,'CSS tokens copied!')">Copy All CSS</button>
+      </div>
+      <pre id="cssTokens">:root {
+  --monk-orange: #FF5E14;
+  --monk-orange-deep: #D84300;
+  --monk-orange-vibrant: #FF7A33;
+  --monk-amber: #FFA94D;
+  --monk-coral-soft: #FFD8C4;
+  --monk-cream: #FFF1E8;
+  --monk-bg: #FFF8F4;
+  --monk-surface: #FFFFFF;
+  --monk-surface-container: #FFF2EA;
+  --monk-surface-variant: #FFEDE2;
+  --monk-outline: #E7CFC0;
+  --monk-text: #1F1611;
+  --monk-text-muted: #6B5548;
+  --monk-success: #1E9E63;
+  --monk-warning: #E88B00;
+  --monk-error: #D93829;
+  --monk-info: #2A7DE1;
+  --monk-glass: rgba(255, 255, 255, 0.82);
+  --monk-glass-elevated: rgba(255, 255, 255, 0.95);
+  --monk-glass-border: rgba(255, 174, 130, 0.36);
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+[data-theme="dark"] {
+  --monk-bg: #140F0C;
+  --monk-surface: #1F1713;
+  --monk-surface-container: #281D17;
+  --monk-surface-variant: #33251D;
+  --monk-outline: #836350;
+  --monk-text: #FFFBF8;
+  --monk-text-muted: #E6D2C5;
+  --monk-success: #5AE6A2;
+  --monk-warning: #FFC157;
+  --monk-error: #FF867C;
+  --monk-info: #7CB8FF;
+  --monk-glass: rgba(44, 32, 26, 0.90);
+  --monk-glass-elevated: rgba(57, 41, 33, 0.95);
+  --monk-glass-border: rgba(255, 194, 158, 0.36);
+}</pre>
+    </section>
+
+    <footer class="footer">
+      <strong>PDF Monk · itAppLabs</strong> — <em>Quiet mind. Crisp documents. Everything stays yours.</em><br />
+      <span style="font-size:12px;">100% Free Forever · Open Source · 100% Offline · Rust Native</span>
+    </footer>
+  </main>
+
+  <div id="toast" role="status" aria-live="polite"><span class="dot"></span><span id="toastMsg">Copied!</span></div>
+
+  <script>
+    const brandSwatches = [
+      ["MonkOrangePrimary", "#FF5E14", "Primary brand accent"],
+      ["MonkOrangeDeep", "#D84300", "Deep / gradient end"],
+      ["MonkOrangeVibrant", "#FF7A33", "Dark primary / glow"],
+      ["MonkAmberAccent", "#FFA94D", "Warm bokeh / secondary"],
+      ["MonkCoralSoft", "#FFD8C4", "Light primary container"],
+      ["MonkCreamHighlight", "#FFF1E8", "Soft highlight wash"],
+    ];
+    const lightSwatches = [
+      ["LightBackground", "#FFF8F4", "Canvas base"],
+      ["LightSurface", "#FFFFFF", "Cards & paper"],
+      ["LightSurfaceContainer", "#FFF2EA", "Low container"],
+      ["LightSurfaceVariant", "#FFEDE2", "Chips & tracks"],
+      ["LightOutline", "#E7CFC0", "Soft border"],
+      ["LightTextPrimary", "#1F1611", "Espresso ink"],
+      ["LightTextSecondary", "#6B5548", "Muted ink"],
+    ];
+    const darkSwatches = [
+      ["DarkBackground", "#140F0C", "Obsidian canvas"],
+      ["DarkSurface", "#1F1713", "Base surface"],
+      ["DarkSurfaceContainer", "#281D17", "Low container"],
+      ["DarkSurfaceVariant", "#33251D", "Secondary chip"],
+      ["DarkContainerHigh", "#362820", "Elevated sheet"],
+      ["DarkOutline", "#836350", "Warm divider"],
+      ["DarkTextPrimary", "#FFFBF8", "Ivory ink"],
+      ["DarkTextSecondary", "#E6D2C5", "Muted ivory"],
+    ];
+    const semanticSwatches = [
+      ["SuccessEmerald", "#1E9E63", "Light success"],
+      ["SuccessEmeraldDark", "#5AE6A2", "Dark success"],
+      ["WarningAmber", "#E88B00", "Light warning"],
+      ["WarningAmberDark", "#FFC157", "Dark warning"],
+      ["ErrorCrimson", "#D93829", "Light error"],
+      ["ErrorCrimsonDark", "#FF867C", "Dark error"],
+      ["InfoCobalt", "#2A7DE1", "Light info"],
+      ["InfoCobaltDark", "#7CB8FF", "Dark info"],
+    ];
+    const charSwatches = [
+      ["MonkRobeOrange", "#FF661A", "Primary robe"],
+      ["MonkRobeShadow", "#D64400", "Robe shading"],
+      ["MonkSkinWarm", "#FFD4B8", "Face & hands"],
+      ["MonkSkinBlush", "#FFA382", "Soft cheeks"],
+      ["MonkInkDark", "#261811", "Lines & ink"],
+      ["MonkGoldHalo", "#FFC145", "Halo glow"],
+    ];
+
+    function renderSwatches(id, list) {
+      document.getElementById(id).innerHTML = list.map(([name, hex, role]) => `
+        <div class="swatch" onclick="copyText('${hex}','Copied ${hex}')" title="Click to copy ${hex}">
+          <div class="swatch-color" style="background:${hex};"></div>
+          <div class="swatch-meta">
+            <div class="swatch-name">${name}</div>
+            <div class="swatch-hex">${hex}</div>
+            <div class="swatch-role">${role}</div>
+          </div>
+        </div>
+      `).join("");
+    }
+    renderSwatches("swatchBrand", brandSwatches);
+    renderSwatches("swatchLight", lightSwatches);
+    renderSwatches("swatchDark", darkSwatches);
+    renderSwatches("swatchSemantic", semanticSwatches);
+    renderSwatches("swatchCharacter", charSwatches);
+
+    const tools = [
+      ["Organize", "Merge PDFs", "Combine in any order"],
+      ["Organize", "Split & Extract", "Range, interval, even/odd"],
+      ["Organize", "Page Organizer", "Reorder, rotate all, delete"],
+      ["Organize", "Resize & N-Up", "A4/Letter, 2-up, 4-up"],
+      ["Organize", "Booklet & Poster", "Saddle-stitch & 2x2 tiles"],
+      ["Edit", "Redact PDF", "Permanent blackout/whiteout"],
+      ["Edit", "Watermark Studio", "Live A4 diagonal stamps"],
+      ["Edit", "Header & Numbers", "6-slot grid + Page X of Y"],
+      ["Edit", "Bookmarks & TOC", "Outline & TOC generator"],
+      ["Sign & Forms", "Sign PDF", "Draw, Type, Image (all pages)"],
+      ["Sign & Forms", "Forms Studio", "Fill, flatten & build fields"],
+      ["Convert", "Images to PDF", "Scan filters & margins"],
+      ["Convert", "PDF to Images", "PNG/JPG ZIP with DPI"],
+      ["Convert", "Docs to PDF", "DOCX, ODT, EPUB, MD, CSV"],
+      ["Convert", "PDF to Text/Docs", "Export 6 offline formats"],
+      ["Convert", "Image Converter", "Batch JPG/PNG/WebP"],
+      ["Create", "Camera Scanner", "CameraX auto edge crop"],
+      ["Create", "Word & Canvas", "Letters, resumes & flyers"],
+      ["Create", "Create PDF", "Styled Markdown PDFs"],
+      ["Create", "Photo Collage", "Passport ID cut marks"],
+      ["Create", "QR Stamp", "UPI payment & URL QR"],
+      ["Optimize", "Compress PDF", "Smart presets & live est."],
+      ["Optimize", "Offline OCR", "Tesseract searchable PDF"],
+      ["Optimize", "Color & Flatten", "Gray, B&W, Invert, Flatten"],
+      ["Security", "Protect PDF", "AES-128 + permissions"],
+      ["Security", "Unlock PDF", "Authorized decryption"],
+      ["Security", "Metadata Inspector", "Inspect SHA & edit tags"],
+      ["Security", "Compare Diff", "Visual overlay + line diff"],
+    ];
+    const cats = ["All", "Organize", "Edit", "Sign & Forms", "Convert", "Create", "Optimize", "Security"];
+    let activeCat = "All";
+
+    function renderCats() {
+      document.getElementById("catFilter").innerHTML = cats.map(c =>
+        `<button class="${c === activeCat ? "active" : ""}" type="button" onclick="setCat('${c}')">${c}</button>`
+      ).join("");
+    }
+    function renderTools() {
+      const list = activeCat === "All" ? tools : tools.filter(t => t[0] === activeCat);
+      document.getElementById("toolGrid").innerHTML = list.map(([cat, name, desc]) => `
+        <div class="tool-card">
+          <span class="badge" style="align-self:flex-start;">${cat}</span>
+          <strong>${name}</strong>
+          <small>${desc}</small>
+        </div>
+      `).join("");
+    }
+    window.setCat = (c) => { activeCat = c; renderCats(); renderTools(); };
+    renderCats();
+    renderTools();
+
+    const mockups = [
+      ["screen_home_light.jpg", "1. Home Sanctuary", "Light Calm Saffron home"],
+      ["screen_tools_hub.jpg", "2. 28 PDF Tools Hub", "7-category Bento grid"],
+      ["screen_reader_doodle.jpg", "3. Drive Reader & Doodle", "Ink, highlight & zoom"],
+      ["mockup_open_source_offline.jpg", "4. Long-Press & Toast", "Multi-word select + glass toast"],
+      ["screen_vault_dark.jpg", "5. Dark Obsidian Vault", "Quick Access & FTS4 search"],
+      ["screen_mcp_bridge.jpg", "6. Local MCP Bridge", "Zero-dep JSON-RPC 2.0"],
+      ["mockup_merge_split.jpg", "7. Merge & Split", "Reorder queue & ranges"],
+      ["mockup_page_organizer.jpg", "8. Page Organizer", "Thumbnails & Rotate All"],
+      ["mockup_resize_booklet.jpg", "9. Resize & Booklet", "N-Up & saddle-stitch"],
+      ["mockup_redact_pdf.jpg", "10. Permanent Redact", "Blackout / whiteout seal"],
+      ["mockup_watermark_studio.jpg", "11. Watermark Studio", "Live A4 stamp preview"],
+      ["mockup_header_footer.jpg", "12. Header & Numbers", "6-slot Page X of Y"],
+      ["mockup_forms_studio.jpg", "13. Forms Studio", "Fill & drag-place fields"],
+      ["mockup_sign_pdf.jpg", "14. Sign PDF", "Draw, Type & Image"],
+      ["mockup_images_to_pdf.jpg", "15. Images to PDF", "Scan filters & quality"],
+      ["mockup_docs_export.jpg", "16. Docs ↔ PDF", "8 offline formats"],
+      ["mockup_camera_scanner.jpg", "17. Camera Scanner", "Auto edge detection"],
+      ["mockup_word_canvas.jpg", "18. Word & Canvas", "Draggable studio layout"],
+      ["mockup_ocr_compress.jpg", "19. Compress & OCR", "Size est. + Tesseract"],
+    ];
+    document.getElementById("galleryGrid").innerHTML = mockups.map(([file, title, sub]) => `
+      <figure class="shot" style="margin:0;">
+        <img src="images/${file}" alt="${title}" loading="lazy" />
+        <figcaption class="shot-cap"><strong>${title}</strong><span>${sub}</span></figcaption>
+      </figure>
+    `).join("");
+
+    // Theme toggle
+    const toggle = document.getElementById("themeToggle");
+    toggle.addEventListener("click", () => {
+      const html = document.documentElement;
+      const dark = html.getAttribute("data-theme") === "dark";
+      html.setAttribute("data-theme", dark ? "light" : "dark");
+      toggle.textContent = dark ? "🌙 Dark" : "☀️ Light";
+      showToast(dark ? "Light Sanctuary active" : "Dark Obsidian active");
+    });
+
+    window.pickSeg = (btn) => {
+      btn.parentElement.querySelectorAll("button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    };
+
+    let toastTimer;
+    window.showToast = (msg) => {
+      const el = document.getElementById("toast");
+      document.getElementById("toastMsg").textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    };
+    window.copyText = async (text, msg) => {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(msg || "Copied!");
+      } catch {
+        showToast("Select & copy manually");
+      }
+    };
+  </script>
+</body>
+</html>

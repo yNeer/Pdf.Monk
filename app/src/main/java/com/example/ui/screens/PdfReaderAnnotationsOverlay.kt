@@ -6,11 +6,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlin.math.abs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -92,22 +94,123 @@ val NotePaletteArgb = listOf(
     0xFF64B5F6.toInt()  // Sky Slate
 )
 
+internal fun findHitTextRunIndex(
+    textRuns: List<NormalizedTextRun>,
+    nx: Float,
+    ny: Float
+): Int? {
+    var bestIdx: Int? = null
+    var bestDist = Float.MAX_VALUE
+    textRuns.forEachIndexed { idx, run ->
+        val inBox = nx in (run.left - 0.022f)..(run.right + 0.022f) &&
+            ny in (run.top - 0.022f)..(run.bottom + 0.022f)
+        if (inBox) {
+            val cx = (run.left + run.right) / 2f
+            val cy = (run.top + run.bottom) / 2f
+            val d = (cx - nx) * (cx - nx) + (cy - ny) * (cy - ny)
+            if (d < bestDist) {
+                bestDist = d
+                bestIdx = idx
+            }
+        }
+    }
+    return bestIdx?.takeIf { idx ->
+        val run = textRuns[idx]
+        nx in (run.left - 0.032f)..(run.right + 0.032f) &&
+            ny in (run.top - 0.032f)..(run.bottom + 0.032f)
+    }
+}
+
 internal fun findHitTextRun(
     textRuns: List<NormalizedTextRun>,
     nx: Float,
     ny: Float
-): NormalizedTextRun? {
-    return textRuns.minByOrNull { run ->
-        val cx = (run.left + run.right) / 2f
-        val cy = (run.top + run.bottom) / 2f
-        val inBox = nx in (run.left - 0.022f)..(run.right + 0.022f) &&
-            ny in (run.top - 0.022f)..(run.bottom + 0.022f)
-        if (inBox) (cx - nx) * (cx - nx) + (cy - ny) * (cy - ny)
-        else Float.MAX_VALUE
-    }?.takeIf { run ->
-        nx in (run.left - 0.032f)..(run.right + 0.032f) &&
-            ny in (run.top - 0.032f)..(run.bottom + 0.032f)
+): NormalizedTextRun? = findHitTextRunIndex(textRuns, nx, ny)?.let { textRuns[it] }
+
+/** Snaps a dragged selection handle to the nearest word, weighting vertical line alignment heavily. */
+internal fun findNearestTextRunIndex(
+    textRuns: List<NormalizedTextRun>,
+    nx: Float,
+    ny: Float
+): Int? {
+    if (textRuns.isEmpty()) return null
+    var bestIdx = 0
+    var bestScore = Float.MAX_VALUE
+    textRuns.forEachIndexed { idx, run ->
+        val dx = when {
+            nx < run.left -> run.left - nx
+            nx > run.right -> nx - run.right
+            else -> 0f
+        }
+        val dy = when {
+            ny < run.top -> run.top - ny
+            ny > run.bottom -> ny - run.bottom
+            else -> 0f
+        }
+        // Weight vertical distance higher so dragging horizontally stays locked to the current line
+        val score = dx * dx + (dy * 3.2f) * (dy * 3.2f)
+        if (score < bestScore) {
+            bestScore = score
+            bestIdx = idx
+        }
     }
+    return bestIdx
+}
+
+internal fun findLineRange(textRuns: List<NormalizedTextRun>, anchorIdx: Int): IntRange {
+    if (textRuns.isEmpty()) return 0..0
+    val safe = anchorIdx.coerceIn(0, textRuns.lastIndex)
+    val target = textRuns[safe]
+    val targetCy = (target.top + target.bottom) / 2f
+    val lineTol = ((target.bottom - target.top) * 0.65f).coerceAtLeast(0.012f)
+    var start = safe
+    while (start > 0) {
+        val prev = textRuns[start - 1]
+        val prevCy = (prev.top + prev.bottom) / 2f
+        if (abs(prevCy - targetCy) <= lineTol) start-- else break
+    }
+    var end = safe
+    while (end < textRuns.lastIndex) {
+        val next = textRuns[end + 1]
+        val nextCy = (next.top + next.bottom) / 2f
+        if (abs(nextCy - targetCy) <= lineTol) end++ else break
+    }
+    return start..end
+}
+
+internal fun buildMergedTextRun(
+    textRuns: List<NormalizedTextRun>,
+    range: IntRange
+): NormalizedTextRun? {
+    if (textRuns.isEmpty()) return null
+    val start = range.first.coerceIn(0, textRuns.lastIndex)
+    val end = range.last.coerceIn(start, textRuns.lastIndex)
+    val slice = textRuns.subList(start, end + 1)
+    if (slice.size == 1) return slice.first()
+    val sb = StringBuilder()
+    var prevCy = (slice[0].top + slice[0].bottom) / 2f
+    var prevH = (slice[0].bottom - slice[0].top).coerceAtLeast(0.012f)
+    slice.forEachIndexed { idx, run ->
+        if (idx > 0) {
+            val cy = (run.top + run.bottom) / 2f
+            val h = (run.bottom - run.top).coerceAtLeast(0.012f)
+            if (abs(cy - prevCy) > maxOf(prevH, h) * 0.55f) {
+                sb.append('\n')
+            } else {
+                sb.append(' ')
+            }
+            prevCy = cy
+            prevH = h
+        }
+        sb.append(run.text)
+    }
+    return NormalizedTextRun(
+        text = sb.toString(),
+        left = slice.minOf { it.left },
+        top = slice.minOf { it.top },
+        right = slice.maxOf { it.right },
+        bottom = slice.maxOf { it.bottom }
+    )
 }
 
 @Composable
@@ -122,6 +225,8 @@ fun PageAnnotationsOverlay(
     onTapExistingNote: (PdfAnnotationEntity) -> Unit,
     onTapHighlight: (PdfAnnotationEntity) -> Unit,
     onLongPressSelectText: ((normX: Float, normY: Float) -> Unit)? = null,
+    selectedRange: IntRange? = null,
+    onUpdateSelectedRange: ((startIdx: Int, endIdx: Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -130,6 +235,13 @@ fun PageAnnotationsOverlay(
     }
     val pageNotes = remember(annotations, pageIndex) {
         annotations.filter { it.pageIndex == pageIndex && it.kind == AnnotationKind.NOTE }
+    }
+    val validRange = remember(selectedRange, textRuns.size) {
+        selectedRange?.takeIf { textRuns.isNotEmpty() }?.let { r ->
+            val s = r.first.coerceIn(0, textRuns.lastIndex)
+            val e = r.last.coerceIn(s, textRuns.lastIndex)
+            s..e
+        }
     }
 
     BoxWithConstraints(
@@ -150,17 +262,24 @@ fun PageAnnotationsOverlay(
                                     if (hitHighlight != null) {
                                         onTapHighlight(hitHighlight)
                                     } else {
-                                        val hitRun = findHitTextRun(textRuns, nx, ny)
-                                        if (hitRun != null) onSelectTextRun(hitRun)
+                                        val hitIdx = findHitTextRunIndex(textRuns, nx, ny)
+                                        if (hitIdx != null) {
+                                            if (onUpdateSelectedRange != null) {
+                                                onUpdateSelectedRange(hitIdx, hitIdx)
+                                            } else {
+                                                onSelectTextRun(textRuns[hitIdx])
+                                            }
+                                        }
                                     }
                                 }
-                                else -> Unit
+                                ReaderInteractionMode.VIEW,
+                                ReaderInteractionMode.DOODLE -> Unit
                             }
                         }
                     }
                 }
                 mode == ReaderInteractionMode.VIEW && onLongPressSelectText != null -> {
-                    Modifier.pointerInput(pageIndex, mode, onLongPressSelectText) {
+                    Modifier.pointerInput(pageIndex, mode, onLongPressSelectText, textRuns, onUpdateSelectedRange) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             var isLongPress = false
@@ -176,7 +295,29 @@ fun PageAnnotationsOverlay(
                                 val ny = (down.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onLongPressSelectText(nx, ny)
-                                waitForUpOrCancellation()?.consume()
+
+                                // Allow continuous slide-to-select right from the initial long-press (like Google Drive)
+                                val anchorIdx = if (textRuns.isNotEmpty() && onUpdateSelectedRange != null) {
+                                    findHitTextRunIndex(textRuns, nx, ny)
+                                } else null
+                                var lastTargetIdx = anchorIdx
+                                do {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                                    if (change != null && change.pressed) {
+                                        if (anchorIdx != null && onUpdateSelectedRange != null) {
+                                            val curX = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                            val curY = (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                            val targetIdx = findNearestTextRunIndex(textRuns, curX, curY)
+                                            if (targetIdx != null && targetIdx != lastTargetIdx) {
+                                                lastTargetIdx = targetIdx
+                                                onUpdateSelectedRange(minOf(anchorIdx, targetIdx), maxOf(anchorIdx, targetIdx))
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        }
+                                        change.consume()
+                                    }
+                                } while (event.changes.any { it.pressed })
                             }
                         }
                     }
@@ -213,16 +354,143 @@ fun PageAnnotationsOverlay(
                 )
             }
 
-            // Currently tapped selection preview
-            selectedRun?.let { sel ->
-                drawRoundRect(
-                    color = Color(0x66FF6A1A),
-                    topLeft = Offset(sel.left * size.width, sel.top * size.height),
-                    size = Size(
-                        ((sel.right - sel.left) * size.width).coerceAtLeast(8f),
-                        ((sel.bottom - sel.top) * size.height).coerceAtLeast(6f)
-                    ),
-                    cornerRadius = CornerRadius(4f, 4f)
+            // Active multi-word selection highlights (per word so multi-line wraps cleanly)
+            if (validRange != null) {
+                for (i in validRange) {
+                    val run = textRuns[i]
+                    drawRoundRect(
+                        color = Color(0x55FF6A1A),
+                        topLeft = Offset(run.left * size.width, run.top * size.height),
+                        size = Size(
+                            ((run.right - run.left) * size.width).coerceAtLeast(6f),
+                            ((run.bottom - run.top) * size.height).coerceAtLeast(6f)
+                        ),
+                        cornerRadius = CornerRadius(4f, 4f)
+                    )
+                }
+                val startRun = textRuns[validRange.first]
+                val endRun = textRuns[validRange.last]
+                val barW = 2.5.dp.toPx()
+                drawRect(
+                    color = Color(0xFFFF5E14),
+                    topLeft = Offset(startRun.left * size.width - barW / 2f, startRun.top * size.height),
+                    size = Size(barW, ((startRun.bottom - startRun.top) * size.height).coerceAtLeast(10f))
+                )
+                drawRect(
+                    color = Color(0xFFFF5E14),
+                    topLeft = Offset(endRun.right * size.width - barW / 2f, endRun.top * size.height),
+                    size = Size(barW, ((endRun.bottom - endRun.top) * size.height).coerceAtLeast(10f))
+                )
+            } else {
+                selectedRun?.let { sel ->
+                    drawRoundRect(
+                        color = Color(0x66FF6A1A),
+                        topLeft = Offset(sel.left * size.width, sel.top * size.height),
+                        size = Size(
+                            ((sel.right - sel.left) * size.width).coerceAtLeast(8f),
+                            ((sel.bottom - sel.top) * size.height).coerceAtLeast(6f)
+                        ),
+                        cornerRadius = CornerRadius(4f, 4f)
+                    )
+                }
+            }
+        }
+
+        // Draggable Start & End Selection Teardrop Handles (Google Drive / Android PDF style)
+        if (validRange != null && onUpdateSelectedRange != null) {
+            val startRun = textRuns[validRange.first]
+            val endRun = textRuns[validRange.last]
+            val handleRadiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { 7.dp.toPx() }
+            val hitBoxPx = with(androidx.compose.ui.platform.LocalDensity.current) { 44.dp.toPx() }
+            val halfHit = (hitBoxPx / 2f).roundToInt()
+
+            // Start handle (bottom-left of first selected word)
+            val startX = (startRun.left * wPx - handleRadiusPx * 0.6f).roundToInt() - halfHit
+            val startY = (startRun.bottom * hPx + handleRadiusPx * 0.7f).roundToInt() - halfHit
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(startX, startY) }
+                    .size(44.dp)
+                    .pointerInput(pageIndex, textRuns, validRange.last) {
+                        var dragX = startRun.left * wPx
+                        var dragY = (startRun.top + startRun.bottom) * 0.5f * hPx
+                        var lastStart = validRange.first
+                        detectDragGestures(
+                            onDragStart = {
+                                dragX = startRun.left * wPx
+                                dragY = (startRun.top + startRun.bottom) * 0.5f * hPx
+                                lastStart = validRange.first
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragX += dragAmount.x
+                                dragY += dragAmount.y
+                                val nx = (dragX / wPx).coerceIn(0f, 1f)
+                                val ny = (dragY / hPx).coerceIn(0f, 1f)
+                                val target = findNearestTextRunIndex(textRuns, nx, ny)
+                                if (target != null && target != lastStart) {
+                                    lastStart = target
+                                    onUpdateSelectedRange(minOf(target, validRange.last), maxOf(target, validRange.last))
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+                        )
+                    }
+                    .testTag("selection_handle_start"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .shadow(4.dp, CircleShape)
+                        .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 10.dp, bottomStart = 10.dp, bottomEnd = 10.dp))
+                        .background(Color(0xFFFF5E14))
+                        .border(1.5.dp, Color.White, RoundedCornerShape(topStart = 2.dp, topEnd = 10.dp, bottomStart = 10.dp, bottomEnd = 10.dp))
+                )
+            }
+
+            // End handle (bottom-right of last selected word)
+            val endX = (endRun.right * wPx + handleRadiusPx * 0.6f).roundToInt() - halfHit
+            val endY = (endRun.bottom * hPx + handleRadiusPx * 0.7f).roundToInt() - halfHit
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(endX, endY) }
+                    .size(44.dp)
+                    .pointerInput(pageIndex, textRuns, validRange.first) {
+                        var dragX = endRun.right * wPx
+                        var dragY = (endRun.top + endRun.bottom) * 0.5f * hPx
+                        var lastEnd = validRange.last
+                        detectDragGestures(
+                            onDragStart = {
+                                dragX = endRun.right * wPx
+                                dragY = (endRun.top + endRun.bottom) * 0.5f * hPx
+                                lastEnd = validRange.last
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragX += dragAmount.x
+                                dragY += dragAmount.y
+                                val nx = (dragX / wPx).coerceIn(0f, 1f)
+                                val ny = (dragY / hPx).coerceIn(0f, 1f)
+                                val target = findNearestTextRunIndex(textRuns, nx, ny)
+                                if (target != null && target != lastEnd) {
+                                    lastEnd = target
+                                    onUpdateSelectedRange(minOf(validRange.first, target), maxOf(validRange.first, target))
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+                        )
+                    }
+                    .testTag("selection_handle_end"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .shadow(4.dp, CircleShape)
+                        .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 2.dp, bottomStart = 10.dp, bottomEnd = 10.dp))
+                        .background(Color(0xFFFF5E14))
+                        .border(1.5.dp, Color.White, RoundedCornerShape(topStart = 10.dp, topEnd = 2.dp, bottomStart = 10.dp, bottomEnd = 10.dp))
                 )
             }
         }
@@ -262,6 +530,9 @@ fun SelectedTextActionBar(
     onCopy: () -> Unit,
     onConvertToNote: () -> Unit,
     onDismiss: () -> Unit,
+    selectedWordCount: Int = 1,
+    onSelectLine: (() -> Unit)? = null,
+    onSelectAll: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val glass = LocalMonkGlass.current
@@ -274,24 +545,55 @@ fun SelectedTextActionBar(
             .border(1.dp, glass.glassBorder, RoundedCornerShape(20.dp))
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "\"${selectedRun.text}\"",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "\"${selectedRun.text.replace('\n', ' ')}\"",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (selectedWordCount > 1) "$selectedWordCount words selected · drag handles" else "Drag handles to expand selection",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = "Clear selection")
+                }
+            }
+            if (onSelectLine != null || onSelectAll != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onSelectLine != null) {
+                        TextButton(
+                            onClick = onSelectLine,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("select_line_btn")
+                        ) {
+                            Text("Select Line", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    if (onSelectAll != null) {
+                        TextButton(
+                            onClick = onSelectAll,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("select_all_page_btn")
+                        ) {
+                            Text("Select All", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
             }
             Row(

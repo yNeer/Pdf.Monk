@@ -21,6 +21,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.form.PDPushButton
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDRadioButton
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDSignatureField
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField
+import com.tom_roush.pdfbox.util.Matrix
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -93,6 +94,7 @@ data class FillSignPlacedElement(
     val text: String = "",
     val colorArgb: Int = Color.rgb(18, 22, 32),
     val scale: Float = 1.0f,
+    val rotationDegrees: Float = 0f,
     val imageFilePath: String? = null
 )
 
@@ -395,7 +397,16 @@ object PdfFormAndFillEngine {
                 val drawH = drawW * (bmp.height.toFloat() / bmp.width.coerceAtLeast(1).toFloat())
                 val (cx, cy) = mapVisual(elem.normX, elem.normY)
                 PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
-                    cs.drawImage(pdImg, cx - drawW / 2f, cy - drawH / 2f, drawW, drawH)
+                    val normAngle = ((elem.rotationDegrees % 360f) + 360f) % 360f
+                    if (normAngle != 0f) {
+                        cs.saveGraphicsState()
+                        cs.transform(Matrix.getTranslateInstance(cx, cy))
+                        cs.transform(Matrix.getRotateInstance(Math.toRadians(-normAngle.toDouble()), 0f, 0f))
+                        cs.drawImage(pdImg, -drawW / 2f, -drawH / 2f, drawW, drawH)
+                        cs.restoreGraphicsState()
+                    } else {
+                        cs.drawImage(pdImg, cx - drawW / 2f, cy - drawH / 2f, drawW, drawH)
+                    }
                 }
                 bmp.recycle()
             }
@@ -414,20 +425,30 @@ object PdfFormAndFillEngine {
                         val b = Color.blue(elem.colorArgb) / 255f
                         val sc = elem.scale.coerceIn(0.5f, 2.8f)
                         val (px, py) = mapVisual(elem.normX, elem.normY)
+                        val normAngle = ((elem.rotationDegrees % 360f) + 360f) % 360f
+                        val rotated = normAngle != 0f
+                        if (rotated) {
+                            cs.saveGraphicsState()
+                            cs.transform(Matrix.getTranslateInstance(px, py))
+                            cs.transform(Matrix.getRotateInstance(Math.toRadians(-normAngle.toDouble()), 0f, 0f))
+                            cs.transform(Matrix.getTranslateInstance(-px, -py))
+                        }
                         cs.setStrokingColor(r, g, b)
                         cs.setNonStrokingColor(r, g, b)
 
                         when (elem.kind) {
                             FillSignElementKind.TEXT, FillSignElementKind.DATE -> {
                                 val clean = sanitizeWinAnsi(elem.text.trim())
-                                if (clean.isEmpty()) continue
-                                val fSize = (12.5f * sc).coerceIn(7f, 42f)
-                                cs.beginText()
-                                cs.setFont(if (elem.kind == FillSignElementKind.DATE) boldFont else font, fSize)
-                                val tw = font.getStringWidth(clean) / 1000f * fSize
-                                cs.newLineAtOffset((px - tw / 2f).coerceAtLeast(box.lowerLeftX + 4f), py - fSize * 0.32f)
-                                cs.showText(clean)
-                                cs.endText()
+                                if (clean.isNotEmpty()) {
+                                    val fSize = (12.5f * sc).coerceIn(7f, 42f)
+                                    val activeFont = if (elem.kind == FillSignElementKind.DATE) boldFont else font
+                                    cs.beginText()
+                                    cs.setFont(activeFont, fSize)
+                                    val tw = activeFont.getStringWidth(clean) / 1000f * fSize
+                                    cs.newLineAtOffset((px - tw / 2f).coerceAtLeast(box.lowerLeftX + 4f), py - fSize * 0.32f)
+                                    cs.showText(clean)
+                                    cs.endText()
+                                }
                             }
                             FillSignElementKind.CHECK -> {
                                 val s = 7.5f * sc
@@ -465,6 +486,9 @@ object PdfFormAndFillEngine {
                                 cs.stroke()
                             }
                             FillSignElementKind.SIGNATURE, FillSignElementKind.INITIALS -> Unit
+                        }
+                        if (rotated) {
+                            cs.restoreGraphicsState()
                         }
                     }
                 }

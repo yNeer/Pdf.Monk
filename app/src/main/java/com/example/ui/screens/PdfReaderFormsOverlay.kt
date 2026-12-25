@@ -50,6 +50,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.RotateLeft
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -108,6 +110,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -396,21 +399,31 @@ fun PageFillSignElementsOverlay(
                 val cy = elem.normY * hPx
                 val sc = elem.scale.coerceIn(0.45f, 3.2f)
 
-                val estW = when (elem.kind) {
-                    FillSignElementKind.SIGNATURE -> (wPx * 0.30f * sc).coerceIn(56f, wPx * 0.80f)
-                    FillSignElementKind.INITIALS -> (wPx * 0.16f * sc).coerceIn(44f, wPx * 0.52f)
-                    FillSignElementKind.TEXT, FillSignElementKind.DATE -> (elem.text.length.coerceAtLeast(4) * 9.5f * sc).coerceIn(68f, wPx * 0.88f)
-                    FillSignElementKind.BOX -> (112f * sc).coerceIn(44f, wPx * 0.82f)
-                    FillSignElementKind.LINE -> (148f * sc).coerceIn(48f, wPx * 0.90f)
-                    FillSignElementKind.CHECK, FillSignElementKind.CROSS, FillSignElementKind.DOT -> (38f * sc).coerceIn(24f, 120f)
+                val estW = with(density) {
+                    when (elem.kind) {
+                        FillSignElementKind.SIGNATURE -> (wPx * 0.32f * sc).coerceIn(72.dp.toPx(), wPx * 0.85f)
+                        FillSignElementKind.INITIALS -> (wPx * 0.18f * sc).coerceIn(52.dp.toPx(), wPx * 0.56f)
+                        FillSignElementKind.TEXT, FillSignElementKind.DATE -> {
+                            val charW = (elem.text.length.coerceAtLeast(5) * 9.0f * sc).dp.toPx()
+                            charW.coerceIn(88.dp.toPx(), wPx * 0.90f)
+                        }
+                        FillSignElementKind.BOX -> (112f * sc).dp.toPx().coerceIn(48.dp.toPx(), wPx * 0.85f)
+                        FillSignElementKind.LINE -> (148f * sc).dp.toPx().coerceIn(52.dp.toPx(), wPx * 0.92f)
+                        FillSignElementKind.CHECK, FillSignElementKind.CROSS, FillSignElementKind.DOT -> (36f * sc).dp.toPx().coerceIn(28.dp.toPx(), 110.dp.toPx())
+                    }
                 }
-                val estH = when (elem.kind) {
-                    FillSignElementKind.SIGNATURE -> estW * 0.36f
-                    FillSignElementKind.INITIALS -> estW * 0.48f
-                    FillSignElementKind.TEXT, FillSignElementKind.DATE -> (32f * sc).coerceIn(24f, 96f)
-                    FillSignElementKind.BOX -> (44f * sc).coerceIn(24f, hPx * 0.40f)
-                    FillSignElementKind.LINE -> (28f * sc).coerceIn(20f, 64f)
-                    FillSignElementKind.CHECK, FillSignElementKind.CROSS, FillSignElementKind.DOT -> (38f * sc).coerceIn(24f, 120f)
+                val estH = with(density) {
+                    when (elem.kind) {
+                        FillSignElementKind.SIGNATURE -> (estW * 0.36f).coerceAtLeast(36.dp.toPx())
+                        FillSignElementKind.INITIALS -> (estW * 0.48f).coerceAtLeast(32.dp.toPx())
+                        FillSignElementKind.TEXT, FillSignElementKind.DATE -> {
+                            val lines = ((elem.text.length.coerceAtLeast(1) / 22) + 1).coerceIn(1, 3)
+                            (lines * 24f * sc + 16f).dp.toPx().coerceIn(40.dp.toPx(), 160.dp.toPx())
+                        }
+                        FillSignElementKind.BOX -> (44f * sc).dp.toPx().coerceIn(28.dp.toPx(), hPx * 0.42f)
+                        FillSignElementKind.LINE -> (28f * sc).dp.toPx().coerceIn(24.dp.toPx(), 64.dp.toPx())
+                        FillSignElementKind.CHECK, FillSignElementKind.CROSS, FillSignElementKind.DOT -> (36f * sc).dp.toPx().coerceIn(28.dp.toPx(), 110.dp.toPx())
+                    }
                 }
 
                 val boxLeft = (cx - estW / 2f).coerceIn(0f, (wPx - estW).coerceAtLeast(0f))
@@ -420,10 +433,11 @@ fun PageFillSignElementsOverlay(
                     modifier = Modifier
                         .offset { IntOffset(boxLeft.roundToInt(), boxTop.roundToInt()) }
                         .size(with(density) { estW.toDp() }, with(density) { estH.toDp() })
+                        .graphicsLayer { rotationZ = elem.rotationDegrees }
                         .then(
                             if (isSelected) Modifier
-                                .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(5.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f), RoundedCornerShape(5.dp))
+                                .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
                             else Modifier
                         )
                         .then(
@@ -461,14 +475,15 @@ fun PageFillSignElementsOverlay(
                     when (elem.kind) {
                         FillSignElementKind.TEXT, FillSignElementKind.DATE -> {
                             Text(
-                                text = elem.text,
-                                color = inkColor,
-                                fontSize = (13.5f * sc).coerceIn(8f, 38f).sp,
+                                text = elem.text.ifBlank { "Tap to edit" },
+                                color = if (elem.text.isBlank()) inkColor.copy(alpha = 0.45f) else inkColor,
+                                fontSize = (13.5f * sc).coerceIn(10f, 38f).sp,
+                                lineHeight = (17f * sc).coerceIn(13f, 44f).sp,
                                 fontWeight = if (elem.kind == FillSignElementKind.DATE) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 2,
+                                maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 4.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                         FillSignElementKind.CHECK -> {
@@ -790,6 +805,7 @@ fun FillSignBottomDock(
     onEditSelectedElement: () -> Unit = {},
     onDuplicateSelectedElement: () -> Unit = {},
     onScaleSelectedElement: (Float) -> Unit,
+    onRotateSelectedElement: (Float) -> Unit = {},
     onRecolorSelectedElement: (Color) -> Unit,
     onDeleteSelectedElement: () -> Unit,
     modifier: Modifier = Modifier
@@ -809,7 +825,7 @@ fun FillSignBottomDock(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Element-specific floating menu when a placed Fill & Sign item is selected (drag/resize/edit/duplicate/color/delete)
+            // Element-specific floating menu when a placed Fill & Sign item is selected (drag/resize/rotate/edit/duplicate/color/delete)
             selectedElement?.let { elem ->
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -840,6 +856,23 @@ fun FillSignBottomDock(
                         }
                         IconButton(onClick = { onScaleSelectedElement(1.18f) }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Rounded.Add, contentDescription = "Bigger", modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = { onRotateSelectedElement(-15f) }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.AutoMirrored.Rounded.RotateLeft, contentDescription = "Rotate left 15 degrees", modifier = Modifier.size(18.dp))
+                        }
+                        val shownDeg = ((elem.rotationDegrees.roundToInt() % 360) + 360) % 360
+                        Text(
+                            text = "${shownDeg}°",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (shownDeg != 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onRotateSelectedElement(0f) }
+                                .padding(horizontal = 5.dp, vertical = 4.dp)
+                        )
+                        IconButton(onClick = { onRotateSelectedElement(15f) }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotate right 15 degrees", modifier = Modifier.size(18.dp))
                         }
                         IconButton(onClick = onDuplicateSelectedElement, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate", modifier = Modifier.size(17.dp))

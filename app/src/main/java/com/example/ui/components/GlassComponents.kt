@@ -83,7 +83,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -190,13 +194,13 @@ fun GlassBentoCard(
     )
 
     val shape = RoundedCornerShape(cornerRadius)
-    val specularBorder = Brush.linearGradient(
+    val hairlineBorder = Brush.linearGradient(
         colors = listOf(
-            if (isHovered && onClick != null) MonkOrangeVibrant.copy(alpha = 0.65f)
-            else if (glass.isDark) Color.White.copy(alpha = 0.24f)
-            else Color.White.copy(alpha = 0.94f),
-            glass.glassBorder,
-            if (glass.isDark) MonkOrangePrimary.copy(alpha = 0.18f) else glass.glassBorder.copy(alpha = 0.45f)
+            if (isHovered && onClick != null) MonkOrangeVibrant.copy(alpha = 0.50f)
+            else if (glass.isDark) Color.White.copy(alpha = 0.14f)
+            else Color.White.copy(alpha = 0.90f),
+            if (glass.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFF1F1611).copy(alpha = 0.06f),
+            if (glass.isDark) Color.White.copy(alpha = 0.05f) else Color(0xFF1F1611).copy(alpha = 0.04f)
         ),
         start = Offset(0f, 0f),
         end = Offset(500f, 500f)
@@ -204,9 +208,10 @@ fun GlassBentoCard(
     val cardSheen = Brush.verticalGradient(
         colors = listOf(
             if (elevated || isHovered) glass.glassSurfaceElevated else glass.glassSurface,
-            if (elevated) glass.glassSurface.copy(alpha = 0.94f) else glass.glassSurface.copy(alpha = 0.86f)
+            if (elevated) glass.glassSurface.copy(alpha = 0.96f) else glass.glassSurface.copy(alpha = 0.90f)
         )
     )
+    val neutralShadow = if (glass.isDark) Color.Black.copy(alpha = 0.34f) else Color(0xFF1F1611).copy(alpha = 0.07f)
 
     val baseModifier = modifier
         .graphicsLayer {
@@ -218,14 +223,14 @@ fun GlassBentoCard(
     Box(
         modifier = baseModifier
             .shadow(
-                elevation = if (elevated || isHovered) 14.dp else 6.dp,
+                elevation = if (elevated || isHovered) 8.dp else 2.dp,
                 shape = shape,
-                ambientColor = MonkOrangePrimary.copy(alpha = if (glass.isDark) 0.18f else 0.12f),
-                spotColor = MonkOrangePrimary.copy(alpha = if (glass.isDark) 0.24f else 0.16f)
+                ambientColor = neutralShadow,
+                spotColor = neutralShadow
             )
             .clip(shape)
             .background(cardSheen)
-            .border(width = 1.dp, brush = specularBorder, shape = shape)
+            .border(width = 0.7.dp, brush = hairlineBorder, shape = shape)
             .then(
                 if (onClick != null) {
                     Modifier
@@ -562,6 +567,7 @@ fun FloatingIslandBottomBar(
     modifier: Modifier = Modifier
 ) {
     val glass = LocalMonkGlass.current
+    val haptic = LocalHapticFeedback.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -1363,6 +1369,167 @@ fun MonkGlassToastPill(
             }
         }
     }
+}
+
+/**
+ * Quiet-luxury pill chip replacing stock Material FilterChip.
+ * Soft neutral fill at rest, crisp saffron accent with haptic bounce when selected.
+ */
+@Composable
+fun MonkPillChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null
+) {
+    val glass = LocalMonkGlass.current
+    val haptic = LocalHapticFeedback.current
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) MonkOrangePrimary else if (glass.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFF1F1611).copy(alpha = 0.05f),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "pill_bg"
+    )
+    val fgColor by animateColorAsState(
+        targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+        label = "pill_fg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) Color.White.copy(alpha = 0.25f) else if (glass.isDark) Color.White.copy(alpha = 0.12f) else Color(0xFF1F1611).copy(alpha = 0.08f),
+        label = "pill_border"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1.0f else 0.98f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "pill_scale"
+    )
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = modifier
+            .defaultMinSize(minHeight = 36.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(shape)
+            .background(bgColor)
+            .border(0.7.dp, borderColor, shape)
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = fgColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Soft-filled borderless text field replacing stock boxy OutlinedTextField.
+ */
+@Composable
+fun MonkTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else 8
+) {
+    val glass = LocalMonkGlass.current
+    val shape = RoundedCornerShape(16.dp)
+    val fill = if (glass.isDark) Color.White.copy(alpha = 0.06f) else Color(0xFF1F1611).copy(alpha = 0.04f)
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        leadingIcon = leadingIcon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(18.dp)) } },
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
+        shape = shape,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = fill,
+            unfocusedContainerColor = fill,
+            focusedBorderColor = MonkOrangePrimary.copy(alpha = 0.72f),
+            unfocusedBorderColor = Color.Transparent,
+            cursorColor = MonkOrangePrimary
+        ),
+        modifier = modifier.fillMaxWidth()
+    )
+}
+
+/**
+ * Sleek saffron-accented slider wrapper for calm studio controls.
+ */
+@Composable
+fun MonkSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    modifier: Modifier = Modifier
+) {
+    val glass = LocalMonkGlass.current
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = valueRange,
+        colors = SliderDefaults.colors(
+            thumbColor = MonkOrangePrimary,
+            activeTrackColor = MonkOrangePrimary,
+            inactiveTrackColor = if (glass.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF1F1611).copy(alpha = 0.10f)
+        ),
+        modifier = modifier
+    )
+}
+
+/**
+ * Subtle animated shimmer placeholder for async PDF thumbnails and loading states.
+ */
+@Composable
+fun MonkShimmerBox(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 14.dp
+) {
+    val glass = LocalMonkGlass.current
+    val transition = rememberInfiniteTransition(label = "monk_shimmer")
+    val shift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_shift"
+    )
+    val base = if (glass.isDark) Color.White.copy(alpha = 0.06f) else Color(0xFF1F1611).copy(alpha = 0.05f)
+    val peak = if (glass.isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.72f)
+    val brush = Brush.linearGradient(
+        colors = listOf(base, peak, base),
+        start = Offset(shift * 600f - 200f, 0f),
+        end = Offset(shift * 600f + 160f, 120f)
+    )
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(brush)
+    )
 }
 
 fun formatBytes(bytes: Long): String {

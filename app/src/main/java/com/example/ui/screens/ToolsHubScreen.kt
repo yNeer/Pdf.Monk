@@ -52,6 +52,7 @@ import com.example.pdf.ToolCategory
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkIconBadge
 import com.example.ui.components.MonkOneLineStat
+import com.example.ui.components.MonkPillChip
 import com.example.ui.components.MonkSearchPill
 import com.example.ui.components.MonkSegmentedSwitch
 import com.example.ui.components.MonkTagBadge
@@ -132,19 +133,11 @@ fun ToolsHubScreen(
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    FilterChip(
+                    MonkPillChip(
                         selected = selectedCategory == null,
                         onClick = { selectedCategory = null },
-                        leadingIcon = {
-                            Icon(MonkUiIcons.LotusTools, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = { Text("All (${PdfToolType.entries.size})") },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MonkOrangePrimary,
-                            selectedLabelColor = Color.White,
-                            selectedLeadingIconColor = Color.White
-                        ),
+                        leadingIcon = MonkUiIcons.LotusTools,
+                        label = "All (${PdfToolType.entries.size})",
                         modifier = Modifier.testTag("filter_all_tools")
                     )
                 }
@@ -158,19 +151,11 @@ fun ToolsHubScreen(
                         ToolCategory.OCR_OPTIMIZE -> Icons.Rounded.Tune
                         ToolCategory.SECURITY_COMPARE -> MonkUiIcons.TempleLock
                     }
-                    FilterChip(
+                    MonkPillChip(
                         selected = selectedCategory == cat,
                         onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
-                        leadingIcon = {
-                            Icon(catIcon, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = { Text(cat.title) },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MonkOrangePrimary,
-                            selectedLabelColor = Color.White,
-                            selectedLeadingIconColor = Color.White
-                        ),
+                        leadingIcon = catIcon,
+                        label = cat.title,
                         modifier = Modifier.testTag("filter_${cat.name.lowercase()}")
                     )
                 }
@@ -188,25 +173,31 @@ fun ToolsHubScreen(
                         PdfToolType.OCR_SCAN
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Featured Studio Picks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Featured", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(quickWorkflows, key = { "feat_${it.name}" }) { tool ->
                                 GlassBentoCard(
                                     onClick = { onOpenTool(tool) },
                                     cornerRadius = 18.dp,
                                     elevated = true,
-                                    modifier = Modifier.width(156.dp),
+                                    modifier = Modifier.width(154.dp),
                                     testTag = "featured_tool_${tool.name.lowercase()}"
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(9.dp)
                                     ) {
-                                        PlayfulBabyMonkVector(role = tool.monkRole, size = 40.dp, animate = false)
+                                        MonkIconBadge(
+                                            icon = PdfToolIcons.forTool(tool),
+                                            contentDescription = null,
+                                            size = 38.dp,
+                                            iconSize = 18.dp,
+                                            accent = PdfToolIcons.accentForCategory(tool.category)
+                                        )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(tool.shortTitle, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(tool.badge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                                            Text(tool.badge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                         }
                                     }
                                 }
