@@ -81,6 +81,8 @@ import com.example.ui.BatchWorkflowProgress
 import com.example.ui.MainViewModel
 import com.example.ui.components.CreateAppFolderDialog
 import com.example.ui.components.GlassBentoCard
+import com.example.ui.components.MonkDocRowSkeleton
+import com.example.ui.components.MonkEmptyStateCard
 import com.example.ui.components.MonkGlassButton
 import com.example.ui.components.MonkIconBadge
 import com.example.ui.components.MonkOneLineStat
@@ -118,6 +120,7 @@ fun VaultScreen(
     val prefs by viewModel.userPreferences.collectAsStateWithLifecycle()
     val unlockedFolders by viewModel.unlockedFolders.collectAsStateWithLifecycle()
     val batchProgress by viewModel.batchProgress.collectAsStateWithLifecycle()
+    val documentsLoaded by viewModel.documentsLoaded.collectAsStateWithLifecycle()
 
     var search by remember { mutableStateOf("") }
     var selectedFolder by remember { mutableStateOf("All") }
@@ -536,37 +539,38 @@ fun VaultScreen(
                         }
                     }
                 }
+            } else if (!documentsLoaded) {
+                items(4, key = { "vault_skeleton_$it" }) {
+                    MonkDocRowSkeleton(compact = vaultViewMode == 1)
+                }
             } else if (visibleDocs.isEmpty()) {
-                item {
-                    GlassBentoCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_empty_vault),
-                                contentDescription = "Empty vault illustration",
-                                modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(18.dp)),
-                                contentScale = ContentScale.Crop
-                            )
-                            PlayfulBabyMonkVector(role = MonkRole.MEDITATE_READER, size = 64.dp)
-                            Text(
-                                text = if (selectedFolder == "All") "No matching PDFs found" else "No files in \"$selectedFolder\" yet",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            MonkGlassButton(
-                                onClick = {
-                                    val target = if (selectedFolder == "All") "Quick Access" else selectedFolder
-                                    onImportPdfToFolder(target)
-                                }
-                            ) {
-                                Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (selectedFolder == "All") "Save PDF to App" else "Save PDF into $selectedFolder")
+                item(key = "vault_empty_state") {
+                    val hasActiveFilters = search.isNotBlank() || filterTag != "All" || selectedFolder != "All"
+                    MonkEmptyStateCard(
+                        icon = if (search.isNotBlank()) Icons.Rounded.Folder else MonkUiIcons.PdfScroll,
+                        title = when {
+                            search.isNotBlank() -> "No PDFs match \"$search\""
+                            selectedFolder == "All" -> "Your PDF Vault is quiet"
+                            else -> "No files in \"$selectedFolder\" yet"
+                        },
+                        subtitle = when {
+                            hasActiveFilters -> "Try clearing your search or folder filter, or import a new PDF."
+                            else -> "Import a PDF or scan a document to keep it organized 100% offline."
+                        },
+                        actionLabel = if (selectedFolder == "All") "Import PDF" else "Add to $selectedFolder",
+                        onAction = {
+                            val target = if (selectedFolder == "All") "Quick Access" else selectedFolder
+                            onImportPdfToFolder(target)
+                        },
+                        secondaryLabel = if (hasActiveFilters) "Clear Filters" else null,
+                        onSecondary = if (hasActiveFilters) {
+                            {
+                                search = ""
+                                filterTag = "All"
+                                selectedFolder = "All"
                             }
-                        }
-                    }
+                        } else null
+                    )
                 }
             } else {
                 items(visibleDocs, key = { it.id }) { doc ->
@@ -582,6 +586,7 @@ fun VaultScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateItem()
                             .then(
                                 if (isSelectedInSplit) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(22.dp))
                                 else Modifier

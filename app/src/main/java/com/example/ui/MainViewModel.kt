@@ -130,8 +130,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _pipelineHistory = MutableStateFlow<List<PipelineChainStep>>(emptyList())
     val pipelineHistory: StateFlow<List<PipelineChainStep>> = _pipelineHistory.asStateFlow()
 
-    val documents: StateFlow<List<VaultEntity>> = repository.allDocuments
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _documentsLoaded = MutableStateFlow(false)
+    val documentsLoaded: StateFlow<Boolean> = _documentsLoaded.asStateFlow()
+
+    private val _optimisticFavorites = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
+    private val _optimisticHiddenIds = MutableStateFlow<Set<Long>>(emptySet())
+    private val _optimisticRenames = MutableStateFlow<Map<Long, String>>(emptyMap())
+    private val _optimisticFolders = MutableStateFlow<Map<Long, String>>(emptyMap())
+
+    val documents: StateFlow<List<VaultEntity>> = combine(
+        repository.allDocuments,
+        _optimisticFavorites,
+        _optimisticHiddenIds,
+        _optimisticRenames,
+        _optimisticFolders
+    ) { docs, favs, hidden, renames, folders ->
+        _documentsLoaded.value = true
+        docs
+            .asSequence()
+            .filterNot { it.id in hidden }
+            .map { doc ->
+                val fav = favs[doc.id] ?: doc.isFavorite
+                val name = renames[doc.id] ?: doc.fileName
+                val folder = folders[doc.id] ?: doc.folderName
+                if (fav != doc.isFavorite || name != doc.fileName || folder != doc.folderName) {
+                    doc.copy(isFavorite = fav, fileName = name, folderName = folder)
+                } else {
+                    doc
+                }
+            }
+            .toList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val userPreferences: StateFlow<UserPreferences> = prefs.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPreferences())
@@ -549,16 +578,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun moveDocumentToAppFolder(doc: VaultEntity, folderName: String) = viewModelScope.launch {
+        val norm = repository.normalizeFolderName(folderName)
+        _optimisticFolders.update { it + (doc.id to norm) }
         runCatching {
-            val norm = repository.normalizeFolderName(folderName)
             prefs.addCustomFolder(norm)
             repository.moveToAppFolder(doc, norm)
         }.onSuccess { updated ->
+            _optimisticFolders.update { it - doc.id }
             if (_toolFeedback.value.resultDoc?.id == updated.id) {
                 _toolFeedback.update { it.copy(resultDoc = updated, resultFile = File(updated.filePath)) }
             }
             _snackbarMessage.value = "Moved ${updated.fileName} to ${updated.folderName}"
         }.onFailure {
+            _optimisticFolders.update { it - doc.id }
             _snackbarMessage.value = it.message ?: "Could not move to folder"
         }
     }
@@ -576,17 +608,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleFavorite(doc: VaultEntity) = viewModelScope.launch {
-        repository.toggleFavorite(doc)
+        val nextFav = !doc.isFavorite
+        _optimisticFavorites.update { it + (doc.id to nextFav) }
+        runCatching {
+            repository.toggleFavorite(doc)
+        }.onFailure {
+            _snackbarMessage.value = it.message ?: "Could not update favorite"
+        }
+        _optimisticFavorites.update { it - doc.id }
     }
 
     fun renameDocument(doc: VaultEntity, newName: String) = viewModelScope.launch {
-        val ok = repository.renameDocument(doc, newName)
+        val clean = newName.trim().let {
+            if (it.isNotEmpty() && !it.endsWith(".pdf", ignoreCase = true)) "$it.pdf" else it
+        }
+        if (clean.isNotEmpty()) {
+            _optimisticRenames.update { it + (doc.id to clean) }
+        }
+        val ok = runCatching { repository.renameDocument(doc, newName) }.getOrDefault(false)
+        _optimisticRenames.update { it - doc.id }
         _snackbarMessage.value = if (ok) "Renamed document" else "Could not rename file"
     }
 
     fun deleteDocument(doc: VaultEntity) = viewModelScope.launch {
-        repository.deleteDocument(doc)
-        _snackbarMessage.value = "Removed ${doc.fileName}"
+        _optimisticHiddenIds.update { it + doc.id }
+        runCatching {
+            repository.deleteDocument(doc)
+        }.onSuccess {
+            _snackbarMessage.value = "Removed ${doc.fileName}"
+        }.onFailure {
+            _optimisticHiddenIds.update { it - doc.id }
+            _snackbarMessage.value = it.message ?: "Could not remove ${doc.fileName}"
+        }
     }
 
     fun saveToDownloads(file: File, mimeType: String = "application/pdf") = viewModelScope.launch {

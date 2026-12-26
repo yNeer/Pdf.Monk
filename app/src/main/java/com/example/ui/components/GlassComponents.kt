@@ -89,6 +89,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1569,6 +1570,126 @@ fun MonkShimmerBox(
             .clip(RoundedCornerShape(cornerRadius))
             .background(brush)
     )
+}
+
+/**
+ * Fixed-height document row skeleton matching Vault/Home PDF cards to prevent layout shift.
+ */
+@Composable
+fun MonkDocRowSkeleton(
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    GlassBentoCard(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 22.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(if (compact) 10.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            MonkShimmerBox(
+                modifier = Modifier.size(if (compact) 38.dp else 46.dp),
+                cornerRadius = if (compact) 12.dp else 15.dp
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MonkShimmerBox(
+                    modifier = Modifier.fillMaxWidth(0.62f).height(14.dp),
+                    cornerRadius = 7.dp
+                )
+                MonkShimmerBox(
+                    modifier = Modifier.fillMaxWidth(0.42f).height(11.dp),
+                    cornerRadius = 6.dp
+                )
+                if (!compact) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MonkShimmerBox(modifier = Modifier.width(64.dp).height(18.dp), cornerRadius = 9.dp)
+                        MonkShimmerBox(modifier = Modifier.width(52.dp).height(18.dp), cornerRadius = 9.dp)
+                    }
+                }
+            }
+            MonkShimmerBox(modifier = Modifier.size(28.dp), cornerRadius = 10.dp)
+        }
+    }
+}
+
+/**
+ * Calm, consistent Brand Kit empty state with clear next actions.
+ */
+@Composable
+fun MonkEmptyStateCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null
+) {
+    GlassBentoCard(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 24.dp,
+        elevated = true
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            MonkIconBadge(
+                icon = icon,
+                contentDescription = null,
+                size = 56.dp,
+                iconSize = 26.dp,
+                accent = MonkOrangePrimary
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            if ((actionLabel != null && onAction != null) || (secondaryLabel != null && onSecondary != null)) {
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (secondaryLabel != null && onSecondary != null) {
+                        MonkGlassButton(
+                            onClick = onSecondary,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text(secondaryLabel)
+                        }
+                    }
+                    if (actionLabel != null && onAction != null) {
+                        MonkPrimaryButton(
+                            onClick = onAction,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Text(actionLabel)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 fun formatBytes(bytes: Long): String {

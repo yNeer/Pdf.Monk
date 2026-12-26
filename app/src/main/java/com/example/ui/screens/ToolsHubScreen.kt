@@ -62,6 +62,7 @@ import com.example.ui.components.PlayfulBabyMonkVector
 import com.example.ui.theme.InfoCobalt
 import com.example.ui.theme.LocalMonkGlass
 import com.example.ui.theme.MonkAmberAccent
+import com.example.ui.components.MonkEmptyStateCard
 import com.example.ui.theme.MonkOrangeDeep
 import com.example.ui.theme.MonkOrangePrimary
 import com.example.ui.theme.SuccessEmerald
@@ -84,11 +85,15 @@ fun ToolsHubScreen(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val columns = if (maxWidth >= 720.dp) 3 else 2
+        val columns = when {
+            maxWidth >= 980.dp -> 4
+            maxWidth >= 680.dp -> 3
+            else -> 2
+        }
 
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 1040.dp)
+                .widthIn(max = 1120.dp)
                 .fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -205,6 +210,21 @@ fun ToolsHubScreen(
                             }
                         }
                     }
+                }
+            }
+
+            if (filteredTools.isEmpty()) {
+                item(key = "tools_empty_state") {
+                    MonkEmptyStateCard(
+                        icon = Icons.Rounded.VerifiedUser,
+                        title = "No tools match \"$searchQuery\"",
+                        subtitle = "Try a shorter keyword like Merge, Crop, Sign, OCR, or Verify.",
+                        actionLabel = "Reset Search",
+                        onAction = {
+                            searchQuery = ""
+                            selectedCategory = null
+                        }
+                    )
                 }
             }
 

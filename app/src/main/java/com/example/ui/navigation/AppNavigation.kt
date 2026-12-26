@@ -598,18 +598,38 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                             )
                         }
                         Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                            val topTabRoutes = setOf(
+                                RouteHome::class.qualifiedName,
+                                RouteVault::class.qualifiedName,
+                                RouteTools::class.qualifiedName,
+                                RoutePacks::class.qualifiedName
+                            )
                             NavHost(
                                 navController = navController,
                                 startDestination = RouteHome,
                                 enterTransition = {
-                                    fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                                        slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 14 } +
-                                        scaleIn(tween(300, easing = FastOutSlowInEasing), initialScale = 0.97f)
+                                    val isTabSwitch = initialState.destination.route in topTabRoutes &&
+                                        targetState.destination.route in topTabRoutes
+                                    if (isTabSwitch) {
+                                        fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                            scaleIn(tween(240, easing = FastOutSlowInEasing), initialScale = 0.985f)
+                                    } else {
+                                        fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                                            slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 14 } +
+                                            scaleIn(tween(300, easing = FastOutSlowInEasing), initialScale = 0.97f)
+                                    }
                                 },
                                 exitTransition = {
-                                    fadeOut(tween(180, easing = FastOutSlowInEasing)) +
-                                        slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 18 } +
-                                        scaleOut(tween(240, easing = FastOutSlowInEasing), targetScale = 0.985f)
+                                    val isTabSwitch = initialState.destination.route in topTabRoutes &&
+                                        targetState.destination.route in topTabRoutes
+                                    if (isTabSwitch) {
+                                        fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                                            scaleOut(tween(180, easing = FastOutSlowInEasing), targetScale = 0.99f)
+                                    } else {
+                                        fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                            slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 18 } +
+                                            scaleOut(tween(240, easing = FastOutSlowInEasing), targetScale = 0.985f)
+                                    }
                                 },
                                 popEnterTransition = {
                                     fadeIn(tween(240, easing = FastOutSlowInEasing)) +
