@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — PDF Monk</title>
+  <style>
+    :root {
+      --bg: #FFF8F4;
+      --card: #FFFFFF;
+      --ink: #1F1611;
+      --muted: #6B5548;
+      --border: #E7CFC0;
+      --saffron: #FF5E14;
+      --emerald: #1E9E63;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+    }
+    main {
+      max-width: 760px;
+      margin: 40px auto;
+      padding: 0 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 28px;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(30, 158, 99, 0.12);
+      color: var(--emerald);
+      font-weight: 600;
+      font-size: 12px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 28px;
+      letter-spacing: -0.4px;
+    }
+    h2 {
+      margin: 26px 0 8px;
+      font-size: 18px;
+      color: var(--saffron);
+    }
+    p, li { color: var(--muted); font-size: 15px; }
+    strong { color: var(--ink); }
+    .footer {
+      margin-top: 28px;
+      font-size: 13px;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="card">
+      <span class="badge">100% Offline · Zero Tracking · Zero Ads</span>
+      <h1>Privacy Policy for PDF Monk</h1>
+      <p><strong>Publisher:</strong> itAppLabs &middot; <strong>Package:</strong> <code>it.applabs.pdf.monk</code> &middot; <strong>Effective Date:</strong> December 26, 2026</p>
+
+      <h2>1. Summary</h2>
+      <p><strong>PDF Monk</strong> is a 100% offline, open-source PDF toolkit. Your documents, images, signatures, and settings never leave your device. We do not collect, store, sell, or share any personal data.</p>
+
+      <h2>2. Data Collection &amp; Analytics</h2>
+      <ul>
+        <li><strong>Personal Information:</strong> None collected.</li>
+        <li><strong>Documents &amp; Scans:</strong> Processed strictly on-device using native Rust and local Android APIs. No files are uploaded to any server.</li>
+        <li><strong>Analytics, Crash Reporting &amp; Ads:</strong> None. No third-party ad SDKs or trackers are included.</li>
+      </ul>
+
+      <h2>3. Permissions Used</h2>
+      <ul>
+        <li><strong>Camera:</strong> Used solely when you open the document scanner to capture pages locally.</li>
+        <li><strong>Biometric:</strong> Handled directly by the Android operating system to unlock protected local folders; biometric data never reaches PDF Monk.</li>
+        <li><strong>Storage / File Picker:</strong> Used only to read and save PDFs or images you explicitly select, and to maintain PDF Monk's local folder structure.</li>
+        <li><strong>Internet (Optional):</strong> Used only if you manually choose to download optional open-source offline OCR/asset packs or connect a local LAN MCP tool.</li>
+      </ul>
+
+      <h2>4. Children's Privacy</h2>
+      <p>PDF Monk does not collect personal information from anyone, including children under 13.</p>
+
+      <h2>5. Open Source &amp; Contact</h2>
+      <p>Source code is publicly auditable at <a href="https://github.com/yNeer/Pdf.Monk">github.com/yNeer/Pdf.Monk</a>. For questions about this policy, open an issue in the repository.</p>
+    </div>
+    <p class="footer">PDF Monk &middot; itAppLabs &middot; Calm Saffron, 100% Offline</p>
+  </main>
+</body>
+</html>

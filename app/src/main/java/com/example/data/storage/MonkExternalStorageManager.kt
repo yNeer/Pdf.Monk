@@ -61,13 +61,23 @@ object MonkExternalStorageManager {
     const val THIRTY_DAYS_MS = 30L * 24L * 60L * 60L * 1000L
     const val TEN_DAYS_MS = 10L * 24L * 60L * 60L * 1000L
 
-    fun rootDirectory(): File = File(Environment.getExternalStorageDirectory(), ROOT_FOLDER)
+    fun rootDirectory(context: Context? = null): File {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && context != null) {
+            val docsRoot = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+                ?: File(context.filesDir, "documents")
+            File(docsRoot, ROOT_FOLDER)
+        } else {
+            File(Environment.getExternalStorageDirectory(), ROOT_FOLDER)
+        }
+    }
 
-    fun subDirectory(subfolder: String): File = File(rootDirectory(), subfolder)
+    fun subDirectory(subfolder: String, context: Context? = null): File =
+        File(rootDirectory(context), subfolder)
 
     fun hasAllFilesAccess(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
+            // Play-compliant scoped storage: app-scoped Documents/PDF MONK is always writable without MANAGE_EXTERNAL_STORAGE.
+            true
         } else {
             ContextCompat.checkSelfPermission(
                 context,
@@ -77,27 +87,17 @@ object MonkExternalStorageManager {
     }
 
     fun buildManageAllFilesIntent(context: Context): Intent {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                data = Uri.parse("package:${context.packageName}")
-            }
-        } else {
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = Uri.parse("package:${context.packageName}")
-            }
+        return Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
         }
     }
 
     fun buildFallbackManageAllFilesIntent(): Intent {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-        } else {
-            Intent(Settings.ACTION_SETTINGS)
-        }
+        return Intent(Settings.ACTION_SETTINGS)
     }
 
     fun inspectStatus(context: Context): MonkFolderSyncResult {
-        val root = rootDirectory()
+        val root = rootDirectory(context)
         val hasAccess = hasAllFilesAccess(context)
         val statuses = ALL_SUBFOLDERS.map { name ->
             val dir = File(root, name)
@@ -117,15 +117,11 @@ object MonkExternalStorageManager {
     }
 
     fun ensureFolders(context: Context, nowMs: Long = System.currentTimeMillis()): MonkFolderSyncResult {
-        val root = rootDirectory()
+        val root = rootDirectory(context)
         val hasAccess = hasAllFilesAccess(context)
         if (!hasAccess) {
             return inspectStatus(context).copy(
-                error = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    "Grant 'All files access' to create folders directly in /storage/emulated/0/$ROOT_FOLDER"
-                } else {
-                    "Grant storage permission to create folders in /storage/emulated/0/$ROOT_FOLDER"
-                }
+                error = "Grant storage permission to create folders in /storage/emulated/0/$ROOT_FOLDER"
             )
         }
         return try {
@@ -225,7 +221,7 @@ object MonkExternalStorageManager {
     ): File? {
         if (!hasAllFilesAccess(context)) return null
         if (!sourceFile.exists() || !sourceFile.isFile) return null
-        val targetDir = subDirectory(subfolder)
+        val targetDir = subDirectory(subfolder, context)
         if (!targetDir.exists() && !targetDir.mkdirs()) return null
         val safeName = displayName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { sourceFile.name }
         val finalName = if (safeName.endsWith(".pdf", ignoreCase = true)) safeName else "$safeName.pdf"
@@ -254,26 +250,26 @@ object MonkExternalStorageManager {
             if (!src.exists()) return@forEach
 
             if (doc.isFavorite) {
-                val dest = subDirectory(FOLDER_IMPORTANT).let { File(it, doc.fileName) }
+                val dest = subDirectory(FOLDER_IMPORTANT, context).let { File(it, doc.fileName) }
                 if (!dest.exists() || dest.length() != src.length()) {
                     if (copyPdfToSubfolder(context, src, FOLDER_IMPORTANT, doc.fileName) != null) copied++
                 }
             }
 
             if (doc.folderName.equals("Work", ignoreCase = true)) {
-                val dest = subDirectory(FOLDER_WORK).let { File(it, doc.fileName) }
+                val dest = subDirectory(FOLDER_WORK, context).let { File(it, doc.fileName) }
                 if (!dest.exists() || dest.length() != src.length()) {
                     if (copyPdfToSubfolder(context, src, FOLDER_WORK, doc.fileName) != null) copied++
                 }
             } else {
-                val dest = subDirectory(FOLDER_DOCUMENT).let { File(it, doc.fileName) }
+                val dest = subDirectory(FOLDER_DOCUMENT, context).let { File(it, doc.fileName) }
                 if (!dest.exists() || dest.length() != src.length()) {
                     if (copyPdfToSubfolder(context, src, FOLDER_DOCUMENT, doc.fileName) != null) copied++
                 }
             }
 
             if (doc.createdAt >= cutoff) {
-                val dest = subDirectory(FOLDER_RECENT_30_DAYS).let { File(it, doc.fileName) }
+                val dest = subDirectory(FOLDER_RECENT_30_DAYS, context).let { File(it, doc.fileName) }
                 if (!dest.exists() || dest.length() != src.length()) {
                     if (copyPdfToSubfolder(context, src, FOLDER_RECENT_30_DAYS, doc.fileName) != null) copied++
                 }

@@ -14,12 +14,21 @@ android {
   namespace = "com.example"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
+  val ciVersionCode = (System.getenv("VERSION_CODE")
+    ?: System.getenv("GITHUB_RUN_NUMBER"))
+    ?.toIntOrNull()
+    ?.coerceAtLeast(1)
+    ?: 1
+  val ciVersionName = System.getenv("VERSION_NAME")
+    ?.takeIf { it.isNotBlank() }
+    ?: "0.1.$ciVersionCode"
+
   defaultConfig {
     applicationId = "it.applabs.pdf.monk"
     minSdk = 24
-    targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    targetSdk = 36
+    versionCode = ciVersionCode
+    versionName = ciVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -110,6 +110,7 @@ jobs:
           HAS_KS: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
           HAS_SP: ${{ secrets.STORE_PASSWORD != '' }}
           HAS_KP: ${{ secrets.KEY_PASSWORD != '' }}
+          HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
         run: |
           if [ "$HAS_KS" = "true" ] && [ "$HAS_SP" = "true" ] && [ "$HAS_KP" = "true" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
@@ -117,6 +118,7 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Signing secrets (RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not set. Publishing installable debug APK to the GitHub Release."
           fi
+          echo "play_enabled=${HAS_PLAY}" >> "$GITHUB_OUTPUT"
 
       - name: Prepare debug keystore for CI build
         if: steps.signing.outputs.enabled != 'true'
@@ -132,12 +134,10 @@ jobs:
       - name: Resolve versionName and unique release tag
         id: meta
         run: |
-          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
-          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
-          VERSION_NAME="${VERSION_NAME:-1.0}"
-          VERSION_CODE="${VERSION_CODE:-1}"
-          SHORT_SHA="${GITHUB_SHA::7}"
           RUN_NUM="${GITHUB_RUN_NUMBER}"
+          VERSION_CODE="${RUN_NUM}"
+          VERSION_NAME="0.1.${RUN_NUM}"
+          SHORT_SHA="${GITHUB_SHA::7}"
           BRANCH_NAME="${GITHUB_REF_NAME}"
           BRANCH_SAFE=$(echo "$BRANCH_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+|-+$//g')
           IS_PRERELEASE="false"
@@ -148,17 +148,12 @@ jobs:
           elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
             REL_TITLE="PDF Monk ${TAG}"
-          elif [ "$BRANCH_NAME" = "alpha" ]; then
-            VERSION_NAME="0.0.1-alpha"
-            TAG="alpha-v0.0.1-build.${RUN_NUM}-${SHORT_SHA}"
-            REL_TITLE="PDF Monk Alpha v0.0.1 (Build ${RUN_NUM} · ${SHORT_SHA})"
-            IS_PRERELEASE="true"
           elif [ "$BRANCH_NAME" != "main" ] && [ "$BRANCH_NAME" != "master" ]; then
-            TAG="${BRANCH_SAFE}-v${VERSION_NAME}-build.${RUN_NUM}-${SHORT_SHA}"
-            REL_TITLE="PDF Monk ${BRANCH_NAME} v${VERSION_NAME} (Build ${RUN_NUM} · ${SHORT_SHA})"
+            TAG="${BRANCH_SAFE}-v${VERSION_NAME}-${SHORT_SHA}"
+            REL_TITLE="PDF Monk ${BRANCH_NAME} v${VERSION_NAME} (${SHORT_SHA})"
             IS_PRERELEASE="true"
           else
-            TAG="v${VERSION_NAME}-build.${RUN_NUM}-${SHORT_SHA}"
+            TAG="v${VERSION_NAME}-${SHORT_SHA}"
             REL_TITLE="PDF Monk v${VERSION_NAME} (Build ${RUN_NUM} · ${SHORT_SHA})"
           fi
 
@@ -172,11 +167,16 @@ jobs:
 
       - name: Test & Build R8-Shrunk Installable APK (debug-signed)
         if: steps.signing.outputs.enabled != 'true'
+        env:
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         run: ./gradlew :app:testDebugUnitTest :app:assembleMinified --build-cache --parallel --stacktrace
 
       - name: Test & Build Signed Release APK & Play Store AAB
         if: steps.signing.outputs.enabled == 'true'
         env:
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
           KEYSTORE_PATH: ${{ runner.temp }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -266,3 +266,13 @@ jobs:
           fi
           find release-assets -type f \( -name '*.apk' -o -name '*.aab' -o -name '*.txt' \) -print0 \
             | xargs -0 -P 4 -I {} gh release upload "$TAG" "{}" --clobber
+
+      - name: Upload signed AAB to Google Play (Internal track, optional)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.stage.outputs.has_signed == 'true' && steps.signing.outputs.play_enabled == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: it.applabs.pdf.monk
+          releaseFiles: release-assets/PDF-Monk-${{ steps.meta.outputs.release_tag }}-release.aab
+          track: internal
+          status: completed

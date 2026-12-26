@@ -438,7 +438,7 @@ fun ProfileSettingsScreen(
                                                     context.startActivity(MonkExternalStorageManager.buildFallbackManageAllFilesIntent())
                                                 }
                                             }
-                                            onNotify("Enable All files access to create PDF MONK folders")
+                                            onNotify("Enable storage permission to create PDF MONK folders")
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth()
