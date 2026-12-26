@@ -118,7 +118,8 @@ private fun toolTabsFor(tool: PdfToolType): List<String> = when (tool) {
     // Dedicated studio / custom 3-tab UIs handle their own tabs/stages
     PdfToolType.CAMERA_SCAN,
     PdfToolType.LETTER_STUDIO,
-    PdfToolType.VERIFY_SIGNATURE -> emptyList()
+    PdfToolType.VERIFY_SIGNATURE,
+    PdfToolType.CROP_PDF -> emptyList()
 
     // 2-tab multi-input / creation / comparison tools
     PdfToolType.MERGE -> listOf("Combine", "Result")
@@ -551,6 +552,15 @@ fun ToolStudioScreen(
                                             documents = documents,
                                             onSelectDoc = { selectedDoc = it },
                                             onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) }
+                                        )
+
+                                        PdfToolType.CROP_PDF -> CropPdfToolPanel(
+                                            selectedDoc = selectedDoc,
+                                            documents = documents,
+                                            onSelectDoc = { selectedDoc = it },
+                                            onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
+                                            onOpenReader = onOpenReader,
+                                            viewModel = viewModel
                                         )
 
                                         else -> AdvancedToolPanels(

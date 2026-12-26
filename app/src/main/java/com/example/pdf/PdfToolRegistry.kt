@@ -195,6 +195,12 @@ object PdfToolRegistry {
             keywords = listOf("verify", "digital signature", "green tick", "dsc", "pkcs7", "cms", "cca", "emitra", "e-mitra", "jan aadhaar", "rajkaj", "rajasthan", "gov"),
             stepHint = "Pick signed PDF -> Verify offline PKCS#7 -> Inspect certificate details",
             chainTargets = listOf(PdfToolType.METADATA, PdfToolType.PROTECT)
+        ),
+        PdfToolType.CROP_PDF to PdfToolDescriptor(
+            tool = PdfToolType.CROP_PDF,
+            keywords = listOf("crop", "auto crop", "manual crop", "trim", "margin", "margins", "whitespace", "cut edges"),
+            stepHint = "Pick PDF -> Choose Auto Crop or Manual Crop -> Apply to page or all pages",
+            chainTargets = listOf(PdfToolType.COMPRESS, PdfToolType.RESIZE_NUP, PdfToolType.WATERMARK)
         )
     )
 

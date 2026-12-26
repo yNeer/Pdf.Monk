@@ -423,7 +423,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab("home") }
                     )
                     NavigationDrawerItem(
-                        label = { Text("All 29 PDF Tools") },
+                        label = { Text("All 30 PDF Tools") },
                         selected = currentTabId == "tools",
                         icon = { Icon(MonkUiIcons.LotusTools, contentDescription = null) },
                         colors = drawerItemColors,
@@ -556,7 +556,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                         MonkSquircleIconButton(
                                             onClick = { navigateTopTab("tools") },
                                             icon = Icons.Rounded.Search,
-                                            contentDescription = "Search 29 PDF Tools",
+                                            contentDescription = "Search 30 PDF Tools",
                                             modifier = Modifier
                                                 .padding(end = 4.dp)
                                                 .testTag("topbar_search_tools")

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Description
@@ -87,6 +88,7 @@ object PdfToolIcons {
         PdfToolType.METADATA -> Icons.Rounded.Info
         PdfToolType.COMPARE -> Icons.AutoMirrored.Rounded.CompareArrows
         PdfToolType.VERIFY_SIGNATURE -> Icons.Rounded.Verified
+        PdfToolType.CROP_PDF -> Icons.Rounded.Crop
     }
 
     fun forCategory(category: ToolCategory): ImageVector = when (category) {
