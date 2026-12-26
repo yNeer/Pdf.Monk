@@ -37,15 +37,19 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,6 +67,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -83,12 +88,16 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.local.PagePreset
 import com.example.data.local.UserPreferences
 import com.example.data.local.UserPreset
 import com.example.data.local.UserPresetCategory
 import com.example.data.local.UserProfileData
 import com.example.data.local.UserProfileStore
+import com.example.data.storage.MonkExternalStorageManager
 import com.example.data.support.PackInstallState
 import com.example.data.support.SupportPackItem
 import com.example.pdf.ReaderColorMode
@@ -108,6 +117,7 @@ import com.example.ui.theme.MonkOrangePrimary
 import com.example.ui.theme.MonkOrangeVibrant
 import com.example.ui.theme.SuccessEmerald
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.WarningAmber
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
@@ -176,6 +186,18 @@ fun ProfileSettingsScreen(
 
     LaunchedEffect(Unit) {
         profile = profileStore.load()
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var folderStatus by remember { mutableStateOf(MonkExternalStorageManager.inspectStatus(context)) }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                folderStatus = MonkExternalStorageManager.ensureFolders(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val installedCount = packs.count { it.state == PackInstallState.INSTALLED }
@@ -290,6 +312,148 @@ fun ProfileSettingsScreen(
                                     subtitle = "$installedCount/${packs.size} installed · ${formatBytes(installedPackBytes)} cached",
                                     onClick = { currentPage = SettingsSubPage.OFFLINE_ASSETS }
                                 )
+                            }
+                        }
+                    }
+
+                    item {
+                        SettingsSectionLabel("INTERNAL STORAGE FOLDERS")
+                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(MonkOrangePrimary.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Folder,
+                                            contentDescription = null,
+                                            tint = MonkOrangePrimary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "PDF MONK Folders",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = folderStatus.rootPath,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    MonkTagBadge(
+                                        text = if (folderStatus.hasAccess) "${folderStatus.folders.count { it.exists }}/${folderStatus.folders.size} Ready" else "Needs Access",
+                                        accent = if (folderStatus.hasAccess) SuccessEmerald else WarningAmber
+                                    )
+                                }
+
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    folderStatus.folders.forEach { folder ->
+                                        val folderIcon = when (folder.name) {
+                                            MonkExternalStorageManager.FOLDER_IMPORTANT -> Icons.Rounded.Star
+                                            MonkExternalStorageManager.FOLDER_RECENT_30_DAYS -> Icons.Rounded.Schedule
+                                            MonkExternalStorageManager.FOLDER_TRASH -> Icons.Rounded.DeleteOutline
+                                            else -> Icons.Rounded.Folder
+                                        }
+                                        val rowNote = when (folder.name) {
+                                            MonkExternalStorageManager.FOLDER_TRASH -> "Auto-deletes after 10 days"
+                                            MonkExternalStorageManager.FOLDER_RECENT_30_DAYS -> "Moves to TRASH after 30 days"
+                                            else -> null
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                folderIcon,
+                                                contentDescription = null,
+                                                tint = if (folder.exists) SuccessEmerald else MonkOrangePrimary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "/${folder.name}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (rowNote != null) {
+                                                    Text(
+                                                        text = rowNote,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = if (folder.exists) "${folder.fileCount} PDF" else "Pending",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (folder.exists) SuccessEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+
+                                MonkPrimaryButton(
+                                    onClick = {
+                                        if (folderStatus.hasAccess) {
+                                            folderStatus = MonkExternalStorageManager.ensureFolders(context)
+                                            val readyCount = folderStatus.folders.count { it.exists }
+                                            onNotify(
+                                                folderStatus.error
+                                                    ?: "Created $readyCount/${folderStatus.folders.size} folders in /storage/emulated/0/PDF MONK"
+                                            )
+                                        } else {
+                                            val opened = runCatching {
+                                                context.startActivity(MonkExternalStorageManager.buildManageAllFilesIntent(context))
+                                            }.isSuccess
+                                            if (!opened) {
+                                                runCatching {
+                                                    context.startActivity(MonkExternalStorageManager.buildFallbackManageAllFilesIntent())
+                                                }
+                                            }
+                                            onNotify("Enable All files access to create PDF MONK folders")
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.CreateNewFolder,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = if (folderStatus.hasAccess) "Create / Refresh Folders" else "Grant Storage Access & Create Folders",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
                             }
                         }
                     }

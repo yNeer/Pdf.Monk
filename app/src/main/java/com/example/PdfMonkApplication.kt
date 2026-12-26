@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.util.LruCache
+import com.example.data.storage.MonkExternalStorageManager
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +77,7 @@ class PdfMonkApplication : Application() {
             File(localFiles, "support_packs").mkdirs()
             File(localFiles, "support_packs/tessdata").mkdirs()
             File(localCache, "exports").mkdirs()
+            runCatching { MonkExternalStorageManager.ensureFolders(appCtx) }
         }
     }
 

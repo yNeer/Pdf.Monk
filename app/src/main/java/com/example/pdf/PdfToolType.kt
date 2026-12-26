@@ -77,6 +77,14 @@ enum class PdfToolType(
         monkRole = MonkRole.SPLIT_CHOP,
         badge = "Impose"
     ),
+    CROP_PDF(
+        title = "Crop PDF (Auto & Manual)",
+        shortTitle = "Crop PDF",
+        subtitle = "Auto-detect margins or manually trim edges on one or all pages",
+        category = ToolCategory.ORGANIZE_PAGES,
+        monkRole = MonkRole.ORGANIZE_ARCHITECT,
+        badge = "Auto/Manual"
+    ),
 
     // 2. Edit, Annotate & Redact
     REDACT(
