@@ -37,8 +37,12 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.FormatBold
+import androidx.compose.material.icons.rounded.FormatItalic
+import androidx.compose.material.icons.rounded.FormatUnderlined
 import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -76,6 +80,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -131,6 +136,7 @@ fun DocumentStudioScreen(
     }
     var selectedElementId by remember { mutableStateOf<Long?>(elements.firstOrNull()?.id) }
     var editingTextElement by remember { mutableStateOf<StudioElement.TextElement?>(null) }
+    var editingTableElement by remember { mutableStateOf<StudioElement.TableElement?>(null) }
     var signatureDialogOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -335,9 +341,10 @@ fun DocumentStudioScreen(
                         paperStyle = paperStyle,
                         onSelectElement = { id ->
                             if (selectedElementId == id) {
-                                val el = elements.firstOrNull { it.id == id }
-                                if (el is StudioElement.TextElement) {
-                                    editingTextElement = el
+                                when (val el = elements.firstOrNull { it.id == id }) {
+                                    is StudioElement.TextElement -> editingTextElement = el
+                                    is StudioElement.TableElement -> editingTableElement = el
+                                    else -> Unit
                                 }
                             } else {
                                 selectedElementId = id
@@ -354,11 +361,98 @@ fun DocumentStudioScreen(
                                     is StudioElement.TextElement -> current.copy(xFraction = nx, yFraction = ny)
                                     is StudioElement.ImageElement -> current.copy(xFraction = nx, yFraction = ny)
                                     is StudioElement.DividerElement -> current.copy(xFraction = nx, yFraction = ny)
+                                    is StudioElement.TableElement -> current.copy(xFraction = nx, yFraction = ny)
                                 }
                             }
                         },
                         onClearSelection = { selectedElementId = null }
                     )
+                }
+
+                // 2b. Quick Office Formatting Ribbon (one-tap B / I / U / Size / Bullet)
+                item {
+                    val activeText = selectedElement as? StudioElement.TextElement
+                    AnimatedVisibility(visible = activeText != null) {
+                        activeText?.let { t ->
+                            GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    item {
+                                        FilterChip(
+                                            selected = t.bold,
+                                            onClick = { updateElement(t.copy(bold = !t.bold)) },
+                                            leadingIcon = { Icon(Icons.Rounded.FormatBold, contentDescription = "Bold", modifier = Modifier.size(16.dp)) },
+                                            label = { Text("B", fontWeight = FontWeight.Bold) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MonkOrangePrimary,
+                                                selectedLabelColor = Color.White,
+                                                selectedLeadingIconColor = Color.White
+                                            )
+                                        )
+                                    }
+                                    item {
+                                        FilterChip(
+                                            selected = t.italic,
+                                            onClick = { updateElement(t.copy(italic = !t.italic)) },
+                                            leadingIcon = { Icon(Icons.Rounded.FormatItalic, contentDescription = "Italic", modifier = Modifier.size(16.dp)) },
+                                            label = { Text("I", fontStyle = FontStyle.Italic) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MonkOrangePrimary,
+                                                selectedLabelColor = Color.White,
+                                                selectedLeadingIconColor = Color.White
+                                            )
+                                        )
+                                    }
+                                    item {
+                                        FilterChip(
+                                            selected = t.underline,
+                                            onClick = { updateElement(t.copy(underline = !t.underline)) },
+                                            leadingIcon = { Icon(Icons.Rounded.FormatUnderlined, contentDescription = "Underline", modifier = Modifier.size(16.dp)) },
+                                            label = { Text("U", textDecoration = TextDecoration.Underline) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MonkOrangePrimary,
+                                                selectedLabelColor = Color.White,
+                                                selectedLeadingIconColor = Color.White
+                                            )
+                                        )
+                                    }
+                                    item {
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = {
+                                                updateElement(t.copy(fontSizePt = (t.fontSizePt - 1f).coerceAtLeast(8f)))
+                                            },
+                                            label = { Text("A-") }
+                                        )
+                                    }
+                                    item {
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = {
+                                                updateElement(t.copy(fontSizePt = (t.fontSizePt + 1f).coerceAtMost(40f)))
+                                            },
+                                            label = { Text("A+ ${t.fontSizePt.roundToInt()}") }
+                                        )
+                                    }
+                                    item {
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = {
+                                                val bulleted = t.text.lines().joinToString("\n") { line ->
+                                                    if (line.isBlank() || line.trimStart().startsWith("• ")) line else "• $line"
+                                                }
+                                                updateElement(t.copy(text = bulleted))
+                                            },
+                                            label = { Text("• List") }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // 3. Insert Toolbar (Canva / Apple Pages Quick Element Dock)
@@ -375,7 +469,7 @@ fun DocumentStudioScreen(
                             ) {
                                 MonkQuickActionTile(
                                     icon = Icons.Rounded.TextFields,
-                                    label = "Text Box",
+                                    label = "Text",
                                     accent = MonkOrangePrimary,
                                     onClick = {
                                         val id = allocateId()
@@ -393,6 +487,36 @@ fun DocumentStudioScreen(
                                     },
                                     modifier = Modifier.weight(1f),
                                     testTag = "studio_add_text"
+                                )
+                                MonkQuickActionTile(
+                                    icon = Icons.Rounded.TableChart,
+                                    label = "Table",
+                                    accent = MonkOrangePrimary,
+                                    onClick = {
+                                        val id = allocateId()
+                                        val created = StudioElement.TableElement(
+                                            id = id,
+                                            xFraction = 0.08f,
+                                            yFraction = 0.42f,
+                                            widthFraction = 0.84f,
+                                            rows = listOf(
+                                                listOf("Item", "Qty", "Amount"),
+                                                listOf("Item 1", "1", "0.00"),
+                                                listOf("Item 2", "1", "0.00")
+                                            ),
+                                            headerRow = true,
+                                            headerBgArgb = 0xFFFFF1E8.toInt(),
+                                            borderColorArgb = 0xFFE7CFC0.toInt(),
+                                            textColorArgb = 0xFF1F1611.toInt(),
+                                            fontSizePt = 9.5f,
+                                            rowHeightPt = 22f
+                                        )
+                                        elements.add(created)
+                                        selectedElementId = id
+                                        editingTableElement = created
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "studio_add_table"
                                 )
                                 MonkQuickActionTile(
                                     icon = Icons.Rounded.AddPhotoAlternate,
@@ -416,7 +540,7 @@ fun DocumentStudioScreen(
                                 )
                                 MonkQuickActionTile(
                                     icon = Icons.Rounded.HorizontalRule,
-                                    label = "Divider",
+                                    label = "Line",
                                     accent = MonkAmberAccent,
                                     onClick = {
                                         val id = allocateId()
@@ -448,6 +572,7 @@ fun DocumentStudioScreen(
                                 element = el,
                                 onUpdate = { updateElement(it) },
                                 onEditTextRequest = { editingTextElement = it },
+                                onEditTableRequest = { editingTableElement = it },
                                 onBringToFront = {
                                     val idx = elements.indexOfFirst { it.id == el.id }
                                     if (idx >= 0 && idx < elements.lastIndex) {
@@ -471,6 +596,11 @@ fun DocumentStudioScreen(
                                         is StudioElement.DividerElement -> el.copy(
                                             id = copyId,
                                             yFraction = (el.yFraction + 0.04f).coerceAtMost(0.90f)
+                                        )
+                                        is StudioElement.TableElement -> el.copy(
+                                            id = copyId,
+                                            xFraction = (el.xFraction + 0.02f).coerceAtMost(0.8f),
+                                            yFraction = (el.yFraction + 0.04f).coerceAtMost(0.85f)
                                         )
                                     }
                                     elements.add(dup)
@@ -515,7 +645,7 @@ fun DocumentStudioScreen(
                                     outputName = docTitle
                                 )
                             },
-                            enabled = elements.any { it is StudioElement.TextElement },
+                            enabled = elements.any { it is StudioElement.TextElement || it is StudioElement.TableElement },
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                             modifier = Modifier.testTag("studio_export_docx_button")
                         ) {
@@ -551,6 +681,17 @@ fun DocumentStudioScreen(
             onSave = { updatedText ->
                 updateElement(target.copy(text = updatedText))
                 editingTextElement = null
+            }
+        )
+    }
+
+    editingTableElement?.let { target ->
+        StudioTableEditDialog(
+            initialRows = target.rows,
+            onDismiss = { editingTableElement = null },
+            onSave = { updatedRows ->
+                updateElement(target.copy(rows = updatedRows))
+                editingTableElement = null
             }
         )
     }
@@ -698,6 +839,46 @@ private fun StudioPagePreviewCanvas(
                     }
                 }
 
+                is StudioElement.TableElement -> {
+                    val colCount = el.rows.maxOfOrNull { it.size }?.coerceAtLeast(1) ?: 1
+                    val rowH = (el.rowHeightPt * ptToPxScale / density.density).coerceAtLeast(16f).dp
+                    val cellFontSp = (el.fontSizePt * ptToPxScale / density.density / density.fontScale).coerceAtLeast(5.5f).sp
+                    Column(
+                        modifier = itemModifier
+                            .border(0.8.dp, Color(el.borderColorArgb))
+                    ) {
+                        el.rows.forEachIndexed { rIdx, row ->
+                            val isHeader = el.headerRow && rIdx == 0
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(rowH)
+                                    .background(if (isHeader) Color(el.headerBgArgb) else Color.Transparent)
+                            ) {
+                                for (cIdx in 0 until colCount) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxSize()
+                                            .border(0.4.dp, Color(el.borderColorArgb))
+                                            .padding(horizontal = 3.dp),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        Text(
+                                            text = row.getOrNull(cIdx).orEmpty(),
+                                            color = Color(el.textColorArgb),
+                                            fontSize = cellFontSp,
+                                            fontWeight = if (isHeader) FontWeight.Bold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 is StudioElement.TextElement -> {
                     val hasBox = el.fillColorArgb != null || el.borderColorArgb != null
                     val padH = if (hasBox) (10f * ptToPxScale / density.density).dp else 2.dp
@@ -729,6 +910,7 @@ private fun StudioPagePreviewCanvas(
                             },
                             fontWeight = if (el.bold) FontWeight.Bold else FontWeight.Normal,
                             fontStyle = if (el.italic) FontStyle.Italic else FontStyle.Normal,
+                            textDecoration = if (el.underline) TextDecoration.Underline else TextDecoration.None,
                             textAlign = when (el.align) {
                                 StudioTextAlign.LEFT -> TextAlign.Start
                                 StudioTextAlign.CENTER -> TextAlign.Center

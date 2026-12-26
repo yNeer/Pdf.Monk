@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
@@ -29,6 +31,8 @@ import androidx.compose.material.icons.rounded.FlipToFront
 import androidx.compose.material.icons.rounded.FormatAlignCenter
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatItalic
+import androidx.compose.material.icons.rounded.FormatUnderlined
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -90,6 +94,7 @@ fun StudioElementInspector(
     element: StudioElement,
     onUpdate: (StudioElement) -> Unit,
     onEditTextRequest: (StudioElement.TextElement) -> Unit,
+    onEditTableRequest: (StudioElement.TableElement) -> Unit = {},
     onBringToFront: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit
@@ -118,6 +123,7 @@ fun StudioElementInspector(
                         is StudioElement.TextElement -> "TEXT BLOCK"
                         is StudioElement.ImageElement -> if (element.isSignature) "SIGNATURE" else "PHOTO / GRAPHIC"
                         is StudioElement.DividerElement -> "DIVIDER LINE"
+                        is StudioElement.TableElement -> "OFFICE TABLE"
                     }
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -179,10 +185,10 @@ fun StudioElementInspector(
                         }
                     }
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         FilterChip(
                             selected = element.bold,
@@ -206,7 +212,17 @@ fun StudioElementInspector(
                                 selectedLeadingIconColor = Color.White
                             )
                         )
-                        Spacer(Modifier.weight(1f))
+                        FilterChip(
+                            selected = element.underline,
+                            onClick = { onUpdate(element.copy(underline = !element.underline)) },
+                            leadingIcon = { Icon(Icons.Rounded.FormatUnderlined, contentDescription = "Underline", modifier = Modifier.size(18.dp)) },
+                            label = { Text("Underline") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MonkOrangePrimary,
+                                selectedLabelColor = Color.White,
+                                selectedLeadingIconColor = Color.White
+                            )
+                        )
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
@@ -347,9 +363,158 @@ fun StudioElementInspector(
                         valueRange = 0.8f..5f
                     )
                 }
+
+                is StudioElement.TableElement -> {
+                    val colCount = element.rows.maxOfOrNull { it.size } ?: 0
+                    MonkPrimaryButton(
+                        onClick = { onEditTableRequest(element) },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("studio_edit_table_button")
+                    ) {
+                        Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Edit Table Cells (${element.rows.size}×$colCount)")
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MonkGlassButton(
+                            onClick = {
+                                val cols = (element.rows.maxOfOrNull { it.size } ?: 3).coerceAtLeast(1)
+                                onUpdate(element.copy(rows = element.rows + listOf(List(cols) { "" })))
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("+ Row") }
+                        MonkGlassButton(
+                            onClick = {
+                                if (element.rows.size > 1) {
+                                    onUpdate(element.copy(rows = element.rows.dropLast(1)))
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("- Row") }
+                        MonkGlassButton(
+                            onClick = {
+                                onUpdate(element.copy(rows = element.rows.map { it + "" }))
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("+ Col") }
+                        MonkGlassButton(
+                            onClick = {
+                                if (colCount > 1) {
+                                    onUpdate(element.copy(rows = element.rows.map { it.dropLast(1) }))
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("- Col") }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Shaded Header Row", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = element.headerRow,
+                            onCheckedChange = { onUpdate(element.copy(headerRow = it)) }
+                        )
+                    }
+                    Text("Table Width: ${(element.widthFraction * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium)
+                    Slider(
+                        value = element.widthFraction,
+                        onValueChange = { onUpdate(element.copy(widthFraction = it)) },
+                        valueRange = 0.35f..0.92f
+                    )
+                    Text("Font Size: ${String.format("%.1f", element.fontSizePt)} pt", style = MaterialTheme.typography.labelMedium)
+                    Slider(
+                        value = element.fontSizePt,
+                        onValueChange = { onUpdate(element.copy(fontSizePt = it)) },
+                        valueRange = 7f..15f
+                    )
+                    Text("Row Height: ${element.rowHeightPt.roundToInt()} pt", style = MaterialTheme.typography.labelMedium)
+                    Slider(
+                        value = element.rowHeightPt,
+                        onValueChange = { onUpdate(element.copy(rowHeightPt = it)) },
+                        valueRange = 16f..40f
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+fun StudioTableEditDialog(
+    initialRows: List<List<String>>,
+    onDismiss: () -> Unit,
+    onSave: (List<List<String>>) -> Unit
+) {
+    val colCount = (initialRows.maxOfOrNull { it.size } ?: 3).coerceAtLeast(1)
+    var draftRows by remember(initialRows) {
+        mutableStateOf(
+            initialRows.map { row ->
+                if (row.size < colCount) row + List(colCount - row.size) { "" } else row
+            }
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit Table Cells", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                draftRows.forEachIndexed { rIdx, row ->
+                    Text(
+                        if (rIdx == 0) "Header Row" else "Row $rIdx",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MonkOrangePrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        row.forEachIndexed { cIdx, cellVal ->
+                            OutlinedTextField(
+                                value = cellVal,
+                                onValueChange = { newVal ->
+                                    draftRows = draftRows.mapIndexed { ri, r ->
+                                        if (ri == rIdx) {
+                                            r.mapIndexed { ci, cv -> if (ci == cIdx) newVal else cv }
+                                        } else r
+                                    }
+                                },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            MonkPrimaryButton(
+                onClick = { onSave(draftRows) },
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+            ) {
+                Text("Apply Table")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable

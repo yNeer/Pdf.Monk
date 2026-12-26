@@ -63,6 +63,7 @@ sealed interface StudioElement {
         val fontSizePt: Float = 12f,
         val bold: Boolean = false,
         val italic: Boolean = false,
+        val underline: Boolean = false,
         val align: StudioTextAlign = StudioTextAlign.LEFT,
         val textColorArgb: Int = 0xFF1F1611.toInt(),
         val fillColorArgb: Int? = null,
@@ -90,11 +91,26 @@ sealed interface StudioElement {
         val colorArgb: Int = 0xFFD9C5B8.toInt(),
         val thicknessPt: Float = 1.4f
     ) : StudioElement
+
+    data class TableElement(
+        override val id: Long,
+        override val xFraction: Float,
+        override val yFraction: Float,
+        override val widthFraction: Float,
+        val rows: List<List<String>>,
+        val headerRow: Boolean = true,
+        val headerBgArgb: Int = 0xFFFFF1E8.toInt(),
+        val borderColorArgb: Int = 0xFFD9C5B8.toInt(),
+        val textColorArgb: Int = 0xFF1F1611.toInt(),
+        val fontSizePt: Float = 9.5f,
+        val rowHeightPt: Float = 22f
+    ) : StudioElement
 }
 
 enum class StudioTemplateKind(val label: String, val defaultFileName: String) {
     LEAVE_APPLICATION("Leave Application", "Leave_Application_Letter"),
     FORMAL_LETTER("Formal Letter", "Formal_Request_Letter"),
+    INVOICE("Invoice / Quote", "Invoice_Sheet"),
     NOTICE_FLYER("Notice / Flyer", "Official_Notice_Flyer"),
     RESUME_CARD("Bio / Profile", "Profile_Summary_Sheet"),
     BLANK("Blank Page", "New_Monk_Document")
@@ -358,6 +374,87 @@ object DocumentStudioTemplates {
                 )
             )
 
+            StudioTemplateKind.INVOICE -> listOf(
+                StudioElement.TextElement(
+                    id = id(),
+                    xFraction = 0.08f,
+                    yFraction = 0.06f,
+                    widthFraction = 0.56f,
+                    text = "INVOICE / QUOTATION",
+                    fontFamily = StudioFontFamily.SANS,
+                    fontSizePt = 20f,
+                    bold = true,
+                    textColorArgb = 0xFFFF5E14.toInt()
+                ),
+                StudioElement.TextElement(
+                    id = id(),
+                    xFraction = 0.64f,
+                    yFraction = 0.065f,
+                    widthFraction = 0.28f,
+                    text = "Invoice #INV-101\nDate: 26 Dec 2026",
+                    fontFamily = StudioFontFamily.SANS,
+                    fontSizePt = 10f,
+                    align = StudioTextAlign.RIGHT,
+                    textColorArgb = 0xFF6B5548.toInt()
+                ),
+                StudioElement.DividerElement(
+                    id = id(),
+                    xFraction = 0.08f,
+                    yFraction = 0.13f,
+                    widthFraction = 0.84f,
+                    colorArgb = 0xFFFFD8C4.toInt(),
+                    thicknessPt = 1.6f
+                ),
+                StudioElement.TextElement(
+                    id = id(),
+                    xFraction = 0.08f,
+                    yFraction = 0.16f,
+                    widthFraction = 0.42f,
+                    text = "Bill To:\n[Client / Company Name]\n[Address, City]",
+                    fontFamily = StudioFontFamily.SANS,
+                    fontSizePt = 10.5f
+                ),
+                StudioElement.TextElement(
+                    id = id(),
+                    xFraction = 0.52f,
+                    yFraction = 0.16f,
+                    widthFraction = 0.40f,
+                    text = "From:\n[Your Business Name]\n[Phone / Email]",
+                    fontFamily = StudioFontFamily.SANS,
+                    fontSizePt = 10.5f,
+                    align = StudioTextAlign.RIGHT
+                ),
+                StudioElement.TableElement(
+                    id = id(),
+                    xFraction = 0.08f,
+                    yFraction = 0.29f,
+                    widthFraction = 0.84f,
+                    rows = listOf(
+                        listOf("Item Description", "Qty", "Rate", "Amount"),
+                        listOf("Design / Service A", "1", "Rs. 2,500", "Rs. 2,500"),
+                        listOf("Consultation / Support", "2", "Rs. 750", "Rs. 1,500"),
+                        listOf("Total", "", "", "Rs. 4,000")
+                    ),
+                    headerRow = true,
+                    headerBgArgb = 0xFFFFF1E8.toInt(),
+                    borderColorArgb = 0xFFE7CFC0.toInt(),
+                    textColorArgb = 0xFF1F1611.toInt(),
+                    fontSizePt = 9.5f,
+                    rowHeightPt = 24f
+                ),
+                StudioElement.TextElement(
+                    id = id(),
+                    xFraction = 0.08f,
+                    yFraction = 0.52f,
+                    widthFraction = 0.84f,
+                    text = "Payment Terms: Due within 15 days. Thank you for your business!",
+                    fontFamily = StudioFontFamily.SANS,
+                    fontSizePt = 9.5f,
+                    italic = true,
+                    textColorArgb = 0xFF6B5548.toInt()
+                )
+            )
+
             StudioTemplateKind.BLANK -> listOf(
                 StudioElement.TextElement(
                     id = id(),
@@ -472,6 +569,61 @@ object DocumentStudioEngine {
                         cs.setGraphicsStateParameters(opaqueGs)
                     }
 
+                    is StudioElement.TableElement -> {
+                        cs.setGraphicsStateParameters(opaqueGs)
+                        val rows = el.rows
+                        if (rows.isNotEmpty()) {
+                            val colCount = rows.maxOfOrNull { it.size }?.coerceAtLeast(1) ?: 1
+                            val tableW = (el.widthFraction * pageW).coerceIn(80f, pageW - 20f)
+                            val colW = tableW / colCount.toFloat()
+                            val rowH = el.rowHeightPt.coerceIn(16f, 48f)
+                            val tableX = (el.xFraction * pageW).coerceIn(8f, (pageW - tableW - 8f).coerceAtLeast(8f))
+                            var curTopY = (pageH - el.yFraction * pageH).coerceIn(28f, pageH - 12f)
+                            val fontSize = el.fontSizePt.coerceIn(7f, 16f)
+                            val regularFont = resolvePdfFont(StudioFontFamily.SANS, bold = false, italic = false)
+                            val boldFont = resolvePdfFont(StudioFontFamily.SANS, bold = true, italic = false)
+
+                            rows.forEachIndexed { rIdx, row ->
+                                val bottomY = curTopY - rowH
+                                if (bottomY < 10f) return@forEachIndexed
+                                val isHeader = el.headerRow && rIdx == 0
+                                if (isHeader) {
+                                    setNonStrokingColorArgb(cs, el.headerBgArgb)
+                                    cs.addRect(tableX, bottomY, tableW, rowH)
+                                    cs.fill()
+                                }
+                                setStrokingColorArgb(cs, el.borderColorArgb)
+                                cs.setLineWidth(0.7f)
+                                for (cIdx in 0 until colCount) {
+                                    val cellX = tableX + cIdx * colW
+                                    cs.addRect(cellX, bottomY, colW, rowH)
+                                    cs.stroke()
+                                    val rawCell = row.getOrNull(cIdx).orEmpty()
+                                    val clean = sanitizeType1(rawCell).take(42)
+                                    if (clean.isNotEmpty()) {
+                                        val font = if (isHeader) boldFont else regularFont
+                                        var display = clean
+                                        val maxTextW = (colW - 8f).coerceAtLeast(12f)
+                                        while (display.length > 1) {
+                                            val w = runCatching { font.getStringWidth(display) / 1000f * fontSize }
+                                                .getOrDefault(display.length * fontSize * 0.5f)
+                                            if (w <= maxTextW) break
+                                            display = display.dropLast(1)
+                                        }
+                                        setNonStrokingColorArgb(cs, el.textColorArgb)
+                                        val baselineY = bottomY + (rowH - fontSize) / 2f + fontSize * 0.18f
+                                        cs.beginText()
+                                        cs.setFont(font, fontSize)
+                                        cs.newLineAtOffset(cellX + 4f, baselineY)
+                                        cs.showText(display)
+                                        cs.endText()
+                                    }
+                                }
+                                curTopY = bottomY
+                            }
+                        }
+                    }
+
                     is StudioElement.TextElement -> {
                         cs.setGraphicsStateParameters(opaqueGs)
                         val font = resolvePdfFont(el.fontFamily, el.bold, el.italic)
@@ -523,6 +675,13 @@ object DocumentStudioEngine {
                                 cs.newLineAtOffset(lineX, baselineY)
                                 cs.showText(line)
                                 cs.endText()
+                                if (el.underline) {
+                                    setStrokingColorArgb(cs, el.textColorArgb)
+                                    cs.setLineWidth((fontSize * 0.06f).coerceAtLeast(0.6f))
+                                    cs.moveTo(lineX, baselineY - 1.5f)
+                                    cs.lineTo(lineX + textWidth, baselineY - 1.5f)
+                                    cs.stroke()
+                                }
                             }
                             baselineY -= lineHeight
                         }
@@ -539,9 +698,17 @@ object DocumentStudioEngine {
 
     fun exportElementsToPlainText(elements: List<StudioElement>): String {
         return elements
-            .filterIsInstance<StudioElement.TextElement>()
             .sortedBy { it.yFraction }
-            .joinToString("\n\n") { it.text.trim() }
+            .mapNotNull { el ->
+                when (el) {
+                    is StudioElement.TextElement -> el.text.trim().takeIf { it.isNotEmpty() }
+                    is StudioElement.TableElement -> el.rows.joinToString("\n") { row ->
+                        row.joinToString(" | ") { it.trim() }
+                    }.takeIf { it.isNotBlank() }
+                    else -> null
+                }
+            }
+            .joinToString("\n\n")
     }
 
     private fun resolvePdfFont(family: StudioFontFamily, bold: Boolean, italic: Boolean): PDFont {
