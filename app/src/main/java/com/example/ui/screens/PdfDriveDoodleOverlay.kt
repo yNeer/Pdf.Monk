@@ -27,10 +27,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -391,62 +393,161 @@ fun DriveDoodleBottomDock(
                 enter = fadeIn() + slideInVertically { it / 2 },
                 exit = fadeOut() + slideOutVertically { it / 2 }
             ) {
+                val widthPercent = (((strokeWidthFraction - 0.002f) / 0.022f) * 100f).toInt().coerceIn(5, 100)
+                val isHighlighter = activeTool == DriveDoodleTool.HIGHLIGHTER
                 Surface(
                     shape = RoundedCornerShape(24.dp),
-                    color = glass.navIslandSurface,
-                    shadowElevation = 10.dp,
+                    color = Color(0xFF1F1713).copy(alpha = 0.96f),
+                    shadowElevation = 14.dp,
                     modifier = Modifier
-                        .border(1.dp, glass.glassBorder, RoundedCornerShape(24.dp))
+                        .widthIn(max = 340.dp)
+                        .fillMaxWidth()
+                        .border(1.dp, Color(0xFFFFC29E).copy(alpha = 0.30f), RoundedCornerShape(24.dp))
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        DriveDoodlePalette.forEach { swatch ->
-                            val selected = penColor == swatch.color
-                            Box(
-                                contentAlignment = Alignment.Center,
+                        // Live Brush Stroke Preview Canvas
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF281D17))
+                                .border(0.7.dp, Color(0xFF836350).copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            androidx.compose.foundation.Canvas(
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(swatch.color)
-                                    .border(
-                                        width = if (selected) 2.5.dp else 1.2.dp,
-                                        color = if (selected) {
-                                            if (glass.isDark) Color.White else MaterialTheme.colorScheme.onSurface
-                                        } else {
-                                            if (glass.isDark) Color.White.copy(alpha = 0.42f) else glass.glassBorder
-                                        },
-                                        shape = CircleShape
-                                    )
-                                    .clickable { onSelectColor(swatch.color) }
-                                    .testTag("doodle_color_${swatch.name.lowercase().replace(' ', '_')}")
-                            ) {}
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        widthPresets.forEachIndexed { idx, (frac, dotDp) ->
-                            val activeSize = kotlin.math.abs(strokeWidthFraction - frac) < 0.002f
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (activeSize) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                                        else Color.Transparent
-                                    )
-                                    .clickable { onSelectWidth(frac) }
-                                    .testTag("doodle_size_$idx")
+                                    .fillMaxWidth()
+                                    .height(34.dp)
+                                    .padding(horizontal = 20.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(dotDp)
-                                        .clip(CircleShape)
-                                        .background(if (activeSize) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                val strokePx = (strokeWidthFraction * 1650f).coerceIn(3f, if (isHighlighter) 32f else 22f)
+                                val path = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo(0f, size.height * 0.65f)
+                                    cubicTo(
+                                        size.width * 0.28f, size.height * 0.05f,
+                                        size.width * 0.68f, size.height * 0.98f,
+                                        size.width, size.height * 0.38f
+                                    )
+                                }
+                                drawPath(
+                                    path = path,
+                                    color = if (isHighlighter) penColor.copy(alpha = 0.48f) else penColor,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                        width = strokePx,
+                                        cap = if (isHighlighter) androidx.compose.ui.graphics.StrokeCap.Butt else androidx.compose.ui.graphics.StrokeCap.Round
+                                    )
                                 )
+                            }
+                        }
+
+                        // -  Slider  +  Size Control (Orion-inspired expressive ink control)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "−",
+                                color = Color(0xFFE6D2C5),
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        onSelectWidth((strokeWidthFraction - 0.002f).coerceIn(0.002f, 0.024f))
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 2.dp)
+                            )
+                            androidx.compose.material3.Slider(
+                                value = strokeWidthFraction.coerceIn(0.002f, 0.024f),
+                                onValueChange = { onSelectWidth(it) },
+                                valueRange = 0.002f..0.024f,
+                                colors = androidx.compose.material3.SliderDefaults.colors(
+                                    thumbColor = Color(0xFFFF7A33),
+                                    activeTrackColor = Color(0xFFFF5E14),
+                                    inactiveTrackColor = Color(0xFF423128)
+                                ),
+                                modifier = Modifier.weight(1f).testTag("doodle_width_slider")
+                            )
+                            Text(
+                                text = "$widthPercent",
+                                color = Color(0xFFFFFBF8),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF33251D))
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                            Text(
+                                text = "+",
+                                color = Color(0xFFE6D2C5),
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        onSelectWidth((strokeWidthFraction + 0.002f).coerceIn(0.002f, 0.024f))
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 2.dp)
+                            )
+                        }
+
+                        // Color Swatch Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            DriveDoodlePalette.forEach { swatch ->
+                                val selected = penColor == swatch.color
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(swatch.color)
+                                        .border(
+                                            width = if (selected) 2.5.dp else 1.2.dp,
+                                            color = if (selected) Color(0xFFFFFBF8) else Color(0xFF836350).copy(alpha = 0.5f),
+                                            shape = CircleShape
+                                        )
+                                        .clickable { onSelectColor(swatch.color) }
+                                        .testTag("doodle_color_${swatch.name.lowercase().replace(' ', '_')}")
+                                ) {}
+                            }
+                        }
+
+                        // Quick Preset Dots Row (keeps legacy test tags valid)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            widthPresets.forEachIndexed { idx, (frac, dotDp) ->
+                                val activeSize = kotlin.math.abs(strokeWidthFraction - frac) < 0.0022f
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (activeSize) Color(0xFFFF5E14).copy(alpha = 0.28f)
+                                            else Color(0xFF281D17)
+                                        )
+                                        .clickable { onSelectWidth(frac) }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        .testTag("doodle_size_$idx")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(dotDp)
+                                            .clip(CircleShape)
+                                            .background(if (activeSize) Color(0xFFFF7A33) else Color(0xFFE6D2C5))
+                                    )
+                                }
                             }
                         }
                     }

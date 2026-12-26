@@ -158,8 +158,23 @@ fun AdvancedToolPanels(
                             icon = Icons.Rounded.HighQuality,
                             accent = InfoCobalt
                         )
-                        Text("Fine-Tune Quality: ${quality.roundToInt()}%", style = MaterialTheme.typography.labelLarge)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Compression Quality", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            MonkTagBadge(text = "${quality.roundToInt()}%", accent = MonkOrangePrimary)
+                        }
                         Slider(value = quality, onValueChange = { quality = it; presetTier = -1 }, valueRange = 25f..92f)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Low", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Good", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = MonkOrangePrimary)
+                            Text("High", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Text("Target Resolution Width: ${dpiWidth.roundToInt()} px", style = MaterialTheme.typography.labelLarge)
                         Slider(value = dpiWidth, onValueChange = { dpiWidth = it; presetTier = -1 }, valueRange = 650f..1650f)
                         selectedDoc?.let { doc ->
@@ -572,14 +587,27 @@ fun AdvancedToolPanels(
                                     Box(Modifier.fillMaxWidth(w).height(3.5.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFECEAE6)))
                                 }
                             }
-                            Text(
-                                text = text.ifBlank { "PREVIEW" },
-                                color = activeColor.copy(alpha = opacity.coerceIn(0.10f, 0.90f)),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = (fontSize * 0.42f).coerceIn(12f, 34f).sp,
-                                maxLines = 1,
-                                modifier = Modifier.graphicsLayer { rotationZ = -angle }
-                            )
+                            // Tiled diagonal watermark preview (Orion-inspired)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { rotationZ = -angle },
+                                verticalArrangement = Arrangement.SpaceEvenly,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                val wmLabel = text.ifBlank { "PREVIEW" }
+                                val wmColor = activeColor.copy(alpha = opacity.coerceIn(0.10f, 0.90f))
+                                val wmSize = (fontSize * 0.28f).coerceIn(10f, 22f).sp
+                                repeat(3) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceEvenly
+                                    ) {
+                                        Text(wmLabel, color = wmColor, fontWeight = FontWeight.ExtraBold, fontSize = wmSize, maxLines = 1)
+                                        Text(wmLabel, color = wmColor, fontWeight = FontWeight.ExtraBold, fontSize = wmSize, maxLines = 1)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

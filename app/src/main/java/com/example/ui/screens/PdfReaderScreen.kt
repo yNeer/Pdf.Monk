@@ -266,6 +266,8 @@ fun PdfReaderScreen(
     var docDetailsLoading by remember { mutableStateOf(false) }
     var signatureReport by remember(activeDoc.id, renderRevision) { mutableStateOf<PdfSignatureReport?>(null) }
     var signatureSheetOpen by remember { mutableStateOf(false) }
+    var viewOptions by remember { mutableStateOf(ReaderViewOptions()) }
+    var viewOptionsSheetOpen by remember { mutableStateOf(false) }
     var pageLabels by remember(activeDoc.id, renderRevision) { mutableStateOf<List<String>>(emptyList()) }
     val userBookmarksStore = remember(context) {
         UserBookmarksStore(File(context.filesDir, "pdf_monk_user_bookmarks.json"))
@@ -273,6 +275,13 @@ fun PdfReaderScreen(
     var readAloudActive by remember(activeDoc.id) { mutableStateOf(false) }
     var discardDoodlePrompt by remember { mutableStateOf(false) }
     var saveToFolderOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(viewOptions.autoHideToolbar, showChrome) {
+        if (viewOptions.autoHideToolbar && showChrome) {
+            kotlinx.coroutines.delay(5000L)
+            showChrome = false
+        }
+    }
 
     LaunchedEffect(activeDoc.id, pageCount, renderRevision) {
         if (!activeDoc.isEncrypted) {
@@ -1400,6 +1409,11 @@ fun PdfReaderScreen(
                                         onClick = { overflowOpen = false; sideNotesOpen = !sideNotesOpen }
                                     )
                                     DropdownMenuItem(
+                                        text = { Text("View Options") },
+                                        leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = { overflowOpen = false; viewOptionsSheetOpen = true }
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("Theme: ${colorMode.label}") },
                                         leadingIcon = { Icon(Icons.Rounded.Brightness4, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                         onClick = {
@@ -1934,6 +1948,14 @@ fun PdfReaderScreen(
         DigitalSignatureVerificationSheet(
             report = sheetSigReport,
             onDismiss = { signatureSheetOpen = false }
+        )
+    }
+
+    if (viewOptionsSheetOpen) {
+        PdfReaderViewOptionsSheet(
+            options = viewOptions,
+            onUpdate = { viewOptions = it },
+            onDismiss = { viewOptionsSheetOpen = false }
         )
     }
 

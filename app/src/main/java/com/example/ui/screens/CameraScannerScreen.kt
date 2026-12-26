@@ -687,22 +687,80 @@ fun CameraScannerScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF1A1A1F))
-                                .border(0.7.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp)),
+                                .background(Color(0xFF1F1713))
+                                .border(0.7.dp, Color(0xFFFFC29E).copy(alpha = 0.24f), RoundedCornerShape(16.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
                                 bitmap = pageItem.previewBmp.asImageBitmap(),
                                 contentDescription = "Scanned page ${pageIndex + 1}",
                                 contentScale = ContentScale.Fit,
+                                colorFilter = filterMode.toPreviewColorFilter(),
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
                     }
 
+                    // Live Filter Thumbnail Filmstrip (Orion/Adobe Scan-inspired)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val activeThumb = scannedPages[currentIdx].previewBmp.asImageBitmap()
+                        ScanFilterMode.entries.forEach { mode ->
+                            val selected = mode == filterMode
+                            val shortLabel = when (mode) {
+                                ScanFilterMode.ORIGINAL -> "Original"
+                                ScanFilterMode.MAGIC_CONTRAST -> "Magic"
+                                ScanFilterMode.GRAYSCALE -> "Gray"
+                                ScanFilterMode.BLACK_WHITE -> "B&W"
+                                ScanFilterMode.WHITEBOARD -> "Clean"
+                                ScanFilterMode.RECEIPT -> "Receipt"
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .width(62.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(
+                                        width = if (selected) 2.dp else 0.8.dp,
+                                        color = if (selected) MonkOrangePrimary else Color(0xFF836350).copy(alpha = 0.45f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .background(if (selected) MonkOrangePrimary.copy(alpha = 0.16f) else Color(0xFF1F1713))
+                                    .clickable { filterMode = mode }
+                                    .padding(3.dp)
+                            ) {
+                                Image(
+                                    bitmap = activeThumb,
+                                    contentDescription = shortLabel,
+                                    contentScale = ContentScale.Crop,
+                                    colorFilter = mode.toPreviewColorFilter(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(54.dp)
+                                        .clip(RoundedCornerShape(7.dp))
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = shortLabel,
+                                    color = if (selected) MonkOrangeVibrant else Color(0xFFE6D2C5),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
                     // Optional 2-Up ID Card button when 2 pages captured
                     AnimatedVisibility(visible = scannedPages.size == 2) {
-                        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                             MonkGlassButton(
                                 onClick = {
                                     viewModel.runIdCardTwoUpPdf(
@@ -725,7 +783,7 @@ fun CameraScannerScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF141418))
+                            .background(Color(0xFF140F0C))
                             .padding(horizontal = 8.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
@@ -1158,5 +1216,68 @@ private fun CompactDarkSlider(
                 inactiveTrackColor = Color.White.copy(alpha = 0.22f)
             )
         )
+    }
+}
+
+private fun ScanFilterMode.toPreviewColorFilter(): androidx.compose.ui.graphics.ColorFilter? {
+    val cm = androidx.compose.ui.graphics.ColorMatrix()
+    return when (this) {
+        ScanFilterMode.ORIGINAL -> null
+        ScanFilterMode.MAGIC_CONTRAST -> {
+            cm.set(
+                androidx.compose.ui.graphics.ColorMatrix(
+                    floatArrayOf(
+                        1.22f, 0f, 0f, 0f, 12f,
+                        0f, 1.22f, 0f, 0f, 12f,
+                        0f, 0f, 1.22f, 0f, 12f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            )
+            androidx.compose.ui.graphics.ColorFilter.colorMatrix(cm)
+        }
+        ScanFilterMode.GRAYSCALE -> {
+            cm.setToSaturation(0f)
+            androidx.compose.ui.graphics.ColorFilter.colorMatrix(cm)
+        }
+        ScanFilterMode.BLACK_WHITE -> {
+            cm.set(
+                androidx.compose.ui.graphics.ColorMatrix(
+                    floatArrayOf(
+                        0.55f, 0.55f, 0.55f, 0f, -110f,
+                        0.55f, 0.55f, 0.55f, 0f, -110f,
+                        0.55f, 0.55f, 0.55f, 0f, -110f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            )
+            androidx.compose.ui.graphics.ColorFilter.colorMatrix(cm)
+        }
+        ScanFilterMode.WHITEBOARD -> {
+            cm.set(
+                androidx.compose.ui.graphics.ColorMatrix(
+                    floatArrayOf(
+                        1.35f, 0f, 0f, 0f, 22f,
+                        0f, 1.35f, 0f, 0f, 22f,
+                        0f, 0f, 1.35f, 0f, 22f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            )
+            androidx.compose.ui.graphics.ColorFilter.colorMatrix(cm)
+        }
+        ScanFilterMode.RECEIPT -> {
+            cm.set(
+                androidx.compose.ui.graphics.ColorMatrix(
+                    floatArrayOf(
+                        0.48f, 0.48f, 0.48f, 0f, -85f,
+                        0.48f, 0.48f, 0.48f, 0f, -85f,
+                        0.48f, 0.48f, 0.48f, 0f, -85f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            )
+            androidx.compose.ui.graphics.ColorFilter.colorMatrix(cm)
+        }
     }
 }

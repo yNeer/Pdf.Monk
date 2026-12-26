@@ -3,14 +3,12 @@ name: Release APK
 on:
   push:
     branches:
-      - main
-      - master
+      - "**"
     tags:
       - "v*"
   pull_request:
     branches:
-      - main
-      - master
+      - "**"
   workflow_dispatch:
     inputs:
       release_tag:
@@ -140,6 +138,9 @@ jobs:
           VERSION_CODE="${VERSION_CODE:-1}"
           SHORT_SHA="${GITHUB_SHA::7}"
           RUN_NUM="${GITHUB_RUN_NUMBER}"
+          BRANCH_NAME="${GITHUB_REF_NAME}"
+          BRANCH_SAFE=$(echo "$BRANCH_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+|-+$//g')
+          IS_PRERELEASE="false"
 
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.release_tag }}" ]; then
             TAG="${{ inputs.release_tag }}"
@@ -147,6 +148,15 @@ jobs:
           elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
             REL_TITLE="PDF Monk ${TAG}"
+          elif [ "$BRANCH_NAME" = "alpha" ]; then
+            VERSION_NAME="0.0.1-alpha"
+            TAG="alpha-v0.0.1-build.${RUN_NUM}-${SHORT_SHA}"
+            REL_TITLE="PDF Monk Alpha v0.0.1 (Build ${RUN_NUM} · ${SHORT_SHA})"
+            IS_PRERELEASE="true"
+          elif [ "$BRANCH_NAME" != "main" ] && [ "$BRANCH_NAME" != "master" ]; then
+            TAG="${BRANCH_SAFE}-v${VERSION_NAME}-build.${RUN_NUM}-${SHORT_SHA}"
+            REL_TITLE="PDF Monk ${BRANCH_NAME} v${VERSION_NAME} (Build ${RUN_NUM} · ${SHORT_SHA})"
+            IS_PRERELEASE="true"
           else
             TAG="v${VERSION_NAME}-build.${RUN_NUM}-${SHORT_SHA}"
             REL_TITLE="PDF Monk v${VERSION_NAME} (Build ${RUN_NUM} · ${SHORT_SHA})"
@@ -158,6 +168,7 @@ jobs:
           echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
           echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "release_title=${REL_TITLE}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
 
       - name: Test & Build R8-Shrunk Installable APK (debug-signed)
         if: steps.signing.outputs.enabled != 'true'
@@ -236,16 +247,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.release_tag }}
           TITLE: ${{ steps.meta.outputs.release_title }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
         run: |
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            RELEASE_FLAG="--prerelease"
+          else
+            RELEASE_FLAG="--latest"
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md --latest
+            gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md "$RELEASE_FLAG"
           else
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
               --title "$TITLE" \
               --notes-file release-notes.md \
               --generate-notes \
-              --latest
+              "$RELEASE_FLAG"
           fi
           find release-assets -type f \( -name '*.apk' -o -name '*.aab' -o -name '*.txt' \) -print0 \
             | xargs -0 -P 4 -I {} gh release upload "$TAG" "{}" --clobber

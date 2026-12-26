@@ -451,6 +451,73 @@ fun UtilityToolPanels(
                                 Text(if (pickedUris.isEmpty()) "Add Photos" else "Add More")
                             }
                         }
+                        if (pickedUris.isNotEmpty()) {
+                            // Live A4 Sheet Preview with removable photo cards (Orion-inspired)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White)
+                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "${preset.name} Sheet Preview",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1F1611)
+                                    )
+                                    Text(
+                                        "${pickedUris.size} item${if (pickedUris.size == 1) "" else "s"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF6B5548)
+                                    )
+                                }
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    pickedUris.forEachIndexed { idx, uri ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 86.dp, height = 62.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .border(1.5.dp, MonkOrangePrimary, RoundedCornerShape(8.dp))
+                                                .background(Color(0xFFFFF1E8))
+                                        ) {
+                                            Text(
+                                                text = "Card ${idx + 1}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MonkOrangePrimary,
+                                                modifier = Modifier.align(Alignment.Center)
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(3.dp)
+                                                    .size(18.dp)
+                                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                                    .background(MonkOrangePrimary)
+                                                    .clickable {
+                                                        if (idx in pickedUris.indices) pickedUris.removeAt(idx)
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text("×", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         Text("Grid Layout", style = MaterialTheme.typography.labelLarge)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CollageLayoutMode.entries.forEach { m ->

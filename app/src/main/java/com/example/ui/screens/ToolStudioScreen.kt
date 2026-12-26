@@ -13,6 +13,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +26,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -453,6 +461,7 @@ fun ToolStudioScreen(
                                         PdfToolType.MERGE -> MergePanel(
                                             documents = documents,
                                             onImportExternal = { importPdfLauncher.launch(arrayOf("application/pdf")) },
+                                            onPreviewDoc = onOpenReader,
                                             onExecute = { list, outName -> viewModel.runMerge(list, outName) }
                                         )
 
@@ -588,6 +597,7 @@ fun ToolStudioScreen(
 private fun MergePanel(
     documents: List<VaultEntity>,
     onImportExternal: () -> Unit,
+    onPreviewDoc: (Long) -> Unit,
     onExecute: (List<VaultEntity>, String) -> Unit
 ) {
     val queue = remember {
@@ -605,74 +615,201 @@ private fun MergePanel(
     var outputName by remember { mutableStateOf("Merged_Monk_Doc") }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Merge Queue (${queue.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    MonkGlassButton(
-                        onClick = onImportExternal,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Icon(MonkUiIcons.PdfScroll, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Import")
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "${queue.size} file${if (queue.size == 1) "" else "s"} selected",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            MonkTagBadge(
+                text = "${queue.sumOf { it.pageCount }} pages total",
+                accent = MonkOrangePrimary
+            )
+        }
+
+        if (queue.isEmpty()) {
+            GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "Tap + Add more files or pick Vault PDFs below to build your merge queue.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+        } else {
+            queue.forEachIndexed { idx, doc ->
+                var thumbBmp by remember(doc.id, doc.filePath) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                LaunchedEffect(doc.id, doc.filePath) {
+                    if (!doc.isEncrypted) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching {
+                                val f = File(doc.filePath)
+                                if (f.exists()) {
+                                    android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                                        android.graphics.pdf.PdfRenderer(pfd).use { r ->
+                                            if (r.pageCount > 0) {
+                                                r.openPage(0).use { page ->
+                                                    val w = 96
+                                                    val h = (page.height.toFloat() / page.width.coerceAtLeast(1) * w).toInt().coerceIn(96, 148)
+                                                    val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                                                    android.graphics.Canvas(bmp).drawColor(android.graphics.Color.WHITE)
+                                                    page.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                                    thumbBmp = bmp
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-
-                if (queue.isEmpty()) {
-                    Text("Tap Vault documents below to add them to the merge queue.", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    queue.forEachIndexed { idx, doc ->
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("${idx + 1}. ${doc.fileName} (${doc.pageCount}p)", modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            IconButton(
-                                onClick = {
-                                    if (idx > 0) {
-                                        val moved = queue.removeAt(idx)
-                                        queue.add(idx - 1, moved)
-                                    }
-                                },
-                                enabled = idx > 0
+                            // Reorder Stack (Up/Down)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                IconButton(
+                                    onClick = {
+                                        if (idx > 0) {
+                                            val moved = queue.removeAt(idx)
+                                            queue.add(idx - 1, moved)
+                                        }
+                                    },
+                                    enabled = idx > 0,
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move Up", modifier = Modifier.size(16.dp))
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (idx < queue.lastIndex) {
+                                            val moved = queue.removeAt(idx)
+                                            queue.add(idx + 1, moved)
+                                        }
+                                    },
+                                    enabled = idx < queue.lastIndex,
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move Down", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            // Number Badge
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MonkOrangePrimary.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move Up", modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = "${idx + 1}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MonkOrangePrimary
+                                )
+                            }
+                            // Live Thumbnail
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 40.dp, height = 52.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.White)
+                                    .border(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(8.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val bmp = thumbBmp
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = doc.fileName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(MonkUiIcons.PdfScroll, contentDescription = null, tint = MonkOrangePrimary, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(doc.fileName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "${com.example.ui.components.formatBytes(doc.sizeBytes)} · ${doc.pageCount} page${if (doc.pageCount == 1) "" else "s"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                             IconButton(
-                                onClick = {
-                                    if (idx < queue.lastIndex) {
-                                        val moved = queue.removeAt(idx)
-                                        queue.add(idx + 1, moved)
-                                    }
-                                },
-                                enabled = idx < queue.lastIndex
+                                onClick = { queue.removeAt(idx) },
+                                modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move Down", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                             }
-                            IconButton(onClick = { queue.removeAt(idx) }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", modifier = Modifier.size(18.dp))
+                        }
+
+                        // Action Pills: Preview | All N pages
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MonkGlassButton(
+                                onClick = { onPreviewDoc(doc.id) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Preview", style = MaterialTheme.typography.labelMedium)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MonkOrangePrimary.copy(alpha = 0.10f))
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "All ${doc.pageCount} page${if (doc.pageCount == 1) "" else "s"}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MonkOrangePrimary
+                                )
                             }
                         }
                     }
                 }
+            }
+        }
 
-                if (documents.isNotEmpty()) {
-                    Text("Add from Vault:", style = MaterialTheme.typography.labelMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(documents) { doc ->
-                            FilterChip(
-                                selected = queue.any { it.id == doc.id },
-                                onClick = { queue.add(doc) },
-                                leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text(doc.fileName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            )
-                        }
-                    }
+        // + Add More Files CTA
+        MonkGlassButton(
+            onClick = onImportExternal,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(vertical = 13.dp)
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Add more files")
+        }
+
+        if (documents.isNotEmpty()) {
+            Text("Quick add from Vault:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(documents) { doc ->
+                    FilterChip(
+                        selected = queue.any { it.id == doc.id },
+                        onClick = { queue.add(doc) },
+                        leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text(doc.fileName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    )
                 }
             }
         }
@@ -680,7 +817,10 @@ private fun MergePanel(
         OutlinedTextField(
             value = outputName,
             onValueChange = { outputName = it },
-            label = { Text("Output PDF Name") },
+            label = { Text("Output filename") },
+            trailingIcon = {
+                Text(".pdf", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
+            },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
