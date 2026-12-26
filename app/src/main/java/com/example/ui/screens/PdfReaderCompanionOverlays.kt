@@ -183,7 +183,7 @@ fun PagesThumbnailGridDialog(
                                     .fillMaxWidth()
                                     .aspectRatio(0.72f)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (colorMode == ReaderColorMode.SMART_DARK) Color(0xFF1C1C20) else Color.White)
+                                    .background(if (colorMode == ReaderColorMode.SMART_DARK) Color(0xFF1F1713) else Color.White)
                                     .border(
                                         width = if (isCurrent) 2.5.dp else 1.dp,
                                         color = if (isCurrent) MaterialTheme.colorScheme.primary else glass.glassBorder,

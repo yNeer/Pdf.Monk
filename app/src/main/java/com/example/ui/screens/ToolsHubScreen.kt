@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -194,12 +195,10 @@ fun ToolsHubScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(9.dp)
                                     ) {
-                                        MonkIconBadge(
-                                            icon = PdfToolIcons.forTool(tool),
-                                            contentDescription = null,
-                                            size = 38.dp,
-                                            iconSize = 18.dp,
-                                            accent = PdfToolIcons.accentForCategory(tool.category)
+                                        PlayfulBabyMonkVector(
+                                            role = tool.monkRole,
+                                            size = 40.dp,
+                                            animate = false
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(tool.shortTitle, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -216,7 +215,7 @@ fun ToolsHubScreen(
             if (filteredTools.isEmpty()) {
                 item(key = "tools_empty_state") {
                     MonkEmptyStateCard(
-                        icon = Icons.Rounded.VerifiedUser,
+                        icon = Icons.Rounded.Search,
                         title = "No tools match \"$searchQuery\"",
                         subtitle = "Try a shorter keyword like Merge, Crop, Sign, OCR, or Verify.",
                         actionLabel = "Reset Search",
@@ -268,12 +267,10 @@ fun ToolsHubScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                MonkIconBadge(
-                                    icon = PdfToolIcons.forTool(tool),
-                                    contentDescription = null,
-                                    size = 44.dp,
-                                    iconSize = 22.dp,
-                                    accent = catAccent
+                                PlayfulBabyMonkVector(
+                                    role = tool.monkRole,
+                                    size = 48.dp,
+                                    animate = false
                                 )
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(tool.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -314,12 +311,10 @@ fun ToolsHubScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.Top
                                         ) {
-                                            MonkIconBadge(
-                                                icon = PdfToolIcons.forTool(tool),
-                                                contentDescription = null,
-                                                size = 46.dp,
-                                                iconSize = 24.dp,
-                                                accent = catAccent
+                                            PlayfulBabyMonkVector(
+                                                role = tool.monkRole,
+                                                size = 54.dp,
+                                                animate = false
                                             )
                                             MonkTagBadge(text = tool.badge, accent = catAccent)
                                         }

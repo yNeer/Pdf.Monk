@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.FlashOff
@@ -681,18 +682,30 @@ fun CameraScannerScreen(
                         IconButton(onClick = { stage = ScannerStage.CAMERA }) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to camera", tint = Color.White)
                         }
-                        BasicTextField(
-                            value = outName,
-                            onValueChange = { outName = it },
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = Color.White,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            cursorBrush = SolidColor(MonkOrangeVibrant),
-                            modifier = Modifier.weight(1f)
-                        )
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            BasicTextField(
+                                value = outName,
+                                onValueChange = { outName = it },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = Color.White,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                cursorBrush = SolidColor(MonkOrangeVibrant),
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Icon(
+                                Icons.Rounded.Edit,
+                                contentDescription = "Edit file name",
+                                tint = Color.White.copy(alpha = 0.65f),
+                                modifier = Modifier.size(16.dp).clickable { saveNameDialogOpen = true }
+                            )
+                        }
                         Surface(
                             shape = RoundedCornerShape(999.dp),
                             color = if (savingPdf) MonkOrangePrimary.copy(alpha = 0.5f) else MonkOrangePrimary,

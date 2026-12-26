@@ -348,28 +348,39 @@ fun CropPdfToolPanel(
                                         val srcFile = File(target.filePath)
                                         val base = srcFile.nameWithoutExtension
                                         val outFile = viewModel.repository.createVaultFile("${base}_cropped")
-                                        PDDocument.load(srcFile).use { pdf ->
-                                            val indices = if (applyAll) {
-                                                0 until pdf.numberOfPages
-                                            } else {
-                                                targetIdx.coerceIn(0, pdf.numberOfPages - 1)..targetIdx.coerceIn(0, pdf.numberOfPages - 1)
+                                        val nativeCropped = com.example.pdf.PdfMonkCoreBridge.cropPagesNative(
+                                            inputPath = srcFile.absolutePath,
+                                            outputPath = outFile.absolutePath,
+                                            left = rectSnapshot.left,
+                                            top = rectSnapshot.top,
+                                            right = rectSnapshot.right,
+                                            bottom = rectSnapshot.bottom,
+                                            targetPage0Based = if (applyAll) -1 else targetIdx
+                                        )
+                                        if (nativeCropped < 0) {
+                                            PDDocument.load(srcFile).use { pdf ->
+                                                val indices = if (applyAll) {
+                                                    0 until pdf.numberOfPages
+                                                } else {
+                                                    targetIdx.coerceIn(0, pdf.numberOfPages - 1)..targetIdx.coerceIn(0, pdf.numberOfPages - 1)
+                                                }
+                                                for (i in indices) {
+                                                    val page = pdf.getPage(i)
+                                                    val box = page.cropBox ?: page.mediaBox
+                                                    val x0 = box.lowerLeftX + box.width * rectSnapshot.left
+                                                    val x1 = box.lowerLeftX + box.width * rectSnapshot.right
+                                                    // PDF Y-axis runs bottom-up while NormalizedCropRect runs top-down.
+                                                    val yTop = box.upperRightY - box.height * rectSnapshot.top
+                                                    val yBottom = box.upperRightY - box.height * rectSnapshot.bottom
+                                                    page.cropBox = PDRectangle(
+                                                        x0,
+                                                        yBottom,
+                                                        (x1 - x0).coerceAtLeast(10f),
+                                                        (yTop - yBottom).coerceAtLeast(10f)
+                                                    )
+                                                }
+                                                pdf.save(outFile)
                                             }
-                                            for (i in indices) {
-                                                val page = pdf.getPage(i)
-                                                val box = page.cropBox ?: page.mediaBox
-                                                val x0 = box.lowerLeftX + box.width * rectSnapshot.left
-                                                val x1 = box.lowerLeftX + box.width * rectSnapshot.right
-                                                // PDF Y-axis runs bottom-up while NormalizedCropRect runs top-down.
-                                                val yTop = box.upperRightY - box.height * rectSnapshot.top
-                                                val yBottom = box.upperRightY - box.height * rectSnapshot.bottom
-                                                page.cropBox = PDRectangle(
-                                                    x0,
-                                                    yBottom,
-                                                    (x1 - x0).coerceAtLeast(10f),
-                                                    (yTop - yBottom).coerceAtLeast(10f)
-                                                )
-                                            }
-                                            pdf.save(outFile)
                                         }
                                         viewModel.repository.registerOutputPdf(
                                             file = outFile,

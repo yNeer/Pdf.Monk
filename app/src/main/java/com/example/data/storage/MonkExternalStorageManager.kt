@@ -161,6 +161,14 @@ object MonkExternalStorageManager {
         trashDir: File,
         nowMs: Long = System.currentTimeMillis()
     ): Pair<Int, Int> {
+        com.example.pdf.PdfMonkCoreBridge.maintainRecentAndTrashNative(
+            recentDir = recentDir.absolutePath,
+            trashDir = trashDir.absolutePath,
+            nowMs = nowMs,
+            recentMaxAgeMs = THIRTY_DAYS_MS,
+            trashMaxAgeMs = TEN_DAYS_MS
+        )?.let { return it }
+
         var movedToTrash = 0
         var purgedFromTrash = 0
 

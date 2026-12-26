@@ -8,10 +8,14 @@ package com.example.pdf
 object PdfMonkCoreBridge {
 
     val isNativeRustAvailable: Boolean by lazy {
-        runCatching {
+        try {
             System.loadLibrary("pdf_monk_core")
             true
-        }.getOrDefault(false)
+        } catch (e: UnsatisfiedLinkError) {
+            e.message?.contains("already loaded in another classloader", ignoreCase = true) == true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     val engineVersionLabel: String
@@ -448,6 +452,69 @@ object PdfMonkCoreBridge {
     @JvmStatic
     private external fun nativeOrganizePagesJson(inputPath: String, outputPath: String, requestJson: String): Int
 
+    fun cropPagesNative(
+        inputPath: String,
+        outputPath: String,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        targetPage0Based: Int = -1
+    ): Int {
+        if (!isNativeRustAvailable) return -1
+        return runCatching {
+            nativeCropPages(inputPath, outputPath, left, top, right, bottom, targetPage0Based)
+        }.getOrDefault(-1)
+    }
+
+    fun maintainRecentAndTrashNative(
+        recentDir: String,
+        trashDir: String,
+        nowMs: Long,
+        recentMaxAgeMs: Long,
+        trashMaxAgeMs: Long
+    ): Pair<Int, Int>? {
+        if (!isNativeRustAvailable) return null
+        return runCatching {
+            val packed = nativeMaintainRecentAndTrash(recentDir, trashDir, nowMs, recentMaxAgeMs, trashMaxAgeMs)
+            val moved = (packed ushr 32).toInt()
+            val purged = (packed and 0xFFFF_FFFFL).toInt()
+            moved to purged
+        }.getOrNull()
+    }
+
+    fun detectDocumentBoundsNative(imageBytes: ByteArray): NormalizedCropRect? {
+        if (!isNativeRustAvailable) return null
+        return runCatching {
+            val arr = nativeDetectDocumentBounds(imageBytes) ?: return null
+            if (arr.size != 4) return null
+            NormalizedCropRect(left = arr[0], top = arr[1], right = arr[2], bottom = arr[3])
+        }.getOrNull()
+    }
+
     @JvmStatic
     private external fun nativeBlurScore(imageBytes: ByteArray): Float
+
+    @JvmStatic
+    private external fun nativeDetectDocumentBounds(imageBytes: ByteArray): FloatArray?
+
+    @JvmStatic
+    private external fun nativeCropPages(
+        inputPath: String,
+        outputPath: String,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        targetPage0Based: Int
+    ): Int
+
+    @JvmStatic
+    private external fun nativeMaintainRecentAndTrash(
+        recentDir: String,
+        trashDir: String,
+        nowMs: Long,
+        recentMaxAgeMs: Long,
+        trashMaxAgeMs: Long
+    ): Long
 }

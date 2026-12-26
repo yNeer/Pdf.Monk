@@ -24,6 +24,10 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  androidResources {
+    localeFilters += setOf("en")
+  }
+
   // Do not remove or modify these signingConfigs. They are required for building and signing APKs.
   signingConfigs {
     create("release") {

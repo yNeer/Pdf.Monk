@@ -547,6 +547,81 @@ pub fn compute_laplacian_blur_score(rgb_or_jpeg: Vec<u8>) -> Result<f32, MonkCor
     Ok(variance as f32)
 }
 
+/// Pure-Rust Sobel-gradient + bright-paper projection detector for document bounds.
+/// Returns normalized `[left, top, right, bottom]` fractions in `0.02..=0.98`.
+pub fn detect_document_bounds_from_bytes(image_bytes: &[u8]) -> Result<[f32; 4], MonkCoreError> {
+    let dyn_img = image::load_from_memory(image_bytes).map_err(|_| MonkCoreError::IoFailure)?;
+    let orig_w = dyn_img.width().max(1);
+    let orig_h = dyn_img.height().max(1);
+    let sample_w: u32 = 120;
+    let ratio = orig_h as f32 / orig_w as f32;
+    let sample_h: u32 = ((sample_w as f32) * ratio).round().clamp(80.0, 180.0) as u32;
+    let gray = dyn_img
+        .resize_exact(sample_w, sample_h, image::imageops::FilterType::Triangle)
+        .to_luma8();
+
+    let sw = sample_w as usize;
+    let sh = sample_h as usize;
+    let luma: Vec<f32> = gray.as_raw().iter().map(|&v| v as f32).collect();
+    let mean_luma = luma.iter().sum::<f32>() / (luma.len().max(1) as f32);
+
+    let mut row_score = vec![0.0f32; sh];
+    let mut col_score = vec![0.0f32; sw];
+    for y in 1..sh.saturating_sub(1) {
+        for x in 1..sw.saturating_sub(1) {
+            let idx = y * sw + x;
+            let gx = (luma[idx + 1] - luma[idx - 1]).abs();
+            let gy = (luma[idx + sw] - luma[idx - sw]).abs();
+            let edge = gx + gy;
+            let bright = if luma[idx] >= mean_luma * 0.96 { 14.0 } else { 0.0 };
+            let energy = edge * 0.7 + bright;
+            row_score[y] += energy;
+            col_score[x] += energy;
+        }
+    }
+
+    let col_max = col_score.iter().copied().fold(1.0f32, f32::max);
+    let row_max = row_score.iter().copied().fold(1.0f32, f32::max);
+    let col_th = col_max * 0.34;
+    let row_th = row_max * 0.34;
+
+    let mut min_x = (sw as f32 * 0.04) as usize;
+    let mut max_x = (sw as f32 * 0.96) as usize;
+    let mut min_y = (sh as f32 * 0.04) as usize;
+    let mut max_y = (sh as f32 * 0.96) as usize;
+
+    for x in 2..(sw / 2) {
+        if col_score[x] >= col_th {
+            min_x = x;
+            break;
+        }
+    }
+    for x in (sw / 2..sw.saturating_sub(2)).rev() {
+        if col_score[x] >= col_th {
+            max_x = x;
+            break;
+        }
+    }
+    for y in 2..(sh / 2) {
+        if row_score[y] >= row_th {
+            min_y = y;
+            break;
+        }
+    }
+    for y in (sh / 2..sh.saturating_sub(2)).rev() {
+        if row_score[y] >= row_th {
+            max_y = y;
+            break;
+        }
+    }
+
+    let l = (min_x as f32 / sw as f32).clamp(0.02, 0.38);
+    let r = (max_x as f32 / sw as f32).clamp((l + 0.32).max(0.62), 0.98);
+    let t = (min_y as f32 / sh as f32).clamp(0.02, 0.38);
+    let b = (max_y as f32 / sh as f32).clamp((t + 0.32).max(0.62), 0.98);
+    Ok([l, t, r, b])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

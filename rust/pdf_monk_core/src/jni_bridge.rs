@@ -457,3 +457,65 @@ pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeBlurScore(
     crate::compute_laplacian_blur_score(bytes).unwrap_or(-1.0)
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeCropPages(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    output_path: JString,
+    left: jni::sys::jfloat,
+    top: jni::sys::jfloat,
+    right: jni::sys::jfloat,
+    bottom: jni::sys::jfloat,
+    target_page_0based: jint,
+) -> jint {
+    let inp = PathBuf::from(jstr_to_string(&mut env, input_path));
+    let out = PathBuf::from(jstr_to_string(&mut env, output_path));
+    ops::crop_pages_to_file(&inp, &out, left, top, right, bottom, target_page_0based)
+        .map(|n| n as jint)
+        .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeMaintainRecentAndTrash(
+    mut env: JNIEnv,
+    _class: JClass,
+    recent_dir: JString,
+    trash_dir: JString,
+    now_ms: jni::sys::jlong,
+    recent_max_age_ms: jni::sys::jlong,
+    trash_max_age_ms: jni::sys::jlong,
+) -> jni::sys::jlong {
+    let recent = PathBuf::from(jstr_to_string(&mut env, recent_dir));
+    let trash = PathBuf::from(jstr_to_string(&mut env, trash_dir));
+    let (moved, purged) = ops::maintain_recent_and_trash(
+        &recent,
+        &trash,
+        now_ms.max(0) as u64,
+        recent_max_age_ms.max(0) as u64,
+        trash_max_age_ms.max(0) as u64,
+    );
+    ((moved as i64) << 32) | (purged as i64 & 0xFFFF_FFFF)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_pdf_PdfMonkCoreBridge_nativeDetectDocumentBounds(
+    env: JNIEnv,
+    _class: JClass,
+    image_bytes: JByteArray,
+) -> jni::sys::jfloatArray {
+    let Ok(bytes) = env.convert_byte_array(&image_bytes) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(bounds) = crate::detect_document_bounds_from_bytes(&bytes) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(arr) = env.new_float_array(4) else {
+        return std::ptr::null_mut();
+    };
+    if env.set_float_array_region(&arr, 0, &bounds).is_err() {
+        return std::ptr::null_mut();
+    }
+    arr.into_raw()
+}
+

@@ -32,7 +32,26 @@ object DocumentEdgeDetector {
      * luminance gradients and bright-paper dominance across a fast downscaled grid.
      * Falls back cleanly to a snug document margin when the sheet fills the frame.
      */
+    private fun encodeSmallJpeg(bitmap: Bitmap): ByteArray? = runCatching {
+        val maxSide = 240
+        val scale = (maxSide.toFloat() / max(bitmap.width, bitmap.height).coerceAtLeast(1)).coerceAtMost(1f)
+        val w = (bitmap.width * scale).toInt().coerceAtLeast(1)
+        val h = (bitmap.height * scale).toInt().coerceAtLeast(1)
+        val scaled = if (w < bitmap.width || h < bitmap.height) Bitmap.createScaledBitmap(bitmap, w, h, true) else bitmap
+        val out = java.io.ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
+        if (scaled !== bitmap) scaled.recycle()
+        out.toByteArray()
+    }.getOrNull()
+
     fun detectDocumentBounds(bitmap: Bitmap): NormalizedCropRect {
+        if (PdfMonkCoreBridge.isNativeRustAvailable) {
+            val bytes = encodeSmallJpeg(bitmap)
+            if (bytes != null) {
+                val nativeBounds = PdfMonkCoreBridge.detectDocumentBoundsNative(bytes)
+                if (nativeBounds != null) return nativeBounds
+            }
+        }
         val sampleW = 120
         val ratio = bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)
         val sampleH = (sampleW * ratio).toInt().coerceIn(80, 180)
@@ -117,6 +136,13 @@ object DocumentEdgeDetector {
      * Scores below ~18f typically indicate motion blur or out-of-focus captures.
      */
     fun estimateBlurScore(bitmap: Bitmap): Float {
+        if (PdfMonkCoreBridge.isNativeRustAvailable) {
+            val bytes = encodeSmallJpeg(bitmap)
+            if (bytes != null) {
+                val nativeScore = PdfMonkCoreBridge.blurScoreNative(bytes)
+                if (nativeScore >= 0f) return nativeScore
+            }
+        }
         val sampleW = 96
         val ratio = bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)
         val sampleH = (sampleW * ratio).toInt().coerceIn(64, 144)

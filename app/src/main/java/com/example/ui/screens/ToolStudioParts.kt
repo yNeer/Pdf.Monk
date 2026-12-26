@@ -39,7 +39,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -330,7 +330,7 @@ fun PageOrganizerGrid(
                         itemsList[i] = cur.copy(rotationDegrees = (cur.rotationDegrees + 90) % 360)
                     }
                 },
-                leadingIcon = { Icon(Icons.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 label = { Text("Rotate All +90°") },
                 modifier = Modifier.testTag("organize_rotate_all_button")
             )
@@ -397,7 +397,7 @@ fun PageOrganizerGrid(
                                     itemsList[idx] = item.copy(rotationDegrees = (item.rotationDegrees + 90) % 360)
                                 }
                             ) {
-                                Icon(Icons.Rounded.RotateRight, contentDescription = "Rotate 90", modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotate 90", modifier = Modifier.size(18.dp))
                             }
                             IconButton(
                                 onClick = {

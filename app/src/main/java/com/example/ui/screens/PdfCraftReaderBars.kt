@@ -120,8 +120,8 @@ fun PdfCraftReaderTopBar(
     readingProgress: Float = 0f
 ) {
     val glass = LocalMonkGlass.current
-    val surfaceColor = if (glass.isDark) Color(0xFF1D1D1F) else glass.navIslandSurface.copy(alpha = 0.97f)
-    val contentColor = if (glass.isDark) Color(0xFFECECEE) else MaterialTheme.colorScheme.onSurface
+    val surfaceColor = if (glass.isDark) Color(0xFF1F1713) else glass.navIslandSurface.copy(alpha = 0.97f)
+    val contentColor = if (glass.isDark) Color(0xFFFFFBF8) else MaterialTheme.colorScheme.onSurface
     val animProgress by androidx.compose.animation.core.animateFloatAsState(
         targetValue = readingProgress.coerceIn(0f, 1f),
         label = "reading_progress"
@@ -279,8 +279,8 @@ fun PdfCraftBottomQuickBar(
     modifier: Modifier = Modifier
 ) {
     val glass = LocalMonkGlass.current
-    val surfaceColor = if (glass.isDark) Color(0xFF19191B) else glass.navIslandSurface.copy(alpha = 0.98f)
-    val contentColor = if (glass.isDark) Color(0xFFECECEE) else MaterialTheme.colorScheme.onSurface
+    val surfaceColor = if (glass.isDark) Color(0xFF1F1713) else glass.navIslandSurface.copy(alpha = 0.98f)
+    val contentColor = if (glass.isDark) Color(0xFFFFFBF8) else MaterialTheme.colorScheme.onSurface
     val mutedColor = contentColor.copy(alpha = 0.65f)
     var shortcutsExpanded by remember { mutableStateOf(true) }
     var exportMenuOpen by remember { mutableStateOf(false) }
@@ -515,10 +515,10 @@ private fun QuickShortcutChip(
 ) {
     val bg = when {
         active -> tint.copy(alpha = 0.22f)
-        surfaceDark -> Color(0xFF28282C)
+        surfaceDark -> Color(0xFF281D17)
         else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
     }
-    val fg = if (surfaceDark) Color(0xFFECECEE) else MaterialTheme.colorScheme.onSurface
+    val fg = if (surfaceDark) Color(0xFFFFFBF8) else MaterialTheme.colorScheme.onSurface
 
     Row(
         modifier = Modifier
@@ -652,27 +652,38 @@ fun PdfCraftMoreToolsSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val glass = LocalMonkGlass.current
-    val sheetBg = if (glass.isDark) Color(0xFF1D1D1F) else glass.navIslandSurface
-    val textColor = if (glass.isDark) Color(0xFFECECEE) else MaterialTheme.colorScheme.onSurface
+    val sheetBg = if (glass.isDark) Color(0xFF1F1713) else glass.navIslandSurface
+    val textColor = if (glass.isDark) Color(0xFFFFFBF8) else MaterialTheme.colorScheme.onSurface
+
+    val saffronFg = Color(0xFFFF7A33)
+    val saffronBg = Color(0xFF33251D)
+    val emeraldFg = Color(0xFF5AE6A2)
+    val emeraldBg = Color(0xFF1B3328)
+    val cobaltFg = Color(0xFF7CB8FF)
+    val cobaltBg = Color(0xFF1E2B3B)
+    val amberFg = Color(0xFFFFC157)
+    val amberBg = Color(0xFF362819)
 
     val tiles = remember(onOpenTool, onOpenPagesGrid, onOpenContents, onToggleReflow, onToggleReadAloud, onOpenFillSign, onOpenPrint, onCycleColorMode) {
         listOf(
-            MoreToolTile("Combine\nfiles", Icons.AutoMirrored.Rounded.CallMerge, Color(0xFF8C7AE6), Color(0xFF2E294E)) { onDismiss(); onOpenTool(PdfToolType.MERGE) },
-            MoreToolTile("Compress\nPDF", Icons.Rounded.Compress, Color(0xFF26A69A), Color(0xFF173D3B)) { onDismiss(); onOpenTool(PdfToolType.COMPRESS) },
-            MoreToolTile("Set\npassword", Icons.Rounded.Lock, Color(0xFF7E57C2), Color(0xFF2C2340)) { onDismiss(); onOpenTool(PdfToolType.PROTECT) },
-            MoreToolTile("Organize\npages", Icons.Rounded.GridView, Color(0xFF8BC34A), Color(0xFF2A381D)) { onDismiss(); onOpenTool(PdfToolType.ORGANIZE) },
-            MoreToolTile("Split\npages", Icons.Rounded.ContentCut, Color(0xFF42A5F5), Color(0xFF1B3147)) { onDismiss(); onOpenTool(PdfToolType.SPLIT) },
-            MoreToolTile("Recognize\ntext", Icons.Rounded.DocumentScanner, Color(0xFF66BB6A), Color(0xFF1E3A24)) { onDismiss(); onOpenTool(PdfToolType.OCR_SCAN) },
-            MoreToolTile("Create\nPDF", Icons.AutoMirrored.Rounded.NoteAdd, Color(0xFFEF5350), Color(0xFF442022)) { onDismiss(); onOpenTool(PdfToolType.CREATE_PDF) },
-            MoreToolTile("Text\nReflow", Icons.Rounded.TextFields, Color(0xFFFFB74D), Color(0xFF3E2F1A)) { onDismiss(); onToggleReflow() },
-            MoreToolTile("Scan\ndoc", Icons.Rounded.CameraAlt, Color(0xFF26C6DA), Color(0xFF143A40)) { onDismiss(); onOpenTool(PdfToolType.CAMERA_SCAN) },
-            MoreToolTile("Read\naloud", Icons.AutoMirrored.Rounded.VolumeUp, Color(0xFF5C85F2), Color(0xFF202B48)) { onDismiss(); onToggleReadAloud() },
-            MoreToolTile("Fill &\nSign", Icons.Rounded.Draw, Color(0xFFF95B0E), Color(0xFF452414)) { onDismiss(); onOpenFillSign() },
-            MoreToolTile("Form\nBuilder", Icons.Rounded.Edit, Color(0xFFEC407A), Color(0xFF421E2D)) { onDismiss(); onOpenTool(PdfToolType.FORMS_STUDIO) },
-            MoreToolTile("Watermark\nPDF", Icons.Rounded.WaterDrop, Color(0xFF29B6F6), Color(0xFF163442)) { onDismiss(); onOpenTool(PdfToolType.WATERMARK) },
-            MoreToolTile("Bookmarks\n& TOC", Icons.Rounded.BookmarkAdd, Color(0xFFBA68C8), Color(0xFF361F3B)) { onDismiss(); onOpenContents() },
-            MoreToolTile("Pages\ngrid", Icons.Rounded.AutoStories, Color(0xFFFFA726), Color(0xFF402B14)) { onDismiss(); onOpenPagesGrid() },
-            MoreToolTile("Print\nPDF", Icons.Rounded.Print, Color(0xFF90A4AE), Color(0xFF263036)) { onDismiss(); onOpenPrint() }
+            MoreToolTile("Combine\nfiles", Icons.AutoMirrored.Rounded.CallMerge, saffronFg, saffronBg) { onDismiss(); onOpenTool(PdfToolType.MERGE) },
+            MoreToolTile("Compress\nPDF", Icons.Rounded.Compress, emeraldFg, emeraldBg) { onDismiss(); onOpenTool(PdfToolType.COMPRESS) },
+            MoreToolTile("Crop\nPDF", Icons.Rounded.ContentCut, saffronFg, saffronBg) { onDismiss(); onOpenTool(PdfToolType.CROP_PDF) },
+            MoreToolTile("Verify\nSign", Icons.Rounded.Lock, emeraldFg, emeraldBg) { onDismiss(); onOpenTool(PdfToolType.VERIFY_SIGNATURE) },
+            MoreToolTile("Organize\npages", Icons.Rounded.GridView, amberFg, amberBg) { onDismiss(); onOpenTool(PdfToolType.ORGANIZE) },
+            MoreToolTile("Split\npages", Icons.Rounded.ContentCut, saffronFg, saffronBg) { onDismiss(); onOpenTool(PdfToolType.SPLIT) },
+            MoreToolTile("Recognize\ntext", Icons.Rounded.DocumentScanner, emeraldFg, emeraldBg) { onDismiss(); onOpenTool(PdfToolType.OCR_SCAN) },
+            MoreToolTile("Set\npassword", Icons.Rounded.Lock, amberFg, amberBg) { onDismiss(); onOpenTool(PdfToolType.PROTECT) },
+            MoreToolTile("Create\nPDF", Icons.AutoMirrored.Rounded.NoteAdd, saffronFg, saffronBg) { onDismiss(); onOpenTool(PdfToolType.CREATE_PDF) },
+            MoreToolTile("Text\nReflow", Icons.Rounded.TextFields, amberFg, amberBg) { onDismiss(); onToggleReflow() },
+            MoreToolTile("Scan\ndoc", Icons.Rounded.CameraAlt, saffronFg, saffronBg) { onDismiss(); onOpenTool(PdfToolType.CAMERA_SCAN) },
+            MoreToolTile("Read\naloud", Icons.AutoMirrored.Rounded.VolumeUp, cobaltFg, cobaltBg) { onDismiss(); onToggleReadAloud() },
+            MoreToolTile("Fill &\nSign", Icons.Rounded.Draw, saffronFg, saffronBg) { onDismiss(); onOpenFillSign() },
+            MoreToolTile("Form\nBuilder", Icons.Rounded.Edit, cobaltFg, cobaltBg) { onDismiss(); onOpenTool(PdfToolType.FORMS_STUDIO) },
+            MoreToolTile("Watermark\nPDF", Icons.Rounded.WaterDrop, cobaltFg, cobaltBg) { onDismiss(); onOpenTool(PdfToolType.WATERMARK) },
+            MoreToolTile("Bookmarks\n& TOC", Icons.Rounded.BookmarkAdd, amberFg, amberBg) { onDismiss(); onOpenContents() },
+            MoreToolTile("Pages\ngrid", Icons.Rounded.AutoStories, saffronFg, saffronBg) { onDismiss(); onOpenPagesGrid() },
+            MoreToolTile("Print\nPDF", Icons.Rounded.Print, Color(0xFFE6D2C5), Color(0xFF281D17)) { onDismiss(); onOpenPrint() }
         )
     }
 

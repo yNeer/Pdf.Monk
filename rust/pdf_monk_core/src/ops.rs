@@ -1115,6 +1115,186 @@ pub fn organize_pages_to_file(
     Ok(kids.len() as u32)
 }
 
+/// Pure-Rust PDF page cropper using normalized top-down fractions (`0.0..=1.0`).
+/// Pass `target_page_0based < 0` to crop all pages, or a 0-based page index for a single page.
+/// Returns the number of cropped pages.
+pub fn crop_pages_to_file(
+    input: &Path,
+    output: &Path,
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
+    target_page_0based: i32,
+) -> Result<u32, MonkCoreError> {
+    let l = left.clamp(0.0, 0.48);
+    let t = top.clamp(0.0, 0.48);
+    let r = right.clamp((l + 0.10).min(1.0), 1.0);
+    let b = bottom.clamp((t + 0.10).min(1.0), 1.0);
+
+    let mut doc = Document::load(input).map_err(|_| MonkCoreError::PdfParseError)?;
+    let pages = doc.get_pages();
+    let total = pages.len();
+    if total == 0 {
+        return Err(MonkCoreError::PdfParseError);
+    }
+
+    let num_val = |o: &Object| -> Option<f32> {
+        match o {
+            Object::Real(v) => Some(*v),
+            Object::Integer(v) => Some(*v as f32),
+            _ => None,
+        }
+    };
+
+    let mut cropped = 0u32;
+    for (idx0, (_page_num, page_id)) in pages.into_iter().enumerate() {
+        if target_page_0based >= 0 && idx0 != target_page_0based as usize {
+            continue;
+        }
+        let box_rect: [f32; 4] = doc
+            .get_object(page_id)
+            .ok()
+            .and_then(|o| o.as_dict().ok())
+            .and_then(|dict| {
+                dict.get(b"CropBox")
+                    .or_else(|_| dict.get(b"MediaBox"))
+                    .ok()
+                    .and_then(|o| o.as_array().ok())
+                    .and_then(|arr| {
+                        if arr.len() == 4 {
+                            Some([
+                                num_val(&arr[0]).unwrap_or(0.0),
+                                num_val(&arr[1]).unwrap_or(0.0),
+                                num_val(&arr[2]).unwrap_or(595.0),
+                                num_val(&arr[3]).unwrap_or(842.0),
+                            ])
+                        } else {
+                            None
+                        }
+                    })
+            })
+            .unwrap_or([0.0, 0.0, 595.0, 842.0]);
+
+        let x0_base = box_rect[0];
+        let y0_base = box_rect[1];
+        let x1_base = box_rect[2];
+        let y1_base = box_rect[3];
+        let w = (x1_base - x0_base).abs().max(1.0);
+        let h = (y1_base - y0_base).abs().max(1.0);
+
+        let new_x0 = x0_base + w * l;
+        let new_x1 = (x0_base + w * r).max(new_x0 + 10.0);
+        // PDF Y-axis runs bottom-up while UI crop fractions run top-down.
+        let new_y_top = y1_base - h * t;
+        let new_y_bot = (y1_base - h * b).min(new_y_top - 10.0);
+
+        if let Ok(dict) = doc.get_object_mut(page_id).and_then(|o| o.as_dict_mut()) {
+            dict.set(
+                "CropBox",
+                Object::Array(vec![
+                    Object::Real(new_x0),
+                    Object::Real(new_y_bot),
+                    Object::Real(new_x1),
+                    Object::Real(new_y_top),
+                ]),
+            );
+            cropped += 1;
+        }
+    }
+
+    save_doc_atomic(&mut doc, output)?;
+    Ok(cropped)
+}
+
+/// Pure-Rust two-stage retention cleanup for `/storage/emulated/0/PDF MONK`:
+/// 1. PDFs in `recent_dir` older than `recent_max_age_ms` (default 30d) move to `trash_dir`.
+/// 2. PDFs in `trash_dir` older than `trash_max_age_ms` (default 10d) are permanently deleted.
+/// Returns `(moved_to_trash, purged_from_trash)`.
+pub fn maintain_recent_and_trash(
+    recent_dir: &Path,
+    trash_dir: &Path,
+    now_ms: u64,
+    recent_max_age_ms: u64,
+    trash_max_age_ms: u64,
+) -> (u32, u32) {
+    let mut moved = 0u32;
+    let mut purged = 0u32;
+
+    let file_mtime_ms = |p: &Path| -> Option<u64> {
+        let m = fs::metadata(p).ok()?.modified().ok()?;
+        let dur = m.duration_since(std::time::UNIX_EPOCH).ok()?;
+        Some(dur.as_millis() as u64)
+    };
+
+    let is_pdf = |p: &Path| -> bool {
+        p.is_file()
+            && p.extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("pdf"))
+                .unwrap_or(false)
+    };
+
+    if recent_dir.is_dir() {
+        let _ = fs::create_dir_all(trash_dir);
+        let cutoff = now_ms.saturating_sub(recent_max_age_ms);
+        if let Ok(entries) = fs::read_dir(recent_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !is_pdf(&path) {
+                    continue;
+                }
+                if let Some(mtime) = file_mtime_ms(&path) {
+                    if mtime < cutoff {
+                        let file_name = path
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("expired.pdf");
+                        let mut dest = trash_dir.join(file_name);
+                        let mut idx = 1u32;
+                        while dest.exists() {
+                            let stem = Path::new(file_name)
+                                .file_stem()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or("expired");
+                            dest = trash_dir.join(format!("{stem}_{idx}.pdf"));
+                            idx += 1;
+                        }
+                        let ok = fs::rename(&path, &dest).is_ok()
+                            || (fs::copy(&path, &dest).is_ok() && fs::remove_file(&path).is_ok());
+                        if ok {
+                            if let Ok(f) = fs::OpenOptions::new().write(true).open(&dest) {
+                                let ts = std::time::UNIX_EPOCH + std::time::Duration::from_millis(now_ms);
+                                let _ = f.set_modified(ts);
+                            }
+                            moved += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if trash_dir.is_dir() {
+        let cutoff = now_ms.saturating_sub(trash_max_age_ms);
+        if let Ok(entries) = fs::read_dir(trash_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !is_pdf(&path) {
+                    continue;
+                }
+                if let Some(mtime) = file_mtime_ms(&path) {
+                    if mtime < cutoff && fs::remove_file(&path).is_ok() {
+                        purged += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    (moved, purged)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1267,6 +1447,27 @@ mod tests {
         assert!(org_texts[0].contains("Beta Page"));
         assert!(org_texts[1].contains("Alpha Page"));
         assert!(org_texts[2].contains("Alpha Page"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn crop_pages_updates_cropbox_correctly() {
+        let dir = std::env::temp_dir().join(format!("monk_crop_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("src.pdf");
+        let out = dir.join("cropped.pdf");
+        create_text_pdf_file("Crop", "Hello Crop", &src).unwrap();
+
+        let count = crop_pages_to_file(&src, &out, 0.10, 0.10, 0.90, 0.90, -1).unwrap();
+        assert_eq!(count, 1);
+
+        let doc = Document::load(&out).unwrap();
+        let (_, page_id) = doc.get_pages().into_iter().next().unwrap();
+        let dict = doc.get_object(page_id).unwrap().as_dict().unwrap();
+        let cb = dict.get(b"CropBox").unwrap().as_array().unwrap();
+        assert_eq!(cb.len(), 4);
 
         let _ = fs::remove_dir_all(&dir);
     }
