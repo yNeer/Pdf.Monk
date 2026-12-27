@@ -1,0 +1,4 @@
+• Interactive touch-screen Crop PDF tool with corner/edge drag handles and 0°–360° rotation (0°, 90°, 180°, 270°, 360° markers)
+• Play Store readiness: targetSdk 36, auto-incremented 0.1.xx versioning, and compliant app-scoped storage
+• Native Rust core upgrades for PDF cropping, edge detection, and folder retention
+• Performance, stability, and offline workflow improvements across all 30 PDF tools

@@ -1,0 +1,37 @@
+PDF Monk is a fast, 100% offline, open-source PDF toolkit powered by a native Rust core. Every document stays on your device — no cloud uploads, no ads, no subscriptions, and no watermarks.
+
+CORE CAPABILITIES
+• 30 dedicated PDF tools built for everyday and office workflows
+• Native Rust processing engine for fast, reliable on-device execution
+• Works completely offline with zero tracking or telemetry
+• Organized local vault with Important, Document, Work, Recent (30 days), and Trash (10 days) folders
+
+READ, ANNOTATE & EDIT
+• Read PDFs with search, bookmarks, text selection, and double-tap/pinch zoom
+• Draw annotations, highlight, add editable text, sign, and stamp QR codes
+• Fill and build interactive AcroForm fields
+• Redact sensitive content permanently
+• Add watermarks, headers, footers, page numbers, and TOC bookmarks
+
+ORGANIZE & TRANSFORM
+• Merge multiple PDFs and split by page range or count
+• Reorder, duplicate, rotate, and delete pages
+• Touch crop with auto edge detection and 0°–360° rotation
+• Resize pages, N-Up grids, booklets, and posters
+• Color modes (grayscale, invert, high contrast) and flatten PDFs
+
+SCAN, CREATE & CONVERT
+• Camera document scanner with auto/manual/no crop and multi-page capture
+• On-device OCR text extraction from scanned PDFs
+• Word & Canvas document studio with bold, italic, underline, lists, tables, and image inserts
+• Convert Images to PDF, PDF to Images, Docs to PDF, PDF to Docs, Photo Collage, and Image Converter
+
+SECURITY & VERIFICATION
+• AES-128 password protection and PDF unlocking
+• Digital signature verification (PKCS#7/CMS)
+• Visual PDF comparison (diff)
+• Metadata viewer and editor
+• PDF compression with selectable quality levels
+
+100% Free Forever · Open Source · 100% Offline
+Source code & releases: https://github.com/yNeer/Pdf.Monk

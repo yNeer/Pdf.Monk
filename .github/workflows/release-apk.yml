@@ -269,15 +269,56 @@ jobs:
           find release-assets -type f \( -name '*.apk' -o -name '*.aab' -o -name '*.txt' \) -print0 \
             | xargs -0 -P 4 -I {} gh release upload "$TAG" "{}" --clobber
 
-      - name: Upload signed AAB to Google Play (Internal track, optional)
+      - name: Prepare Google Play release notes
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.stage.outputs.has_signed == 'true' && steps.signing.outputs.play_enabled == 'true'
+        env:
+          VER: ${{ steps.meta.outputs.version_name }}
+          RUN_NUM: ${{ steps.meta.outputs.run_number }}
+          SHA: ${{ steps.meta.outputs.short_sha }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          mkdir -p whatsnew fastlane/metadata/android/en-US/changelogs
+          SUBJECT=$(printf '%s' "$COMMIT_MSG" | head -n 1 | cut -c1-220)
+          if [ -z "$SUBJECT" ]; then
+            SUBJECT="Performance, stability, and feature updates"
+          fi
+          NOTES=$(printf 'PDF Monk v%s (Build %s · %s)\n• %s\n• 30 offline PDF tools powered by native Rust core\n• 100%% free, open source, zero ads, zero cloud' "$VER" "$RUN_NUM" "$SHA" "$SUBJECT" | cut -c1-495)
+          printf '%s\n' "$NOTES" > whatsnew/whatsnew-en-US
+          printf '%s\n' "$NOTES" > fastlane/metadata/android/en-US/changelogs/default.txt
+
+      - name: Upload signed AAB to Google Play
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.stage.outputs.has_signed == 'true' && steps.signing.outputs.play_enabled == 'true'
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: it.applabs.pdf.monk
           releaseFiles: release-assets/PDF-Monk-${{ steps.meta.outputs.release_tag }}-release.aab
-          track: internal
+          track: ${{ vars.PLAY_TRACK || 'internal' }}
           status: completed
+          whatsNewDirectory: whatsnew/
+
+      - name: Sync Play Store listing, icon, feature graphic & all 20 screenshots
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.stage.outputs.has_signed == 'true' && steps.signing.outputs.play_enabled == 'true'
+        continue-on-error: true
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_TRACK: ${{ vars.PLAY_TRACK || 'internal' }}
+        run: |
+          SA_FILE="${{ runner.temp }}/play-sa.json"
+          printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "$SA_FILE"
+          gem install fastlane --no-document
+          fastlane supply \
+            --package_name it.applabs.pdf.monk \
+            --json_key "$SA_FILE" \
+            --metadata_path fastlane/metadata/android \
+            --track "$PLAY_TRACK" \
+            --skip_upload_apk true \
+            --skip_upload_aab true \
+            --skip_upload_changelogs false \
+            --skip_upload_metadata false \
+            --skip_upload_images false \
+            --skip_upload_screenshots false
+          rm -f "$SA_FILE"
 
       - name: Post release update to Telegram channel (@PDFmonk)
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.signing.outputs.tg_enabled == 'true'
