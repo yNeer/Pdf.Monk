@@ -287,18 +287,20 @@ jobs:
           printf '%s\n' "$NOTES" > fastlane/metadata/android/en-US/changelogs/default.txt
 
       - name: Upload signed AAB to Google Play
+        id: play_upload
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.stage.outputs.has_signed == 'true' && steps.signing.outputs.play_enabled == 'true'
+        continue-on-error: true
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: it.applabs.pdf.monk
           releaseFiles: release-assets/PDF-Monk-${{ steps.meta.outputs.release_tag }}-release.aab
-          track: ${{ vars.PLAY_TRACK || 'internal' }}
+          tracks: ${{ vars.PLAY_TRACK || 'internal' }}
           status: completed
           whatsNewDirectory: whatsnew/
 
       - name: Sync Play Store listing, icon, feature graphic & all 20 screenshots
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.stage.outputs.has_signed == 'true' && steps.signing.outputs.play_enabled == 'true'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.stage.outputs.has_signed == 'true' && steps.signing.outputs.play_enabled == 'true' && steps.play_upload.outcome == 'success'
         continue-on-error: true
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
