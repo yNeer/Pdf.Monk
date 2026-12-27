@@ -288,14 +288,14 @@ fun PdfCraftBottomQuickBar(
 
     Surface(
         color = surfaceColor,
-        shadowElevation = 14.dp,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shadowElevation = 18.dp,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         modifier = modifier
             .fillMaxWidth()
             .border(
-                width = 0.6.dp,
-                color = contentColor.copy(alpha = 0.10f),
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                width = 0.8.dp,
+                color = glass.glassBorder.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
             )
     ) {
         Column(

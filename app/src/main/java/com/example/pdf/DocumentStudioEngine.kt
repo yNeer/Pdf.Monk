@@ -113,7 +113,8 @@ enum class StudioTemplateKind(val label: String, val defaultFileName: String) {
     INVOICE("Invoice / Quote", "Invoice_Sheet"),
     NOTICE_FLYER("Notice / Flyer", "Official_Notice_Flyer"),
     RESUME_CARD("Bio / Profile", "Profile_Summary_Sheet"),
-    BLANK("Blank Page", "New_Monk_Document")
+    BLANK("Blank Starter", "New_Monk_Document"),
+    PURE_BLANK("Pure White Page", "Blank_White_Page")
 }
 
 object DocumentStudioTemplates {
@@ -477,6 +478,8 @@ object DocumentStudioTemplates {
                     fontSizePt = 12f
                 )
             )
+
+            StudioTemplateKind.PURE_BLANK -> emptyList()
         }
     }
 }

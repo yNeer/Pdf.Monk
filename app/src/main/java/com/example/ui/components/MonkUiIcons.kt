@@ -421,4 +421,154 @@ object MonkUiIcons {
             }
         }.build()
     }
+
+    val CropCorners: ImageVector by lazy {
+        ImageVector.Builder("MonkCropCorners", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = Ink,
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Top-left & bottom-right L brackets
+                moveTo(3.5f, 7.5f); lineTo(16.5f, 7.5f); lineTo(16.5f, 20.5f)
+                moveTo(7.5f, 3.5f); lineTo(7.5f, 16.5f); lineTo(20.5f, 16.5f)
+            }
+            path(fill = Ink, pathFillType = PathFillType.NonZero) {
+                moveTo(13.2f, 12f)
+                arcTo(1.2f, 1.2f, 0f, true, true, 10.8f, 12f)
+                arcTo(1.2f, 1.2f, 0f, true, true, 13.2f, 12f)
+                close()
+            }
+        }.build()
+    }
+
+    val VerifiedShield: ImageVector by lazy {
+        ImageVector.Builder("MonkVerifiedShield", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = Ink,
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 3.2f)
+                lineTo(19f, 6.2f)
+                lineTo(19f, 11.6f)
+                quadTo(19f, 17.5f, 12f, 20.8f)
+                quadTo(5f, 17.5f, 5f, 11.6f)
+                lineTo(5f, 6.2f)
+                close()
+                // Calm checkmark
+                moveTo(8.8f, 12.2f)
+                lineTo(11f, 14.4f)
+                lineTo(15.4f, 9.8f)
+            }
+        }.build()
+    }
+
+    val MergeScrolls: ImageVector by lazy {
+        ImageVector.Builder("MonkMergeScrolls", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = Ink,
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Back sheet
+                moveTo(8f, 4f)
+                lineTo(17.5f, 4f)
+                quadTo(19.5f, 4f, 19.5f, 6f)
+                lineTo(19.5f, 15.5f)
+                // Front sheet
+                moveTo(4.5f, 9f)
+                quadTo(4.5f, 7.5f, 6f, 7.5f)
+                lineTo(14.5f, 7.5f)
+                quadTo(16f, 7.5f, 16f, 9f)
+                lineTo(16f, 18.5f)
+                quadTo(16f, 20f, 14.5f, 20f)
+                lineTo(6f, 20f)
+                quadTo(4.5f, 20f, 4.5f, 18.5f)
+                close()
+                // Plus emblem
+                moveTo(10.2f, 11.6f); lineTo(10.2f, 15.9f)
+                moveTo(8.1f, 13.75f); lineTo(12.3f, 13.75f)
+            }
+        }.build()
+    }
+
+    val SplitBlade: ImageVector by lazy {
+        ImageVector.Builder("MonkSplitBlade", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = Ink,
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Left half page
+                moveTo(9.5f, 5f)
+                lineTo(5.5f, 5f)
+                quadTo(4f, 5f, 4f, 6.5f)
+                lineTo(4f, 17.5f)
+                quadTo(4f, 19f, 5.5f, 19f)
+                lineTo(9.5f, 19f)
+                // Right half page
+                moveTo(14.5f, 5f)
+                lineTo(18.5f, 5f)
+                quadTo(20f, 5f, 20f, 6.5f)
+                lineTo(20f, 17.5f)
+                quadTo(20f, 19f, 18.5f, 19f)
+                lineTo(14.5f, 19f)
+                // Center dashed split line
+                moveTo(12f, 3.5f); lineTo(12f, 7f)
+                moveTo(12f, 10.2f); lineTo(12f, 13.8f)
+                moveTo(12f, 17f); lineTo(12f, 20.5f)
+            }
+        }.build()
+    }
+
+    val CameraLens: ImageVector by lazy {
+        ImageVector.Builder("MonkCameraLens", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = Ink,
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Viewfinder corners
+                moveTo(4f, 8.5f); lineTo(4f, 6f); quadTo(4f, 4f, 6f, 4f); lineTo(8.5f, 4f)
+                moveTo(15.5f, 4f); lineTo(18f, 4f); quadTo(20f, 4f, 20f, 6f); lineTo(20f, 8.5f)
+                moveTo(4f, 15.5f); lineTo(4f, 18f); quadTo(4f, 20f, 6f, 20f); lineTo(8.5f, 20f)
+                moveTo(15.5f, 20f); lineTo(18f, 20f); quadTo(20f, 20f, 20f, 18f); lineTo(20f, 15.5f)
+                // Center aperture circle
+                moveTo(15.5f, 12f)
+                arcTo(3.5f, 3.5f, 0f, true, true, 8.5f, 12f)
+                arcTo(3.5f, 3.5f, 0f, true, true, 15.5f, 12f)
+            }
+        }.build()
+    }
+
+    val PurePage: ImageVector by lazy {
+        ImageVector.Builder("MonkPurePage", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = Ink,
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.5f, 3.5f)
+                lineTo(14f, 3.5f)
+                lineTo(18.5f, 8f)
+                lineTo(18.5f, 19f)
+                quadTo(18.5f, 20.5f, 17f, 20.5f)
+                lineTo(7f, 20.5f)
+                quadTo(5.5f, 20.5f, 5.5f, 19f)
+                lineTo(5.5f, 5f)
+                quadTo(5.5f, 3.5f, 6.5f, 3.5f)
+                close()
+                moveTo(14f, 3.5f)
+                lineTo(14f, 8f)
+                lineTo(18.5f, 8f)
+            }
+        }.build()
+    }
 }

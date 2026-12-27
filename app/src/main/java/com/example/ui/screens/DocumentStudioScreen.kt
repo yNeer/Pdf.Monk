@@ -272,8 +272,34 @@ fun DocumentStudioScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Quick Letter & Flyer Layouts", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                MonkTagBadge(text = "${elements.size} Layers")
+                                Text("Layouts & Paper", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .clickable {
+                                                activeTemplate = StudioTemplateKind.PURE_BLANK
+                                                docTitle = StudioTemplateKind.PURE_BLANK.defaultFileName
+                                                paperStyle = StudioPaperStyle.CLASSIC_WHITE
+                                                elements.clear()
+                                                selectedElementId = null
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                            .testTag("studio_clear_blank_white")
+                                    ) {
+                                        Text(
+                                            "Clear Blank",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    MonkTagBadge(text = if (elements.isEmpty()) "Pure White" else "${elements.size} Layers")
+                                }
                             }
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(StudioTemplateKind.entries) { tpl ->
@@ -282,6 +308,9 @@ fun DocumentStudioScreen(
                                         onClick = {
                                             activeTemplate = tpl
                                             docTitle = tpl.defaultFileName
+                                            if (tpl == StudioTemplateKind.PURE_BLANK) {
+                                                paperStyle = StudioPaperStyle.CLASSIC_WHITE
+                                            }
                                             elements.clear()
                                             elements.addAll(DocumentStudioTemplates.buildTemplate(tpl, allocateId()))
                                             nextId += 30L
@@ -308,7 +337,11 @@ fun DocumentStudioScreen(
                                     FilterChip(
                                         selected = pageSize == sz,
                                         onClick = { pageSize = sz },
-                                        label = { Text(sz.label) }
+                                        label = { Text(sz.label) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MonkOrangePrimary,
+                                            selectedLabelColor = Color.White
+                                        )
                                     )
                                 }
                                 items(StudioPaperStyle.entries) { style ->
@@ -324,7 +357,11 @@ fun DocumentStudioScreen(
                                                     .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
                                             )
                                         },
-                                        label = { Text(style.label) }
+                                        label = { Text(style.label) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MonkOrangePrimary,
+                                            selectedLabelColor = Color.White
+                                        )
                                     )
                                 }
                             }

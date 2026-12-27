@@ -25,7 +25,20 @@ enum class MonkRole {
     STUDIO_DESIGNER,
     REDACT_CENSOR,
     COMPARE_DIFF,
-    QR_CREATOR
+    QR_CREATOR,
+    CROP_TRIMMER,
+    RESIZE_SCALER,
+    BOOKLET_FOLDER,
+    WATERMARK_STAMPER,
+    NUMBER_COUNTER,
+    BOOKMARK_RIBBON,
+    FORM_BUILDER,
+    IMG_TO_PDF,
+    PDF_TO_IMG,
+    DOC_TO_PDF,
+    PDF_TO_DOC,
+    IMG_CONVERTER,
+    PDF_AUTHOR
 }
 
 enum class PdfToolType(
@@ -66,7 +79,7 @@ enum class PdfToolType(
         shortTitle = "Resize / N-Up",
         subtitle = "Convert to A4, Letter, custom size or 2-up / 4-up sheets",
         category = ToolCategory.ORGANIZE_PAGES,
-        monkRole = MonkRole.ORGANIZE_ARCHITECT,
+        monkRole = MonkRole.RESIZE_SCALER,
         badge = "N-Up"
     ),
     BOOKLET_POSTER(
@@ -74,7 +87,7 @@ enum class PdfToolType(
         shortTitle = "Booklet",
         subtitle = "Create folded saddle-stitch booklets or 2x2 poster tile prints",
         category = ToolCategory.ORGANIZE_PAGES,
-        monkRole = MonkRole.SPLIT_CHOP,
+        monkRole = MonkRole.BOOKLET_FOLDER,
         badge = "Impose"
     ),
     CROP_PDF(
@@ -82,7 +95,7 @@ enum class PdfToolType(
         shortTitle = "Crop PDF",
         subtitle = "Auto-detect margins or manually trim edges on one or all pages",
         category = ToolCategory.ORGANIZE_PAGES,
-        monkRole = MonkRole.ORGANIZE_ARCHITECT,
+        monkRole = MonkRole.CROP_TRIMMER,
         badge = "Auto/Manual"
     ),
 
@@ -100,7 +113,7 @@ enum class PdfToolType(
         shortTitle = "Watermark",
         subtitle = "Overlay angled translucent text stamps with custom opacity",
         category = ToolCategory.EDIT_REDACT,
-        monkRole = MonkRole.SIGN_SCRIBE,
+        monkRole = MonkRole.WATERMARK_STAMPER,
         badge = "Stamp"
     ),
     PAGE_NUMBERS(
@@ -108,7 +121,7 @@ enum class PdfToolType(
         shortTitle = "Numbering",
         subtitle = "Stamp Page X of Y and custom header/footer across pages",
         category = ToolCategory.EDIT_REDACT,
-        monkRole = MonkRole.ORGANIZE_ARCHITECT,
+        monkRole = MonkRole.NUMBER_COUNTER,
         badge = "Layout"
     ),
     BOOKMARKS_TOC(
@@ -116,7 +129,7 @@ enum class PdfToolType(
         shortTitle = "Bookmarks",
         subtitle = "Generate PDF outline bookmarks and an optional Table of Contents page",
         category = ToolCategory.EDIT_REDACT,
-        monkRole = MonkRole.ORGANIZE_ARCHITECT,
+        monkRole = MonkRole.BOOKMARK_RIBBON,
         badge = "Outline"
     ),
 
@@ -134,7 +147,7 @@ enum class PdfToolType(
         shortTitle = "PDF Forms",
         subtitle = "Fill or flatten existing fields and add text, checkbox or date fields",
         category = ToolCategory.SIGN_FORMS,
-        monkRole = MonkRole.SIGN_SCRIBE,
+        monkRole = MonkRole.FORM_BUILDER,
         badge = "Fillable"
     ),
 
@@ -144,7 +157,7 @@ enum class PdfToolType(
         shortTitle = "Img -> PDF",
         subtitle = "JPG, PNG, WebP to PDF with margin, orientation & scan filters",
         category = ToolCategory.CONVERT,
-        monkRole = MonkRole.CONVERT_JUGGLER,
+        monkRole = MonkRole.IMG_TO_PDF,
         badge = "Scanner"
     ),
     PDF_TO_IMAGES(
@@ -152,7 +165,7 @@ enum class PdfToolType(
         shortTitle = "PDF -> Img",
         subtitle = "Render PNG or JPG pages with DPI control & grayscale toggle",
         category = ToolCategory.CONVERT,
-        monkRole = MonkRole.CONVERT_JUGGLER,
+        monkRole = MonkRole.PDF_TO_IMG,
         badge = "PNG/JPG"
     ),
     DOC_TO_PDF(
@@ -160,7 +173,7 @@ enum class PdfToolType(
         shortTitle = "Doc -> PDF",
         subtitle = "Convert DOCX, ODT, EPUB, Markdown, HTML, CSV, JSON, TXT",
         category = ToolCategory.CONVERT,
-        monkRole = MonkRole.CONVERT_JUGGLER,
+        monkRole = MonkRole.DOC_TO_PDF,
         badge = "8 Formats"
     ),
     PDF_TO_DOCS(
@@ -168,7 +181,7 @@ enum class PdfToolType(
         shortTitle = "PDF -> Text",
         subtitle = "Export PDF content to DOCX, Markdown, HTML, TXT, CSV, or JSON",
         category = ToolCategory.CONVERT,
-        monkRole = MonkRole.CONVERT_JUGGLER,
+        monkRole = MonkRole.PDF_TO_DOC,
         badge = "6 Formats"
     ),
     IMAGE_CONVERTER(
@@ -176,7 +189,7 @@ enum class PdfToolType(
         shortTitle = "Img Convert",
         subtitle = "Batch convert JPG, PNG, and WebP images offline with quality slider",
         category = ToolCategory.CONVERT,
-        monkRole = MonkRole.CONVERT_JUGGLER,
+        monkRole = MonkRole.IMG_CONVERTER,
         badge = "PNG/WebP"
     ),
 
@@ -202,7 +215,7 @@ enum class PdfToolType(
         shortTitle = "Create PDF",
         subtitle = "Author styled PDFs from templates or rich Markdown offline",
         category = ToolCategory.CREATE_DESIGN,
-        monkRole = MonkRole.SIGN_SCRIBE,
+        monkRole = MonkRole.PDF_AUTHOR,
         badge = "Markdown"
     ),
     PHOTO_COLLAGE(

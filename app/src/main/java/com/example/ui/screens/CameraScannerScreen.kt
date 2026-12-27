@@ -392,15 +392,22 @@ fun CameraScannerScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = {
-                            pendingRawBitmap = null
-                            stage = ScannerStage.CAMERA
-                        }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Retake", tint = Color.White)
+                        IconButton(
+                            onClick = {
+                                pendingRawBitmap = null
+                                stage = ScannerStage.CAMERA
+                            },
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Retake", tint = Color.White, modifier = Modifier.size(20.dp))
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("Adjust Borders", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -408,15 +415,23 @@ fun CameraScannerScreen(
                             Text(
                                 text = if (isBlurry) "Slightly blurry · Consider retaking" else "Sharp focus detected",
                                 color = if (isBlurry) Color(0xFFFFB74D) else SuccessEmeraldDark,
-                                style = MaterialTheme.typography.labelSmall
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium
                             )
                         }
-                        IconButton(onClick = {
-                            val rotated = rotateBitmap90(rawBmp)
-                            pendingRawBitmap = rotated
-                            pendingCropRect = DocumentEdgeDetector.detectDocumentBounds(rotated)
-                        }) {
-                            Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotate 90°", tint = Color.White)
+                        IconButton(
+                            onClick = {
+                                val rotated = rotateBitmap90(rawBmp)
+                                pendingRawBitmap = rotated
+                                pendingCropRect = DocumentEdgeDetector.detectDocumentBounds(rotated)
+                            },
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotate 90°", tint = Color.White, modifier = Modifier.size(20.dp))
                         }
                     }
 

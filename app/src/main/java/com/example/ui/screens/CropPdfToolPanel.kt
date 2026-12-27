@@ -163,6 +163,9 @@ fun CropPdfToolPanel(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val frameWPct = ((cropRect.right - cropRect.left) * 100).roundToInt()
+                    val frameHPct = ((cropRect.bottom - cropRect.top) * 100).roundToInt()
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -173,12 +176,18 @@ fun CropPdfToolPanel(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(Icons.Rounded.Crop, contentDescription = null, tint = MonkOrangePrimary, modifier = Modifier.size(18.dp))
-                            Text("Crop Mode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Crop & Rotate", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
-                        MonkTagBadge(
-                            text = if (cropModeIndex == 0) "Auto Detect" else "Touch Crop",
-                            accent = MonkOrangePrimary
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            MonkTagBadge(text = "${frameWPct}% × ${frameHPct}%", accent = SuccessEmerald)
+                            MonkTagBadge(
+                                text = if (cropModeIndex == 0) "Auto Detect" else "Touch Crop",
+                                accent = MonkOrangePrimary
+                            )
+                        }
                     }
 
                     MonkSegmentedSwitch(
@@ -214,7 +223,7 @@ fun CropPdfToolPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(rawAspect)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(Color(0xFF1F1713)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -353,11 +362,27 @@ fun CropPdfToolPanel(
                         }
                     }
 
-                    Text(
-                        "Drag corners, edges, or inside the frame to adjust crop",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Drag corners, edges, or inside frame",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "Reset Frame",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MonkOrangePrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { cropRect = NormalizedCropRect(0f, 0f, 1f, 1f) }
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
 
                     // Page navigation
                     if (totalPages > 1) {

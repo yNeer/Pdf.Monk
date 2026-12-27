@@ -59,8 +59,8 @@ import com.example.ui.theme.WarningAmber
 object PdfToolIcons {
 
     fun forTool(tool: PdfToolType): ImageVector = when (tool) {
-        PdfToolType.MERGE -> Icons.AutoMirrored.Rounded.MergeType
-        PdfToolType.SPLIT -> Icons.Rounded.ContentCut
+        PdfToolType.MERGE -> MonkUiIcons.MergeScrolls
+        PdfToolType.SPLIT -> MonkUiIcons.SplitBlade
         PdfToolType.ORGANIZE -> Icons.AutoMirrored.Rounded.ViewQuilt
         PdfToolType.RESIZE_NUP -> Icons.Rounded.AspectRatio
         PdfToolType.BOOKLET_POSTER -> Icons.AutoMirrored.Rounded.MenuBook
@@ -68,16 +68,16 @@ object PdfToolIcons {
         PdfToolType.WATERMARK -> Icons.Rounded.WaterDrop
         PdfToolType.PAGE_NUMBERS -> Icons.Rounded.FormatListNumbered
         PdfToolType.BOOKMARKS_TOC -> Icons.Rounded.BookmarkAdd
-        PdfToolType.SIGN -> Icons.Rounded.Draw
+        PdfToolType.SIGN -> MonkUiIcons.CalligraphyNib
         PdfToolType.FORMS_STUDIO -> Icons.Rounded.DynamicForm
         PdfToolType.IMAGES_TO_PDF -> Icons.Rounded.PhotoLibrary
         PdfToolType.PDF_TO_IMAGES -> Icons.Rounded.Collections
         PdfToolType.DOC_TO_PDF -> Icons.Rounded.Description
         PdfToolType.PDF_TO_DOCS -> Icons.AutoMirrored.Rounded.TextSnippet
         PdfToolType.IMAGE_CONVERTER -> Icons.Rounded.Image
-        PdfToolType.CAMERA_SCAN -> Icons.Rounded.CameraAlt
+        PdfToolType.CAMERA_SCAN -> MonkUiIcons.CameraLens
         PdfToolType.LETTER_STUDIO -> Icons.Rounded.EditNote
-        PdfToolType.CREATE_PDF -> Icons.Rounded.Code
+        PdfToolType.CREATE_PDF -> MonkUiIcons.PurePage
         PdfToolType.PHOTO_COLLAGE -> Icons.Rounded.GridOn
         PdfToolType.QR_STAMP -> Icons.Rounded.QrCode2
         PdfToolType.COMPRESS -> Icons.Rounded.Compress
@@ -87,16 +87,16 @@ object PdfToolIcons {
         PdfToolType.UNLOCK -> Icons.Rounded.LockOpen
         PdfToolType.METADATA -> Icons.Rounded.Info
         PdfToolType.COMPARE -> Icons.AutoMirrored.Rounded.CompareArrows
-        PdfToolType.VERIFY_SIGNATURE -> Icons.Rounded.Verified
-        PdfToolType.CROP_PDF -> Icons.Rounded.Crop
+        PdfToolType.VERIFY_SIGNATURE -> MonkUiIcons.VerifiedShield
+        PdfToolType.CROP_PDF -> MonkUiIcons.CropCorners
     }
 
     fun forCategory(category: ToolCategory): ImageVector = when (category) {
         ToolCategory.ORGANIZE_PAGES -> MonkUiIcons.PdfScroll
-        ToolCategory.EDIT_REDACT -> Icons.Rounded.EditNote
-        ToolCategory.SIGN_FORMS -> MonkUiIcons.CalligraphyNib
+        ToolCategory.EDIT_REDACT -> MonkUiIcons.CalligraphyNib
+        ToolCategory.SIGN_FORMS -> MonkUiIcons.VerifiedShield
         ToolCategory.CONVERT -> Icons.Rounded.SwapHoriz
-        ToolCategory.CREATE_DESIGN -> Icons.Rounded.Brush
+        ToolCategory.CREATE_DESIGN -> MonkUiIcons.LotusTools
         ToolCategory.OCR_OPTIMIZE -> Icons.Rounded.Tune
         ToolCategory.SECURITY_COMPARE -> MonkUiIcons.TempleLock
     }

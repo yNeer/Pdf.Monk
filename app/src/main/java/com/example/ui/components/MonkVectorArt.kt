@@ -50,6 +50,19 @@ fun PlayfulBabyMonkVector(
         MonkRole.REDACT_CENSOR -> R.drawable.monk_vec_redact
         MonkRole.COMPARE_DIFF -> R.drawable.monk_vec_compare
         MonkRole.QR_CREATOR -> R.drawable.monk_vec_qr
+        MonkRole.CROP_TRIMMER -> R.drawable.monk_vec_crop
+        MonkRole.RESIZE_SCALER -> R.drawable.monk_vec_resize
+        MonkRole.BOOKLET_FOLDER -> R.drawable.monk_vec_booklet
+        MonkRole.WATERMARK_STAMPER -> R.drawable.monk_vec_watermark
+        MonkRole.NUMBER_COUNTER -> R.drawable.monk_vec_numbers
+        MonkRole.BOOKMARK_RIBBON -> R.drawable.monk_vec_bookmarks
+        MonkRole.FORM_BUILDER -> R.drawable.monk_vec_forms
+        MonkRole.IMG_TO_PDF -> R.drawable.monk_vec_img_to_pdf
+        MonkRole.PDF_TO_IMG -> R.drawable.monk_vec_pdf_to_img
+        MonkRole.DOC_TO_PDF -> R.drawable.monk_vec_doc_to_pdf
+        MonkRole.PDF_TO_DOC -> R.drawable.monk_vec_pdf_to_doc
+        MonkRole.IMG_CONVERTER -> R.drawable.monk_vec_img_convert
+        MonkRole.PDF_AUTHOR -> R.drawable.monk_vec_create_pdf
     }
 
     val transition = rememberInfiniteTransition(label = "monk_float")
