@@ -292,6 +292,7 @@ jobs:
           SHA: ${{ steps.meta.outputs.short_sha }}
           HAS_SIGNED: ${{ steps.stage.outputs.has_signed }}
           REPO: ${{ github.repository }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           if [ "$HAS_SIGNED" = "true" ]; then
             BUILD_TYPE="Signed Release (R8-shrunk)"
@@ -307,49 +308,56 @@ jobs:
           ARM64_URL="https://github.com/${REPO}/releases/download/${TAG}/${ARM64_NAME}"
           UNIV_URL="https://github.com/${REPO}/releases/download/${TAG}/${UNIV_NAME}"
           SHA_URL="https://github.com/${REPO}/releases/download/${TAG}/PDF-Monk-${TAG}-sha256.txt"
+          ISSUES_URL="https://github.com/${REPO}/issues"
 
-          CAPTION=$(printf '%s\n%s\n%s\n\n%s' \
-            "<b>PDF Monk v${VER}</b> (Build ${RUN_NUM} · <code>${SHA}</code>)" \
-            "versionCode: <code>${CODE}</code> · ${BUILD_TYPE}" \
-            "Offline-first Android PDF toolkit · Rust native core" \
-            "<b>Recommended:</b> <code>arm64-v8a</code> APK for modern Android phones.")
+          # Escape HTML entities from commit subject line and trim length
+          RAW_SUBJECT=$(printf '%s' "${COMMIT_MSG}" | head -n 1 | cut -c1-180)
+          SAFE_SUBJECT=$(printf '%s' "$RAW_SUBJECT" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')
+          if [ -z "$SAFE_SUBJECT" ]; then
+            SAFE_SUBJECT="Performance, stability, and feature updates"
+          fi
+
+          PHOTO_CAPTION=$(printf '%s\n%s\n\n%s\n• %s\n\n%s\n%s\n\n%s' \
+            "<b>PDF MONK UPDATE — v${VER}</b>" \
+            "Build ${RUN_NUM} · <code>${SHA}</code> · versionCode <code>${CODE}</code>" \
+            "<b>What's New:</b>" \
+            "${SAFE_SUBJECT}" \
+            "<b>About PDF Monk:</b>" \
+            "30 offline PDF tools powered by a native Rust core — read, scan, auto/manual crop, sign, verify digital signatures, merge, split, compress, OCR, redact, convert, and edit. 100% Free · Open Source · Zero Ads · Zero Cloud." \
+            "<b>Build:</b> ${BUILD_TYPE} · Report bugs in our group with <code>/bug</code>.")
 
           REPLY_MARKUP=$(jq -cn \
             --arg rel "$REL_URL" \
             --arg arm64 "$ARM64_URL" \
             --arg univ "$UNIV_URL" \
             --arg sha "$SHA_URL" \
-            '{inline_keyboard: [[{text:"Release Page",url:$rel},{text:"arm64-v8a APK",url:$arm64}],[{text:"Universal APK",url:$univ},{text:"SHA-256",url:$sha}]]}')
+            --arg issues "$ISSUES_URL" \
+            '{inline_keyboard: [[{text:"Release Page",url:$rel},{text:"arm64-v8a APK",url:$arm64}],[{text:"Universal APK",url:$univ},{text:"SHA-256",url:$sha}],[{text:"Report Bug / Issues",url:$issues}]]}')
 
-          ARM64_PATH="release-assets/${ARM64_NAME}"
-          MAX_TG_BYTES=52428800
-          SENT="false"
-
-          if [ -f "$ARM64_PATH" ]; then
-            FILE_SIZE=$(wc -c < "$ARM64_PATH")
-            if [ "$FILE_SIZE" -le "$MAX_TG_BYTES" ]; then
-              RESP=$(curl -sS --max-time 120 -X POST \
-                "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
-                --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
-                -F "document=@${ARM64_PATH}" \
-                --form-string "caption=${CAPTION}" \
-                --form-string "parse_mode=HTML" \
-                --form-string "reply_markup=${REPLY_MARKUP}")
-              OK=$(echo "$RESP" | jq -r '.ok // false')
-              if [ "$OK" = "true" ]; then
-                echo "Telegram sendDocument succeeded for ${ARM64_NAME}"
-                SENT="true"
-              else
-                echo "::warning::Telegram sendDocument failed: $(echo "$RESP" | jq -c '{error_code, description}')"
-              fi
+          BANNER_PATH="docs/images/pdf_monk_update_banner.jpg"
+          PHOTO_SENT="false"
+          if [ -f "$BANNER_PATH" ]; then
+            RESP=$(curl -sS --max-time 60 -X POST \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto" \
+              --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
+              -F "photo=@${BANNER_PATH};type=image/jpeg" \
+              --form-string "caption=${PHOTO_CAPTION}" \
+              --form-string "parse_mode=HTML" \
+              --form-string "reply_markup=${REPLY_MARKUP}")
+            OK=$(echo "$RESP" | jq -r '.ok // false')
+            if [ "$OK" = "true" ]; then
+              echo "Telegram sendPhoto succeeded for ${BANNER_PATH}"
+              PHOTO_SENT="true"
+            else
+              echo "::warning::Telegram sendPhoto failed: $(echo "$RESP" | jq -c '{error_code, description}')"
             fi
           fi
 
-          if [ "$SENT" != "true" ]; then
+          if [ "$PHOTO_SENT" != "true" ]; then
             RESP=$(curl -sS --max-time 30 -X POST \
               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               -d "chat_id=${TELEGRAM_CHAT_ID}" \
-              --data-urlencode "text=${CAPTION}" \
+              --data-urlencode "text=${PHOTO_CAPTION}" \
               -d "parse_mode=HTML" \
               -d "disable_web_page_preview=true" \
               --data-urlencode "reply_markup=${REPLY_MARKUP}")
@@ -358,5 +366,29 @@ jobs:
               echo "Telegram sendMessage succeeded"
             else
               echo "::warning::Telegram sendMessage failed: $(echo "$RESP" | jq -c '{error_code, description}')"
+            fi
+          fi
+
+          # Upload the recommended arm64-v8a APK directly if within Telegram's 50 MB limit
+          ARM64_PATH="release-assets/${ARM64_NAME}"
+          MAX_TG_BYTES=52428800
+          if [ -f "$ARM64_PATH" ]; then
+            FILE_SIZE=$(wc -c < "$ARM64_PATH")
+            if [ "$FILE_SIZE" -le "$MAX_TG_BYTES" ]; then
+              APK_CAPTION=$(printf '%s\n%s' \
+                "<b>PDF Monk v${VER}</b> — <code>arm64-v8a</code> APK" \
+                "Recommended for modern Android phones · Offline-first")
+              RESP=$(curl -sS --max-time 120 -X POST \
+                "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
+                --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
+                -F "document=@${ARM64_PATH}" \
+                --form-string "caption=${APK_CAPTION}" \
+                --form-string "parse_mode=HTML")
+              OK=$(echo "$RESP" | jq -r '.ok // false')
+              if [ "$OK" = "true" ]; then
+                echo "Telegram sendDocument succeeded for ${ARM64_NAME}"
+              else
+                echo "::warning::Telegram sendDocument failed: $(echo "$RESP" | jq -c '{error_code, description}')"
+              fi
             fi
           fi
