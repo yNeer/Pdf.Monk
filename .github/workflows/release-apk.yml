@@ -330,11 +330,11 @@ jobs:
             if [ "$FILE_SIZE" -le "$MAX_TG_BYTES" ]; then
               RESP=$(curl -sS --max-time 120 -X POST \
                 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
-                -F "chat_id=${TELEGRAM_CHAT_ID}" \
+                --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
                 -F "document=@${ARM64_PATH}" \
-                -F "caption=${CAPTION}" \
-                -F "parse_mode=HTML" \
-                -F "reply_markup=${REPLY_MARKUP}")
+                --form-string "caption=${CAPTION}" \
+                --form-string "parse_mode=HTML" \
+                --form-string "reply_markup=${REPLY_MARKUP}")
               OK=$(echo "$RESP" | jq -r '.ok // false')
               if [ "$OK" = "true" ]; then
                 echo "Telegram sendDocument succeeded for ${ARM64_NAME}"
