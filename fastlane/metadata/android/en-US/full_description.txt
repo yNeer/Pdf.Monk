@@ -1,37 +1,55 @@
-PDF Monk is a fast, 100% offline, open-source PDF toolkit powered by a native Rust core. Every document stays on your device — no cloud uploads, no ads, no subscriptions, and no watermarks.
+PDF Monk is a complete, 100% offline PDF editor, document scanner, and PDF toolkit for Android — powered by a fast native Rust engine. Every file stays strictly on your device. No cloud uploads, no ads, no subscriptions, and no watermarks.
 
-CORE CAPABILITIES
-• 30 dedicated PDF tools built for everyday and office workflows
-• Native Rust processing engine for fast, reliable on-device execution
-• Works completely offline with zero tracking or telemetry
-• Organized local vault with Important, Document, Work, Recent (30 days), and Trash (10 days) folders
+Whether you need to merge PDF files, split PDF pages, compress PDF size, scan documents, extract text with OCR, sign contracts, crop and rotate pages, or verify digital signatures, PDF Monk gives you 30 essential PDF tools in one lightweight app.
 
-READ, ANNOTATE & EDIT
-• Read PDFs with search, bookmarks, text selection, and double-tap/pinch zoom
-• Draw annotations, highlight, add editable text, sign, and stamp QR codes
-• Fill and build interactive AcroForm fields
-• Redact sensitive content permanently
-• Add watermarks, headers, footers, page numbers, and TOC bookmarks
+WHY CHOOSE PDF MONK
+• 100% Offline PDF Processing — Your documents never leave your phone
+• 100% Free Forever & Open Source — Zero ads, zero paywalls, zero watermarks
+• Native Rust Core — Fast, reliable, battery-friendly PDF engine
+• Built-In File Vault — Organize files in Important, Document, Work, Recent (30 days), and Trash (10 days)
 
-ORGANIZE & TRANSFORM
-• Merge multiple PDFs and split by page range or count
-• Reorder, duplicate, rotate, and delete pages
-• Touch crop with auto edge detection and 0°–360° rotation
-• Resize pages, N-Up grids, booklets, and posters
-• Color modes (grayscale, invert, high contrast) and flatten PDFs
+ORGANIZE & MANAGE PDF PAGES
+• Merge PDF — Combine multiple PDF files into one document
+• Split PDF — Extract pages or split by page range and size
+• Organize Pages — Reorder, rotate, duplicate, and delete PDF pages
+• Touch Crop PDF — Auto edge detection and manual drag crop with 0°–360° rotation
+• Resize & N-Up PDF — Standardize page sizes or print multiple pages per sheet
+• Booklet & Poster Maker — Impose pages for easy printing and folding
 
-SCAN, CREATE & CONVERT
-• Camera document scanner with auto/manual/no crop and multi-page capture
-• On-device OCR text extraction from scanned PDFs
-• Word & Canvas document studio with bold, italic, underline, lists, tables, and image inserts
-• Convert Images to PDF, PDF to Images, Docs to PDF, PDF to Docs, Photo Collage, and Image Converter
+EDIT, ANNOTATE & REDACT PDF
+• PDF Reader & Viewer — Smooth reading with search, bookmarks, text selection, and zoom
+• Edit & Annotate — Draw, highlight, add editable text, and stamp QR codes
+• Redact PDF — Permanently remove sensitive text and regions
+• Watermark PDF — Add custom text or image watermarks with angle and opacity controls
+• Header, Footer & Page Numbers — Stamp consistent numbering and labels across pages
+• Bookmarks & Table of Contents — Create and edit PDF navigation outlines
 
-SECURITY & VERIFICATION
-• AES-128 password protection and PDF unlocking
-• Digital signature verification (PKCS#7/CMS)
-• Visual PDF comparison (diff)
-• Metadata viewer and editor
-• PDF compression with selectable quality levels
+SIGN, VERIFY & FILL FORMS
+• Sign PDF — Place handwritten signatures on contracts and approvals
+• Digital Signature Verification — Verify PKCS#7 / CMS signed PDF documents offline
+• PDF Forms (AcroForm) — Fill existing PDF forms and build custom form fields
 
-100% Free Forever · Open Source · 100% Offline
-Source code & releases: https://github.com/yNeer/Pdf.Monk
+SCAN, CREATE & CONVERT PDF
+• Document Scanner — Capture multi-page scans with auto crop, manual crop, and filters
+• OCR PDF — Extract searchable text from scanned PDFs offline
+• Word & Canvas Studio — Create documents with bold, italic, underline, lists, tables, and images
+• Images to PDF — Convert JPG, PNG, and WebP photos into a clean PDF
+• PDF to Images — Export PDF pages as high-resolution PNG or JPG images
+• Docs to PDF & PDF to Docs — Convert between office documents and PDF
+• Photo Collage & Image Converter — Combine photos and convert image formats
+
+SECURITY, OPTIMIZE & INSPECT
+• Compress PDF — Reduce PDF file size with selectable quality presets
+• Protect PDF — Encrypt documents with AES-128 password security
+• Unlock PDF — Remove password protection from authorized PDFs
+• Compare PDF — Visually diff two PDF files side by side
+• Color Modes & Flatten — Convert to grayscale, invert, high contrast, or flatten annotations
+• Metadata Editor — Inspect and update PDF title, author, subject, and keywords
+
+PRIVATE BY DESIGN
+PDF Monk is built for students, professionals, businesses, and government document workflows that demand complete privacy and offline reliability.
+
+Open source repository & updates:
+https://github.com/yNeer/Pdf.Monk
+Telegram updates & support:
+https://t.me/PDFmonk

@@ -1,1 +1,1 @@
-30 offline PDF tools powered by Rust. Read, scan, crop, sign, merge & OCR free.
+PDF editor, scanner, merge, split, compress, sign, crop & OCR — 100% offline.

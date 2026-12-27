@@ -345,6 +345,7 @@ jobs:
             UNIV_NAME="PDF-Monk-${TAG}-universal.apk"
           fi
 
+          PLAY_URL="https://play.google.com/store/apps/details?id=it.applabs.pdf.monk"
           REL_URL="https://github.com/${REPO}/releases/tag/${TAG}"
           ARM64_URL="https://github.com/${REPO}/releases/download/${TAG}/${ARM64_NAME}"
           UNIV_URL="https://github.com/${REPO}/releases/download/${TAG}/${UNIV_NAME}"
@@ -368,12 +369,13 @@ jobs:
             "<b>Build:</b> ${BUILD_TYPE} · Report bugs in our group with <code>/bug</code>.")
 
           REPLY_MARKUP=$(jq -cn \
+            --arg play "$PLAY_URL" \
             --arg rel "$REL_URL" \
             --arg arm64 "$ARM64_URL" \
             --arg univ "$UNIV_URL" \
             --arg sha "$SHA_URL" \
             --arg issues "$ISSUES_URL" \
-            '{inline_keyboard: [[{text:"Release Page",url:$rel},{text:"arm64-v8a APK",url:$arm64}],[{text:"Universal APK",url:$univ},{text:"SHA-256",url:$sha}],[{text:"Report Bug / Issues",url:$issues}]]}')
+            '{inline_keyboard: [[{text:"Get on Google Play",url:$play}],[{text:"Release Page",url:$rel},{text:"arm64-v8a APK",url:$arm64}],[{text:"Universal APK",url:$univ},{text:"SHA-256",url:$sha}],[{text:"Report Bug / Issues",url:$issues}]]}')
 
           BANNER_PATH="docs/images/pdf_monk_update_banner.jpg"
           PHOTO_SENT="false"
