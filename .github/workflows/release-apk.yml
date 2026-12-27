@@ -218,7 +218,7 @@ jobs:
             echo "has_signed=false" >> "$GITHUB_OUTPUT"
           fi
 
-          (cd release-assets && sha256sum *.apk *.aab 2>/dev/null > "PDF-Monk-${TAG}-sha256.txt" || sha256sum *.apk > "PDF-Monk-${TAG}-sha256.txt")
+          (cd release-assets && sha256sum *.apk > "PDF-Monk-${TAG}-sha256.txt")
           ls -lh release-assets
 
       - name: Build release notes
@@ -235,7 +235,7 @@ jobs:
             echo ""
             if [ "${{ steps.stage.outputs.has_signed }}" = "true" ]; then
               echo "- **Signed Release APKs (R8-shrunk)**: \`PDF-Monk-${TAG}-arm64-v8a-release.apk\` (recommended), \`armeabi-v7a\`, \`x86_64\`, \`universal\`"
-              echo "- **Play Store Bundle (AAB)**: \`PDF-Monk-${TAG}-release.aab\`"
+              echo "- **Google Play Bundle (AAB)**: Uploaded directly to Google Play Store (not published here)."
             else
               echo "- **R8-Shrunk Installable APKs (debug-signed)**: \`PDF-Monk-${TAG}-arm64-v8a.apk\` (recommended smallest download), \`armeabi-v7a\`, \`x86_64\`, \`universal\`"
               echo "> **Note:** Play Store keystore secrets (\`RELEASE_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, \`KEY_PASSWORD\`) are not set, so APKs are debug-signed but fully R8-minified and resource-shrunk."
@@ -266,7 +266,7 @@ jobs:
               --generate-notes \
               "$RELEASE_FLAG"
           fi
-          find release-assets -type f \( -name '*.apk' -o -name '*.aab' -o -name '*.txt' \) -print0 \
+          find release-assets -type f \( -name '*.apk' -o -name '*.txt' \) -print0 \
             | xargs -0 -P 4 -I {} gh release upload "$TAG" "{}" --clobber
 
       - name: Prepare Google Play release notes
@@ -382,13 +382,13 @@ jobs:
           BANNER_PATH="docs/images/pdf_monk_update_banner.jpg"
           PHOTO_SENT="false"
           if [ -f "$BANNER_PATH" ]; then
-            RESP=$(curl -sS --max-time 60 -X POST \
+            RESP=$(curl -sS --retry 3 --retry-delay 2 --retry-all-errors --max-time 60 -X POST \
               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto" \
               --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
               -F "photo=@${BANNER_PATH};type=image/jpeg" \
               --form-string "caption=${PHOTO_CAPTION}" \
               --form-string "parse_mode=HTML" \
-              --form-string "reply_markup=${REPLY_MARKUP}")
+              --form-string "reply_markup=${REPLY_MARKUP}" || echo '{"ok":false,"description":"curl_failed"}')
             OK=$(echo "$RESP" | jq -r '.ok // false')
             if [ "$OK" = "true" ]; then
               echo "Telegram sendPhoto succeeded for ${BANNER_PATH}"
@@ -399,13 +399,13 @@ jobs:
           fi
 
           if [ "$PHOTO_SENT" != "true" ]; then
-            RESP=$(curl -sS --max-time 30 -X POST \
+            RESP=$(curl -sS --retry 3 --retry-delay 2 --retry-all-errors --max-time 30 -X POST \
               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               -d "chat_id=${TELEGRAM_CHAT_ID}" \
               --data-urlencode "text=${PHOTO_CAPTION}" \
               -d "parse_mode=HTML" \
               -d "disable_web_page_preview=true" \
-              --data-urlencode "reply_markup=${REPLY_MARKUP}")
+              --data-urlencode "reply_markup=${REPLY_MARKUP}" || echo '{"ok":false,"description":"curl_failed"}')
             OK=$(echo "$RESP" | jq -r '.ok // false')
             if [ "$OK" = "true" ]; then
               echo "Telegram sendMessage succeeded"
@@ -423,12 +423,12 @@ jobs:
               APK_CAPTION=$(printf '%s\n%s' \
                 "<b>PDF Monk v${VER}</b> — <code>arm64-v8a</code> APK" \
                 "Recommended for modern Android phones · Offline-first")
-              RESP=$(curl -sS --max-time 120 -X POST \
+              RESP=$(curl -sS --retry 3 --retry-delay 2 --retry-all-errors --max-time 120 -X POST \
                 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
                 --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
                 -F "document=@${ARM64_PATH}" \
                 --form-string "caption=${APK_CAPTION}" \
-                --form-string "parse_mode=HTML")
+                --form-string "parse_mode=HTML" || echo '{"ok":false,"description":"curl_failed"}')
               OK=$(echo "$RESP" | jq -r '.ok // false')
               if [ "$OK" = "true" ]; then
                 echo "Telegram sendDocument succeeded for ${ARM64_NAME}"
