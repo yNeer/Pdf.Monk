@@ -36,7 +36,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
@@ -470,6 +473,57 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                             navController.navigate(RouteAbout) { launchSingleTop = true }
                         },
                         modifier = Modifier.testTag("drawer_about_item")
+                    )
+
+                    HorizontalDivider()
+                    Text("Telegram", style = MaterialTheme.typography.titleSmall)
+
+                    val openExternalLink: (String) -> Unit = { url ->
+                        runCatching {
+                            val intent = android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(url)
+                            )
+                            context.startActivity(intent)
+                        }.onFailure {
+                            viewModel.postMessage("Unable to open link.")
+                        }
+                    }
+
+                    NavigationDrawerItem(
+                        label = { Text("Updates Channel") },
+                        selected = false,
+                        icon = { Icon(Icons.Rounded.Campaign, contentDescription = null) },
+                        colors = drawerItemColors,
+                        badge = { MonkTagBadge(text = "@PDFmonk", accent = MonkOrangePrimary) },
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            openExternalLink(com.example.ui.screens.OpenSourceCatalog.TELEGRAM_UPDATES_URL)
+                        },
+                        modifier = Modifier.testTag("drawer_telegram_updates_item")
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Community") },
+                        selected = false,
+                        icon = { Icon(Icons.Rounded.Forum, contentDescription = null) },
+                        colors = drawerItemColors,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            openExternalLink(com.example.ui.screens.OpenSourceCatalog.TELEGRAM_COMMUNITY_URL)
+                        },
+                        modifier = Modifier.testTag("drawer_telegram_community_item")
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Bug & Feature Bot") },
+                        selected = false,
+                        icon = { Icon(Icons.Rounded.BugReport, contentDescription = null) },
+                        colors = drawerItemColors,
+                        badge = { MonkTagBadge(text = "/bug", accent = com.example.ui.theme.InfoCobalt) },
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            openExternalLink(com.example.ui.screens.OpenSourceCatalog.TELEGRAM_BOT_URL)
+                        },
+                        modifier = Modifier.testTag("drawer_telegram_bot_item")
                     )
 
                     GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {

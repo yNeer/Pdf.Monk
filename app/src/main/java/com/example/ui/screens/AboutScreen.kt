@@ -34,8 +34,10 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
@@ -326,6 +328,59 @@ fun AboutScreen(
                                         Spacer(Modifier.width(6.dp))
                                         Text("Issues", maxLines = 1)
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    // Telegram Community, Updates Channel & Bug/Feature Bot
+                    item {
+                        MonkSectionHeader(
+                            title = "Telegram",
+                            subtitle = "Release updates, community help, bug reports, and feature requests"
+                        )
+                    }
+
+                    item {
+                        GlassBentoCard(elevated = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    MonkGlassButton(
+                                        onClick = { openUrl(OpenSourceCatalog.TELEGRAM_UPDATES_URL) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("about_telegram_updates_button")
+                                    ) {
+                                        Icon(Icons.Rounded.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Updates", maxLines = 1)
+                                    }
+                                    MonkGlassButton(
+                                        onClick = { openUrl(OpenSourceCatalog.TELEGRAM_COMMUNITY_URL) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("about_telegram_community_button")
+                                    ) {
+                                        Icon(Icons.Rounded.Forum, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Community", maxLines = 1)
+                                    }
+                                }
+                                MonkPrimaryButton(
+                                    onClick = { openUrl(OpenSourceCatalog.TELEGRAM_BOT_URL) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("about_telegram_bot_button")
+                                ) {
+                                    Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Report Bug or Request Feature (@Pdfmonkbot)")
                                 }
                             }
                         }

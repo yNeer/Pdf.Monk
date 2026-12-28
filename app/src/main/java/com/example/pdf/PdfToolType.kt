@@ -38,7 +38,11 @@ enum class MonkRole {
     DOC_TO_PDF,
     PDF_TO_DOC,
     IMG_CONVERTER,
-    PDF_AUTHOR
+    PDF_AUTHOR,
+    COLOR_PAINTER,
+    UNLOCK_KEY,
+    METADATA_TAGGER,
+    VERIFY_SHIELD
 }
 
 enum class PdfToolType(
@@ -257,7 +261,7 @@ enum class PdfToolType(
         shortTitle = "Color Modes",
         subtitle = "Flatten layers or convert to Grayscale, 1-bit B&W, or Inverted Dark PDF",
         category = ToolCategory.OCR_OPTIMIZE,
-        monkRole = MonkRole.COMPRESS_SQUISH,
+        monkRole = MonkRole.COLOR_PAINTER,
         badge = "4 Modes"
     ),
 
@@ -275,7 +279,7 @@ enum class PdfToolType(
         shortTitle = "Unlock",
         subtitle = "Decrypt password-protected PDFs when authorized",
         category = ToolCategory.SECURITY_COMPARE,
-        monkRole = MonkRole.LOCK_GUARDIAN,
+        monkRole = MonkRole.UNLOCK_KEY,
         badge = "Decrypt"
     ),
     METADATA(
@@ -283,7 +287,7 @@ enum class PdfToolType(
         shortTitle = "Inspect",
         subtitle = "Inspect PDF internals and edit Title, Author & Keywords",
         category = ToolCategory.SECURITY_COMPARE,
-        monkRole = MonkRole.OCR_DETECTIVE,
+        monkRole = MonkRole.METADATA_TAGGER,
         badge = "Metadata"
     ),
     COMPARE(
@@ -299,7 +303,7 @@ enum class PdfToolType(
         shortTitle = "Verify Sign",
         subtitle = "Offline PKCS#7 & green-tick check for e-Mitra, Jan Aadhaar, RajKaj & CCA India PDFs",
         category = ToolCategory.SECURITY_COMPARE,
-        monkRole = MonkRole.LOCK_GUARDIAN,
+        monkRole = MonkRole.VERIFY_SHIELD,
         badge = "Green Tick"
     )
 }

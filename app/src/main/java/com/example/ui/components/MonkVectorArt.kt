@@ -63,6 +63,10 @@ fun PlayfulBabyMonkVector(
         MonkRole.PDF_TO_DOC -> R.drawable.monk_vec_pdf_to_doc
         MonkRole.IMG_CONVERTER -> R.drawable.monk_vec_img_convert
         MonkRole.PDF_AUTHOR -> R.drawable.monk_vec_create_pdf
+        MonkRole.COLOR_PAINTER -> R.drawable.monk_vec_color_modes
+        MonkRole.UNLOCK_KEY -> R.drawable.monk_vec_unlock
+        MonkRole.METADATA_TAGGER -> R.drawable.monk_vec_metadata
+        MonkRole.VERIFY_SHIELD -> R.drawable.monk_vec_verify_sign
     }
 
     val transition = rememberInfiniteTransition(label = "monk_float")

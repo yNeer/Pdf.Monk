@@ -204,7 +204,8 @@ def format_size(num: int | None) -> str:
     return f"{num / (1024 * 1024):.1f} MB"
 
 
-def handle_bug(msg: dict[str, Any], args: str) -> None:
+def handle_report(msg: dict[str, Any], args: str, kind: str = "bug") -> None:
+    is_feature = (kind == "feature")
     chat = msg.get("chat", {})
     chat_id = chat["id"]
     msg_id = msg.get("message_id")
@@ -222,24 +223,39 @@ def handle_bug(msg: dict[str, Any], args: str) -> None:
     all_media = media + replied_media
 
     if not description and not all_media:
-        reply(
-            chat_id,
-            msg_id,
-            "<b>How to report a bug:</b>\n"
-            "• Send <code>/bug Describe the issue</code>\n"
-            "• Or attach a <b>screenshot / screen video</b> with caption <code>/bug What went wrong</code>\n"
-            "• Or <b>reply</b> to an older screenshot/video/message with <code>/bug Your note</code>",
-        )
+        if is_feature:
+            reply(
+                chat_id,
+                msg_id,
+                "<b>How to request a feature:</b>\n"
+                "• Send <code>/feature Describe your idea</code>\n"
+                "• Or attach a <b>screenshot / mockup / video</b> with caption <code>/feature Your idea</code>\n"
+                "• Or <b>reply</b> to an older message/media with <code>/feature Your note</code>",
+            )
+        else:
+            reply(
+                chat_id,
+                msg_id,
+                "<b>How to report a bug:</b>\n"
+                "• Send <code>/bug Describe the issue</code>\n"
+                "• Or attach a <b>screenshot / screen video</b> with caption <code>/bug What went wrong</code>\n"
+                "• Or <b>reply</b> to an older screenshot/video/message with <code>/bug Your note</code>",
+            )
         return
 
-    title_text = (description or "Bug report with media attachment").splitlines()[0][:80]
-    issue_title = f"[Telegram Bug] {title_text}"
+    default_title = "Feature request with media attachment" if is_feature else "Bug report with media attachment"
+    title_text = (description or default_title).splitlines()[0][:80]
+    issue_prefix = "[Telegram Feature]" if is_feature else "[Telegram Bug]"
+    issue_label = "enhancement" if is_feature else "bug"
+    heading = "### Feature Request from Telegram" if is_feature else "### Bug Report from Telegram"
+    reply_noun = "Feature request" if is_feature else "Bug report"
+    issue_title = f"{issue_prefix} {title_text}"
     msg_link = build_message_link(chat, msg_id)
     replied_link = build_message_link(chat, replied.get("message_id")) if replied else None
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     body_lines = [
-        "### Bug Report from Telegram",
+        heading,
         f"- **Reporter:** {reporter}",
         f"- **Chat:** {chat.get('title') or chat.get('type', 'private')}",
         f"- **Submitted:** {timestamp}",
@@ -269,6 +285,7 @@ def handle_bug(msg: dict[str, Any], args: str) -> None:
     issue_body = "\n".join(body_lines)
 
     record = {
+        "kind": kind,
         "timestamp": timestamp,
         "chat_id": chat_id,
         "chat_title": chat.get("title"),
@@ -288,7 +305,7 @@ def handle_bug(msg: dict[str, Any], args: str) -> None:
             {
                 "title": issue_title,
                 "body": issue_body,
-                "labels": ["bug"],
+                "labels": [issue_label],
             },
         )
         if gh_resp.get("html_url"):
@@ -303,7 +320,7 @@ def handle_bug(msg: dict[str, Any], args: str) -> None:
         reply(
             chat_id,
             msg_id,
-            f"<b>Bug report logged!</b>{media_summary}\n"
+            f"<b>{reply_noun} logged!</b>{media_summary}\n"
             f"Reporter: {escape_html(reporter)}\n"
             f"Issue: <a href=\"{escape_html(issue_url)}\">{escape_html(issue_url)}</a>",
         )
@@ -311,7 +328,7 @@ def handle_bug(msg: dict[str, Any], args: str) -> None:
         reply(
             chat_id,
             msg_id,
-            f"<b>Bug report received!</b>{media_summary}\n"
+            f"<b>{reply_noun} received!</b>{media_summary}\n"
             f"Reporter: {escape_html(reporter)}\n"
             f"Saved for triage in PDF Monk.",
             reply_markup={
@@ -360,10 +377,17 @@ def handle_help(msg: dict[str, Any]) -> None:
         chat_id,
         msg_id,
         "<b>PDF Monk Bot Commands</b>\n\n"
-        "• <code>/bug &lt;description&gt;</code> — Report a bug (attach a screenshot/screen video, or reply to an older message/video)\n"
+        "• <code>/bug &lt;description&gt;</code> — Report a bug (attach or reply to screenshot/screen video)\n"
+        "• <code>/feature &lt;description&gt;</code> — Request a new feature or improvement\n"
         "• <code>/latest</code> — Get the latest PDF Monk APK download link\n"
         "• <code>/help</code> — Show this help message\n\n"
         "<i>Tip: In groups, make sure @Pdfmonkbot is an Admin or Privacy Mode is off in @BotFather so it can read replied screenshots and videos.</i>",
+        reply_markup={
+            "inline_keyboard": [
+                [{"text": "Updates Channel (@PDFmonk)", "url": "https://t.me/PDFmonk"}],
+                [{"text": "GitHub Issues", "url": f"https://github.com/{GITHUB_REPO}/issues"}],
+            ]
+        },
     )
 
 
@@ -374,7 +398,9 @@ def process_update(update: dict[str, Any]) -> None:
     raw_text = (msg.get("text") or msg.get("caption") or "").strip()
     cmd, args = parse_command(raw_text)
     if cmd == "bug":
-        handle_bug(msg, args)
+        handle_report(msg, args, kind="bug")
+    elif cmd == "feature":
+        handle_report(msg, args, kind="feature")
     elif cmd == "latest":
         handle_latest(msg)
     elif cmd in ("help", "start"):

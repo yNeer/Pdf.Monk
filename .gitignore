@@ -35,3 +35,6 @@ google-services.json
 firebase-applet-config.json
 .android-preview/
 rust/**/target/
+.telegram_bot_offset
+bug_reports.jsonl
+__pycache__/

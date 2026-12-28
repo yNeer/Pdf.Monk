@@ -99,6 +99,9 @@ object OpenSourceCatalog {
     const val REPO_URL = "https://github.com/yNeer/Pdf.Monk"
     const val RELEASES_URL = "https://github.com/yNeer/Pdf.Monk/releases"
     const val ISSUES_URL = "https://github.com/yNeer/Pdf.Monk/issues"
+    const val TELEGRAM_UPDATES_URL = "https://t.me/PDFmonk"
+    const val TELEGRAM_COMMUNITY_URL = "https://t.me/PDFmonk"
+    const val TELEGRAM_BOT_URL = "https://t.me/Pdfmonkbot"
 
     val libraries: List<OpenSourceProjectItem> = listOf(
         // PDF, OCR & Document Engines
