@@ -97,12 +97,12 @@ fun ToolsHubScreen(
                 .widthIn(max = 1120.dp)
                 .fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = contentPadding.calculateTopPadding() + 6.dp,
-                bottom = contentPadding.calculateBottomPadding() + 96.dp
+                start = 20.dp,
+                end = 20.dp,
+                top = contentPadding.calculateTopPadding() + 12.dp,
+                bottom = contentPadding.calculateBottomPadding() + 112.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
                 Row(
@@ -110,7 +110,7 @@ fun ToolsHubScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Tools Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Tools Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     val engineNote = if (PdfMonkCoreBridge.isNativeRustAvailable) "Rust Native" else "Offline"
                     MonkTagBadge(text = "${filteredTools.size} · $engineNote", accent = SuccessEmerald)
                 }

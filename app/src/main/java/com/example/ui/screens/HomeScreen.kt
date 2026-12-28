@@ -61,8 +61,9 @@ import com.example.pdf.MonkRole
 import com.example.pdf.PdfToolRegistry
 import com.example.pdf.PdfToolType
 import com.example.ui.components.GlassBentoCard
+import com.example.ui.components.MonkGroupedActionCard
+import com.example.ui.components.MonkGroupedActionItem
 import com.example.ui.components.MonkIconBadge
-import com.example.ui.components.MonkQuickActionTile
 import com.example.ui.components.MonkSearchPill
 import com.example.ui.components.MonkTagBadge
 import com.example.ui.components.MonkUiIcons
@@ -346,29 +347,50 @@ fun HomeScreen(
                     }
                 }
 
-                // 3. Quiet 4-Slot Quick Action Strip (includes Smart Pick Any File)
+                // 3. Calm Grouped Action Card (matches App Folders & Vault design grammar)
                 item {
-                    val quickActions = listOf(
-                        Triple("Scan", MonkUiIcons.CameraLens, { onOpenTool(PdfToolType.CAMERA_SCAN) }),
-                        Triple("Create", MonkUiIcons.PurePage, { onOpenTool(PdfToolType.LETTER_STUDIO) }),
-                        Triple("Merge", MonkUiIcons.MergeScrolls, { onOpenTool(PdfToolType.MERGE) }),
-                        Triple("Pick File", MonkUiIcons.PdfScroll, onSmartPickAnyFile)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        quickActions.forEach { (label, icon, action) ->
-                            val tag = if (label == "Pick File") "home_smart_pick_card" else "home_dock_${label.lowercase()}"
-                            MonkQuickActionTile(
-                                icon = icon,
-                                label = label,
-                                onClick = action,
-                                modifier = Modifier.weight(1f),
-                                testTag = tag
+                    MonkGroupedActionCard(
+                        title = "Quick Studio",
+                        subtitle = "$toolCount offline tools • ${documents.size} PDFs on-device",
+                        primaryCtaLabel = "All $toolCount",
+                        primaryCtaIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+                        primaryCtaTestTag = "home_all_tools_quick",
+                        onPrimaryCta = onOpenAllTools,
+                        actions = listOf(
+                            MonkGroupedActionItem(
+                                icon = MonkUiIcons.CameraLens,
+                                label = "Scan",
+                                subtitle = "Camera",
+                                accent = MonkOrangePrimary,
+                                testTag = "home_dock_scan",
+                                onClick = { onOpenTool(PdfToolType.CAMERA_SCAN) }
+                            ),
+                            MonkGroupedActionItem(
+                                icon = MonkUiIcons.PurePage,
+                                label = "Create",
+                                subtitle = "Studio",
+                                accent = InfoCobalt,
+                                testTag = "home_dock_create",
+                                onClick = { onOpenTool(PdfToolType.LETTER_STUDIO) }
+                            ),
+                            MonkGroupedActionItem(
+                                icon = MonkUiIcons.MergeScrolls,
+                                label = "Merge",
+                                subtitle = "Combine",
+                                accent = SuccessEmerald,
+                                testTag = "home_dock_merge",
+                                onClick = { onOpenTool(PdfToolType.MERGE) }
+                            ),
+                            MonkGroupedActionItem(
+                                icon = MonkUiIcons.PdfScroll,
+                                label = "Pick File",
+                                subtitle = "PDF / ZIP",
+                                accent = MaterialTheme.colorScheme.primary,
+                                testTag = "home_smart_pick_card",
+                                onClick = onSmartPickAnyFile
                             )
-                        }
-                    }
+                        )
+                    )
                 }
 
                 // 4. Featured Studio Tools — airy 2x2 Bento Grid with transparent monk companions

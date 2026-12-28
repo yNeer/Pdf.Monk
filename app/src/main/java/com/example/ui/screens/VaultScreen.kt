@@ -84,6 +84,8 @@ import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkDocRowSkeleton
 import com.example.ui.components.MonkEmptyStateCard
 import com.example.ui.components.MonkGlassButton
+import com.example.ui.components.MonkGroupedActionCard
+import com.example.ui.components.MonkGroupedActionItem
 import com.example.ui.components.MonkIconBadge
 import com.example.ui.components.MonkOneLineStat
 import com.example.ui.components.MonkPrimaryButton
@@ -260,83 +262,57 @@ fun VaultScreen(
         LazyColumn(
             modifier = modifier.fillMaxHeight(),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = if (isTwoPane) 8.dp else 16.dp,
-                top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 100.dp
+                start = 20.dp,
+                end = if (isTwoPane) 10.dp else 20.dp,
+                top = contentPadding.calculateTopPadding() + 12.dp,
+                bottom = contentPadding.calculateBottomPadding() + 112.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item {
-                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("App Folders & Vault", style = MaterialTheme.typography.headlineSmall)
-                                Text(
-                                    text = "${documents.size} PDFs  •  ${folders.size} Folders  •  ${formatBytes(documents.sumOf { it.sizeBytes })}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            MonkPrimaryButton(
-                                onClick = { pickFolderForImport = true },
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                modifier = Modifier.testTag("vault_import_button")
-                            ) {
-                                Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Save File")
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            MonkQuickActionTile(
-                                icon = Icons.Rounded.Lock,
-                                label = "Vault",
-                                subtitle = ".monkvault",
-                                onClick = { archiveDialogMode = true },
-                                accent = MonkOrangePrimary,
-                                modifier = Modifier.weight(1f),
-                                testTag = "vault_export_archive_btn"
-                            )
-                            MonkQuickActionTile(
-                                icon = Icons.Rounded.RestorePage,
-                                label = "Restore",
-                                subtitle = ".monkvault",
-                                onClick = { archiveDialogMode = false },
-                                accent = InfoCobalt,
-                                modifier = Modifier.weight(1f),
-                                testTag = "vault_import_archive_btn"
-                            )
-                            MonkQuickActionTile(
-                                icon = Icons.Rounded.Backup,
-                                label = "Export ZIP",
-                                subtitle = "Unencrypted",
-                                onClick = { exportPlainZipLauncher.launch("PDFMonk_Vault_${System.currentTimeMillis() / 1000}.zip") },
-                                accent = SuccessEmerald,
-                                modifier = Modifier.weight(1f),
-                                testTag = "vault_export_zip_btn"
-                            )
-                            MonkQuickActionTile(
-                                icon = Icons.Rounded.Folder,
-                                label = "Open ZIP",
-                                subtitle = "Import",
-                                onClick = { importPlainZipLauncher.launch(arrayOf("application/zip", "*/*")) },
-                                accent = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f),
-                                testTag = "vault_import_zip_btn"
-                            )
-                        }
-                        if (unlockedFolders.isNotEmpty() && prefs.protectedFolders.isNotEmpty()) {
+                MonkGroupedActionCard(
+                    title = "App Folders & Vault",
+                    subtitle = "${documents.size} PDFs  •  ${folders.size} Folders  •  ${formatBytes(documents.sumOf { it.sizeBytes })}",
+                    primaryCtaLabel = "Save File",
+                    primaryCtaIcon = Icons.Rounded.FileUpload,
+                    primaryCtaTestTag = "vault_import_button",
+                    onPrimaryCta = { pickFolderForImport = true },
+                    actions = listOf(
+                        MonkGroupedActionItem(
+                            icon = Icons.Rounded.Lock,
+                            label = "Vault",
+                            subtitle = ".monkvault",
+                            accent = MonkOrangePrimary,
+                            testTag = "vault_export_archive_btn",
+                            onClick = { archiveDialogMode = true }
+                        ),
+                        MonkGroupedActionItem(
+                            icon = Icons.Rounded.RestorePage,
+                            label = "Restore",
+                            subtitle = ".monkvault",
+                            accent = InfoCobalt,
+                            testTag = "vault_import_archive_btn",
+                            onClick = { archiveDialogMode = false }
+                        ),
+                        MonkGroupedActionItem(
+                            icon = Icons.Rounded.Backup,
+                            label = "Export ZIP",
+                            subtitle = "Unencrypted",
+                            accent = SuccessEmerald,
+                            testTag = "vault_export_zip_btn",
+                            onClick = { exportPlainZipLauncher.launch("PDFMonk_Vault_${System.currentTimeMillis() / 1000}.zip") }
+                        ),
+                        MonkGroupedActionItem(
+                            icon = Icons.Rounded.Folder,
+                            label = "Open ZIP",
+                            subtitle = "Import",
+                            accent = MaterialTheme.colorScheme.primary,
+                            testTag = "vault_import_zip_btn",
+                            onClick = { importPlainZipLauncher.launch(arrayOf("application/zip", "*/*")) }
+                        )
+                    ),
+                    footer = if (unlockedFolders.isNotEmpty() && prefs.protectedFolders.isNotEmpty()) {
+                        {
                             MonkGlassButton(
                                 onClick = { viewModel.lockAllSanctuaryFolders() },
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
@@ -347,8 +323,8 @@ fun VaultScreen(
                                 Text("Re-Lock Protected Sanctuary Folders")
                             }
                         }
-                    }
-                }
+                    } else null
+                )
             }
 
             if (batchProgress.busy) {

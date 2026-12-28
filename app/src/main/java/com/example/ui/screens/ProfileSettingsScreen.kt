@@ -103,6 +103,8 @@ import com.example.data.support.SupportPackItem
 import com.example.pdf.ReaderColorMode
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkGlassButton
+import com.example.ui.components.MonkGroupedActionCard
+import com.example.ui.components.MonkGroupedActionItem
 import com.example.ui.components.MonkPillChip
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.components.MonkProgressBar
@@ -228,61 +230,47 @@ fun ProfileSettingsScreen(
                 SettingsSubPage.MAIN -> LazyColumn(
                     modifier = Modifier.widthIn(max = 860.dp).fillMaxSize(),
                     contentPadding = listPadding,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     item {
-                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(60.dp)
-                                        .clip(CircleShape)
-                                        .background(Brush.linearGradient(listOf(MonkOrangeVibrant, MonkOrangePrimary)))
-                                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (profile.displayName.isBlank()) {
-                                        Icon(Icons.Rounded.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
-                                    } else {
-                                        Text(profile.initials, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(
-                                        text = profile.displayName.ifBlank { "Your Offline Profile" },
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    val subtitle = listOf(profile.organization, profile.city, profile.email)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" · ")
-                                    Text(
-                                        text = subtitle.ifBlank { "Stored 100% locally on this device" },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    MonkTagBadge(text = "$documentCount PDFs · ${formatBytes(totalBytes)}", accent = SuccessEmerald)
-                                }
-                                MonkGlassButton(
-                                    onClick = { editProfileOpen = true },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                    modifier = Modifier.testTag("profile_edit_button")
-                                ) {
-                                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Edit", style = MaterialTheme.typography.labelLarge)
-                                }
-                            }
-                        }
+                        MonkGroupedActionCard(
+                            title = profile.displayName.ifBlank { "Offline Profile" },
+                            subtitle = "$documentCount PDFs  •  ${formatBytes(totalBytes)}  •  100% Local",
+                            primaryCtaLabel = "Edit",
+                            primaryCtaIcon = Icons.Rounded.Edit,
+                            primaryCtaTestTag = "profile_edit_button",
+                            onPrimaryCta = { editProfileOpen = true },
+                            actions = listOf(
+                                MonkGroupedActionItem(
+                                    icon = Icons.Rounded.Badge,
+                                    label = "Presets",
+                                    subtitle = "${profile.presets.size} saved",
+                                    accent = MonkOrangePrimary,
+                                    onClick = { currentPage = SettingsSubPage.PRESETS }
+                                ),
+                                MonkGroupedActionItem(
+                                    icon = Icons.Rounded.Palette,
+                                    label = "Theme",
+                                    subtitle = prefs.themeMode.name.lowercase().replaceFirstChar { it.uppercase() },
+                                    accent = InfoCobalt,
+                                    onClick = { currentPage = SettingsSubPage.PREFERENCES }
+                                ),
+                                MonkGroupedActionItem(
+                                    icon = Icons.Rounded.Download,
+                                    label = "Assets",
+                                    subtitle = "$installedCount/${packs.size} packs",
+                                    accent = SuccessEmerald,
+                                    onClick = { currentPage = SettingsSubPage.OFFLINE_ASSETS }
+                                ),
+                                MonkGroupedActionItem(
+                                    icon = Icons.Rounded.Verified,
+                                    label = "Verify",
+                                    subtitle = "PKCS#7",
+                                    accent = MaterialTheme.colorScheme.primary,
+                                    onClick = onOpenVerifySignature
+                                )
+                            )
+                        )
                     }
 
                     item {

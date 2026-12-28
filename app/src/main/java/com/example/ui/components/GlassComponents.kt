@@ -1224,6 +1224,104 @@ fun MonkQuickActionTile(
     }
 }
 
+data class MonkGroupedActionItem(
+    val icon: ImageVector,
+    val label: String,
+    val subtitle: String? = null,
+    val accent: Color,
+    val testTag: String? = null,
+    val onClick: () -> Unit
+)
+
+/**
+ * Calm Apple-inspired grouped action card with header title, compact subtitle,
+ * optional right-aligned saffron pill CTA, and a 4-up row of outlined sub-tiles.
+ */
+@Composable
+fun MonkGroupedActionCard(
+    title: String,
+    subtitle: String,
+    actions: List<MonkGroupedActionItem>,
+    modifier: Modifier = Modifier,
+    primaryCtaLabel: String? = null,
+    primaryCtaIcon: ImageVector? = null,
+    primaryCtaTestTag: String? = null,
+    onPrimaryCta: (() -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null
+) {
+    GlassBentoCard(
+        elevated = true,
+        cornerRadius = 26.dp,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (primaryCtaLabel != null && onPrimaryCta != null) {
+                    Spacer(Modifier.width(10.dp))
+                    MonkPrimaryButton(
+                        onClick = onPrimaryCta,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = if (primaryCtaTestTag != null) Modifier.testTag(primaryCtaTestTag) else Modifier
+                    ) {
+                        if (primaryCtaIcon != null) {
+                            Icon(primaryCtaIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(primaryCtaLabel, maxLines = 1)
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                actions.forEach { action ->
+                    MonkQuickActionTile(
+                        icon = action.icon,
+                        label = action.label,
+                        subtitle = action.subtitle,
+                        accent = action.accent,
+                        onClick = action.onClick,
+                        modifier = Modifier.weight(1f),
+                        testTag = action.testTag
+                    )
+                }
+            }
+
+            footer?.invoke()
+        }
+    }
+}
+
 @Composable
 fun MonkPasswordStrengthBar(
     password: String,
