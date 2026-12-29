@@ -338,7 +338,7 @@ fun PageOrganizerGrid(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(itemsList, key = { _, it -> "${it.uid}_${it.rotationDegrees}" }) { idx, item ->
                 val bmp = remember(thumbTick, item.originalIndex) { thumbnails[item.originalIndex] }
-                GlassBentoCard(elevated = true, cornerRadius = 16.dp, modifier = Modifier.width(142.dp)) {
+                GlassBentoCard(elevated = false, cornerRadius = 16.dp, modifier = Modifier.width(142.dp)) {
                     Column(
                         modifier = Modifier.padding(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -367,7 +367,7 @@ fun PageOrganizerGrid(
                                     .align(Alignment.TopStart)
                                     .padding(4.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(MonkOrangePrimary)
+                                    .background(MaterialTheme.colorScheme.primary)
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -572,7 +572,7 @@ fun ToolResultFeedbackCard(
     var appFolderPickerOpen by remember { mutableStateOf(false) }
 
     if (feedback.busy) {
-        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -598,7 +598,7 @@ fun ToolResultFeedbackCard(
     }
 
     if (feedback.summaryText != null || feedback.resultDoc != null || feedback.resultFile != null) {
-        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp, testTag = "tool_result_card") {
+        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp, testTag = "tool_result_card") {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)

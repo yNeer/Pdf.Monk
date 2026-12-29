@@ -168,7 +168,7 @@ fun HeaderFooterStudioPanel(
         VaultPdfPickerCard("Target PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
 
         // 1. Live Visual Page Preview Card
-        GlassBentoCard(elevated = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = false, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -204,7 +204,7 @@ fun HeaderFooterStudioPanel(
                     }
                     MonkTagBadge(
                         text = if (selectedDoc == null) "A4 MOCKUP" else "${selectedDoc.pageCount}P LIVE",
-                        accent = if (selectedDoc == null) MonkOrangePrimary else SuccessEmerald
+                        accent = if (selectedDoc == null) MaterialTheme.colorScheme.primary else SuccessEmerald
                     )
                 }
 
@@ -245,7 +245,7 @@ fun HeaderFooterStudioPanel(
         }
 
         // 2. Header Studio Card
-        GlassBentoCard(elevated = true, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = false, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -258,7 +258,7 @@ fun HeaderFooterStudioPanel(
                             contentDescription = null,
                             size = 34.dp,
                             iconSize = 18.dp,
-                            accent = MonkOrangePrimary
+                            accent = MaterialTheme.colorScheme.primary
                         )
                         Column {
                             Text("Header", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -296,7 +296,7 @@ fun HeaderFooterStudioPanel(
                         icon = Icons.Rounded.HorizontalRule,
                         checked = showHeaderDivider,
                         onCheckedChange = { showHeaderDivider = it },
-                        accent = MonkOrangePrimary,
+                        accent = MaterialTheme.colorScheme.primary,
                         showDivider = false
                     )
                 }
@@ -304,7 +304,7 @@ fun HeaderFooterStudioPanel(
         }
 
         // 3. Footer Studio Card
-        GlassBentoCard(elevated = true, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = false, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -363,7 +363,7 @@ fun HeaderFooterStudioPanel(
         }
 
         // 4. Page Numbering Card (6-slot visual grid + formats + start # + skip cover)
-        GlassBentoCard(elevated = true, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = false, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -474,7 +474,7 @@ fun HeaderFooterStudioPanel(
         }
 
         // 5. Typography, Margin & Color Card
-        GlassBentoCard(elevated = true, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = false, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MonkIconBadge(

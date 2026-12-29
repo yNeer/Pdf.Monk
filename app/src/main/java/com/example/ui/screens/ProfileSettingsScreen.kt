@@ -615,7 +615,7 @@ fun ProfileSettingsScreen(
                         }
                         if (grouped.isEmpty()) {
                             item {
-                                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                                GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth().padding(28.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -639,7 +639,7 @@ fun ProfileSettingsScreen(
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         SettingsSectionLabel("${groupHeader.uppercase()} (${groupItems.size})")
-                                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                                             Column(modifier = Modifier.fillMaxWidth()) {
                                                 groupItems.forEachIndexed { idx, preset ->
                                                     Row(
@@ -900,7 +900,7 @@ fun ProfileSettingsScreen(
                         val ocrPacks = packs.filter { it.id.startsWith("tesseract_ocr_") }
                         val ocrInstalled = ocrPacks.count { it.state == PackInstallState.INSTALLED }
                         SettingsSectionLabel("OCR LANGUAGES ($ocrInstalled/${ocrPacks.size} INSTALLED)")
-                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 ocrPacks.forEachIndexed { idx, pack ->
                                     Row(
@@ -948,7 +948,7 @@ fun ProfileSettingsScreen(
                         )
                     }
                     item {
-                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 MonkProgressBar(progress = if (assetPacks.isEmpty()) 0f else assetInstalled.toFloat() / assetPacks.size.toFloat())
                                 MonkPrimaryButton(
@@ -970,7 +970,7 @@ fun ProfileSettingsScreen(
                         }
                     }
                     item {
-                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 assetPacks.forEachIndexed { idx, pack ->
                                     Row(

@@ -328,16 +328,17 @@ fun SmartFileActionSheet(
     }
 }
 
+@Composable
 private fun smartActionVisual(action: SmartFileAction): Pair<ImageVector, Color> = when (action) {
-    SmartFileAction.OpenInReader -> Icons.Rounded.AutoStories to MonkOrangePrimary
+    SmartFileAction.OpenInReader -> Icons.Rounded.AutoStories to MaterialTheme.colorScheme.primary
     SmartFileAction.VerifySignature -> Icons.Rounded.Verified to SuccessEmerald
     is SmartFileAction.OpenPdfTool -> when (action.tool) {
         PdfToolType.COMPRESS -> Icons.Rounded.Compress to InfoCobalt
-        PdfToolType.FORMS_STUDIO -> Icons.Rounded.Draw to MonkOrangePrimary
+        PdfToolType.FORMS_STUDIO -> Icons.Rounded.Draw to MaterialTheme.colorScheme.primary
         PdfToolType.MERGE -> Icons.AutoMirrored.Rounded.MergeType to InfoCobalt
         PdfToolType.OCR_SCAN -> Icons.Rounded.DocumentScanner to SuccessEmerald
         PdfToolType.PROTECT -> Icons.Rounded.Lock to Color(0xFFEF4444)
-        else -> Icons.Rounded.PictureAsPdf to MonkOrangePrimary
+        else -> Icons.Rounded.PictureAsPdf to MaterialTheme.colorScheme.primary
     }
     SmartFileAction.ImageToPdfAutoOcr -> Icons.Rounded.DocumentScanner to SuccessEmerald
     SmartFileAction.OpenImageToPdfStudio -> Icons.Rounded.Image to InfoCobalt

@@ -105,7 +105,7 @@ fun StudioElementInspector(
     val glass = LocalMonkGlass.current
 
     GlassBentoCard(
-        elevated = true,
+        elevated = false,
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 22.dp,
         testTag = "studio_element_inspector"

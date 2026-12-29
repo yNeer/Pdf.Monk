@@ -198,7 +198,7 @@ fun ToolsHubScreen(
                                 GlassBentoCard(
                                     onClick = { onOpenTool(tool) },
                                     cornerRadius = 18.dp,
-                                    elevated = true,
+                                    elevated = false,
                                     modifier = Modifier.width(154.dp),
                                     testTag = "featured_tool_${tool.name.lowercase()}"
                                 ) {

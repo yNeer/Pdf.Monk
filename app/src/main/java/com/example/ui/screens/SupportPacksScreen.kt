@@ -77,7 +77,7 @@ fun SupportPacksScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
         item {
-            GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+            GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -146,7 +146,7 @@ fun SupportPacksScreen(
             GlassBentoCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 22.dp,
-                elevated = true,
+                elevated = false,
                 testTag = "support_pack_${pack.id}"
             ) {
                 Column(

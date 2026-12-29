@@ -115,7 +115,7 @@ fun UtilityToolPanels(
                 VaultPdfPickerCard("PDF to Resize / Impose", selectedDoc, documents, onSelectDoc, onImportExternal)
 
                 // Live Proportional Sheet Preview Card (Adobe Scan-inspired)
-                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -129,7 +129,7 @@ fun UtilityToolPanels(
                             Text("Sheet Layout Preview", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             MonkTagBadge(
                                 text = "${targetSize.label} · ${if (landscape) "LANDSCAPE" else "PORTRAIT"} · $nUp-UP",
-                                accent = MonkOrangePrimary
+                                accent = MaterialTheme.colorScheme.primary
                             )
                         }
                         Box(
@@ -147,7 +147,7 @@ fun UtilityToolPanels(
                                     .aspectRatio(sheetRatio)
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(Color.White)
-                                    .border(1.5.dp, MonkOrangePrimary.copy(alpha = 0.75f), RoundedCornerShape(6.dp))
+                                    .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f), RoundedCornerShape(6.dp))
                                     .padding(10.dp)
                             ) {
                                 when (nUp) {
@@ -155,11 +155,11 @@ fun UtilityToolPanels(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(MonkOrangePrimary.copy(alpha = 0.10f))
-                                            .border(1.dp, MonkOrangePrimary.copy(alpha = 0.45f), RoundedCornerShape(4.dp)),
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(4.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("1", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MonkOrangePrimary)
+                                        Text("1", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     }
                                     2 -> Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         listOf("1", "2").forEach { num ->
@@ -168,11 +168,11 @@ fun UtilityToolPanels(
                                                     .weight(1f)
                                                     .fillMaxSize()
                                                     .clip(RoundedCornerShape(4.dp))
-                                                    .background(MonkOrangePrimary.copy(alpha = 0.10f))
-                                                    .border(1.dp, MonkOrangePrimary.copy(alpha = 0.45f), RoundedCornerShape(4.dp)),
+                                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(4.dp)),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Text(num, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MonkOrangePrimary)
+                                                Text(num, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                             }
                                         }
                                     }
@@ -185,11 +185,11 @@ fun UtilityToolPanels(
                                                             .weight(1f)
                                                             .fillMaxSize()
                                                             .clip(RoundedCornerShape(4.dp))
-                                                            .background(MonkOrangePrimary.copy(alpha = 0.10f))
-                                                            .border(1.dp, MonkOrangePrimary.copy(alpha = 0.45f), RoundedCornerShape(4.dp)),
+                                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                                                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(4.dp)),
                                                         contentAlignment = Alignment.Center
                                                     ) {
-                                                        Text(num, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MonkOrangePrimary)
+                                                        Text(num, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                                     }
                                                 }
                                             }
@@ -202,7 +202,7 @@ fun UtilityToolPanels(
                 }
 
                 // Visual Horizontal Paper Size Preset Strip (Adobe Scan-inspired)
-                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Target Sheet Paper Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Row(
@@ -216,12 +216,12 @@ fun UtilityToolPanels(
                                         .width(78.dp)
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(
-                                            if (selected) MonkOrangePrimary.copy(alpha = 0.12f)
+                                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                             else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                                         )
                                         .border(
                                             width = if (selected) 1.6.dp else 0.8.dp,
-                                            color = if (selected) MonkOrangePrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                                             shape = RoundedCornerShape(14.dp)
                                         )
                                         .clickable { targetSize = sz }
@@ -236,13 +236,13 @@ fun UtilityToolPanels(
                                                 height = if (landscape) 20.dp else 28.dp
                                             )
                                             .clip(RoundedCornerShape(3.dp))
-                                            .background(if (selected) MonkOrangePrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+                                            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
                                     )
                                     Text(
                                         text = sz.label,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) MonkOrangePrimary else MaterialTheme.colorScheme.onSurface,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1
                                     )
                                 }
@@ -292,7 +292,7 @@ fun UtilityToolPanels(
             var bookletMode by remember { mutableStateOf(true) }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("Source PDF for Print Layout", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Imposition Print Layout", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         MonkSelectableTile(
@@ -302,7 +302,7 @@ fun UtilityToolPanels(
                             subtitle = "Orders pages 2-up double-sided so sheets fold cleanly down the middle",
                             badge = "BOOKLET",
                             icon = Icons.AutoMirrored.Rounded.MenuBook,
-                            accent = MonkOrangePrimary
+                            accent = MaterialTheme.colorScheme.primary
                         )
                         MonkSelectableTile(
                             selected = !bookletMode,
@@ -351,7 +351,7 @@ fun UtilityToolPanels(
             val currentPageInt = pageIdx.roundToInt()
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("PDF to Redact Permanently", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = useBlackBox, onClick = { useBlackBox = true }, label = { Text("Solid Blackout") })
@@ -390,7 +390,7 @@ fun UtilityToolPanels(
                                         .offset(x = maxWidth * boxX, y = maxHeight * boxY)
                                         .size(width = maxWidth * boxW, height = maxHeight * boxH)
                                         .background(boxFill.copy(alpha = 0.55f))
-                                        .border(2.dp, MonkOrangePrimary)
+                                        .border(2.dp, MaterialTheme.colorScheme.primary)
                                 )
                             }
                         }
@@ -448,7 +448,7 @@ fun UtilityToolPanels(
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("PDF to Bookmark", selectedDoc, documents, onSelectDoc, onImportExternal)
-                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Outline Bookmarks (${entries.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         entries.forEachIndexed { idx, item ->
@@ -825,7 +825,7 @@ fun UtilityToolPanels(
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 GlassBentoCard(
-                    elevated = true,
+                    elevated = false,
                     onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -880,14 +880,14 @@ fun UtilityToolPanels(
                                             modifier = Modifier
                                                 .size(width = 86.dp, height = 62.dp)
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .border(1.5.dp, MonkOrangePrimary, RoundedCornerShape(8.dp))
+                                                .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
                                                 .background(Color(0xFFFFF1E8))
                                         ) {
                                             Text(
                                                 text = "Card ${idx + 1}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MonkOrangePrimary,
+                                                color = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.align(Alignment.Center)
                                             )
                                             Box(
@@ -896,7 +896,7 @@ fun UtilityToolPanels(
                                                     .padding(3.dp)
                                                     .size(18.dp)
                                                     .clip(androidx.compose.foundation.shape.CircleShape)
-                                                    .background(MonkOrangePrimary)
+                                                    .background(MaterialTheme.colorScheme.primary)
                                                     .clickable {
                                                         if (idx in pickedUris.indices) pickedUris.removeAt(idx)
                                                     },

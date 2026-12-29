@@ -405,7 +405,7 @@ fun ToolStudioScreen(
                                     }
                                 } else {
                                     item {
-                                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                                             Column(
                                                 modifier = Modifier.fillMaxWidth().padding(24.dp),
                                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -638,12 +638,12 @@ private fun MergePanel(
             )
             MonkTagBadge(
                 text = "${queue.sumOf { it.pageCount }} pages total",
-                accent = MonkOrangePrimary
+                accent = MaterialTheme.colorScheme.primary
             )
         }
 
         if (queue.isEmpty()) {
-            GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+            GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     "Tap + Add more files or pick Vault PDFs below to build your merge queue.",
                     style = MaterialTheme.typography.bodySmall,
@@ -679,7 +679,7 @@ private fun MergePanel(
                         }
                     }
                 }
-                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -718,14 +718,14 @@ private fun MergePanel(
                                 modifier = Modifier
                                     .size(26.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(MonkOrangePrimary.copy(alpha = 0.14f)),
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = "${idx + 1}",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = MonkOrangePrimary
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             // Live Thumbnail
@@ -746,7 +746,7 @@ private fun MergePanel(
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
-                                    Icon(MonkUiIcons.PdfScroll, contentDescription = null, tint = MonkOrangePrimary, modifier = Modifier.size(20.dp))
+                                    Icon(MonkUiIcons.PdfScroll, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                 }
                             }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -783,7 +783,7 @@ private fun MergePanel(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(MonkOrangePrimary.copy(alpha = 0.10f))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
                                     .padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -791,7 +791,7 @@ private fun MergePanel(
                                     text = "All ${doc.pageCount} page${if (doc.pageCount == 1) "" else "s"}",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MonkOrangePrimary
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -872,7 +872,7 @@ private fun SplitPanel(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         VaultPdfPickerCard("Source PDF to Split", selectedDoc, documents, onSelectDoc, onImportExternal)
-        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
@@ -965,7 +965,7 @@ private fun ImagesToPdfPanel(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Selected Photos (${pickedUris.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Row(
@@ -1059,7 +1059,7 @@ private fun DocToPdfPanel(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Supported Offline Formats (8)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1132,7 +1132,7 @@ private fun CreatePdfPanel(
     val preset = defaultPreset
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Templates", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1189,7 +1189,7 @@ private fun PdfToImagesPanel(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         VaultPdfPickerCard("Source PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
-        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
@@ -1246,7 +1246,7 @@ private fun PdfToDocsPanel(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         VaultPdfPickerCard("Source PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
-        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Target Export Format (6)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1292,7 +1292,7 @@ private fun OcrPanel(
     var alsoBuildPdf by remember { mutableStateOf(true) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         VaultPdfPickerCard("Scanned / Image PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
-        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1309,7 +1309,7 @@ private fun OcrPanel(
                     subtitle = "Saves recognized text as a selectable & searchable PDF in Vault",
                     badge = "RECOMMENDED",
                     icon = Icons.Rounded.DocumentScanner,
-                    accent = MonkOrangePrimary
+                    accent = MaterialTheme.colorScheme.primary
                 )
                 MonkSelectableTile(
                     selected = !alsoBuildPdf,

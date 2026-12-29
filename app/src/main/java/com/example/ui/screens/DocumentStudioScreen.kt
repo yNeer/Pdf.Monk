@@ -263,7 +263,7 @@ fun DocumentStudioScreen(
                 ) {
                 // 1. Starter Templates & Paper Presets
                 item {
-                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                    GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                         Column(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -412,7 +412,7 @@ fun DocumentStudioScreen(
                     val activeText = selectedElement as? StudioElement.TextElement
                     AnimatedVisibility(visible = activeText != null) {
                         activeText?.let { t ->
-                            GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                            GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                                 LazyRow(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -495,7 +495,7 @@ fun DocumentStudioScreen(
 
                 // 3. Insert Toolbar (Canva / Apple Pages Quick Element Dock)
                 item {
-                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                    GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                         Column(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)

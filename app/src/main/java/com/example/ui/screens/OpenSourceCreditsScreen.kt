@@ -462,7 +462,7 @@ fun OpenSourceCreditsScreen(
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     item {
-                        GlassBentoCard(elevated = true, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                        GlassBentoCard(elevated = false, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier.padding(18.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -494,7 +494,7 @@ fun OpenSourceCreditsScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     MonkTagBadge(text = "ZERO AGPL", accent = SuccessEmerald)
                                     MonkTagBadge(text = "NO TRACKERS", accent = InfoCobalt)
-                                    MonkTagBadge(text = "RUST + KOTLIN", accent = MonkOrangePrimary)
+                                    MonkTagBadge(text = "RUST + KOTLIN", accent = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -568,7 +568,7 @@ fun OpenSourceCreditsScreen(
                                 )
                             }
                             item(key = "card_${category.name}") {
-                                GlassBentoCard(elevated = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                                GlassBentoCard(elevated = false, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.padding(14.dp)) {
                                         itemsInCat.forEachIndexed { idx, lib ->
                                             val iconAndColor = categoryIconAndAccent(lib.category)
@@ -596,7 +596,7 @@ fun OpenSourceCreditsScreen(
                         }
 
                         item(key = "inspirations_card") {
-                            GlassBentoCard(elevated = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                            GlassBentoCard(elevated = false, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     filteredInspirations.forEachIndexed { idx, insp ->
                                         InspirationRow(
@@ -648,11 +648,12 @@ fun OpenSourceCreditsScreen(
     }
 }
 
+@Composable
 private fun categoryIconAndAccent(category: OpenSourceCategory): Pair<ImageVector, Color> = when (category) {
-    OpenSourceCategory.ENGINES -> Icons.Rounded.AutoAwesome to MonkOrangePrimary
-    OpenSourceCategory.RUST_CORE -> Icons.Rounded.Memory to MonkAmberAccent
-    OpenSourceCategory.ANDROIDX -> Icons.Rounded.Code to InfoCobalt
-    OpenSourceCategory.FONTS_TOOLS -> Icons.Rounded.Build to SuccessEmerald
+    OpenSourceCategory.ENGINES -> Icons.Rounded.AutoAwesome to MaterialTheme.colorScheme.primary
+    OpenSourceCategory.RUST_CORE -> Icons.Rounded.Memory to MaterialTheme.colorScheme.primary
+    OpenSourceCategory.ANDROIDX -> Icons.Rounded.Code to MaterialTheme.colorScheme.onSurfaceVariant
+    OpenSourceCategory.FONTS_TOOLS -> Icons.Rounded.Build to MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 @Composable

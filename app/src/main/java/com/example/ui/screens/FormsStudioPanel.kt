@@ -183,7 +183,7 @@ fun FormsStudioPanel(
 
         if (!builderTab) {
             // --- FILL EXISTING ACROFORM TAB ---
-            GlassBentoCard(elevated = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+            GlassBentoCard(elevated = false, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -252,7 +252,7 @@ fun FormsStudioPanel(
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                                         Icon(Icons.Rounded.CheckBox, contentDescription = null, tint = InfoCobalt, modifier = Modifier.size(18.dp))
                                         Text(field.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        if (field.isReadOnly) MonkTagBadge(text = "LOCKED", accent = MonkOrangePrimary)
+                                        if (field.isReadOnly) MonkTagBadge(text = "LOCKED", accent = MaterialTheme.colorScheme.primary)
                                     }
                                     Checkbox(
                                         checked = checkValues[field.name] ?: false,
@@ -292,7 +292,7 @@ fun FormsStudioPanel(
                             icon = Icons.Rounded.Lock,
                             checked = flattenForm,
                             onCheckedChange = { flattenForm = it },
-                            accent = MonkOrangePrimary,
+                            accent = MaterialTheme.colorScheme.primary,
                             showDivider = false
                         )
                     }
@@ -314,7 +314,7 @@ fun FormsStudioPanel(
             }
         } else {
             // --- BUILD FILLABLE FIELDS TAB (WITH LIVE INTERACTIVE VISUAL PREVIEW) ---
-            GlassBentoCard(elevated = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+            GlassBentoCard(elevated = false, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -327,7 +327,7 @@ fun FormsStudioPanel(
                                 contentDescription = null,
                                 size = 34.dp,
                                 iconSize = 18.dp,
-                                accent = MonkOrangePrimary
+                                accent = MaterialTheme.colorScheme.primary
                             )
                             Column {
                                 Text("Tap or Drag on Page", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -470,8 +470,8 @@ fun FormsStudioPanel(
                                 }
                                 .size(width = draftW, height = draftH)
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(MonkOrangePrimary.copy(alpha = 0.24f))
-                                .border(1.8.dp, MonkOrangePrimary, RoundedCornerShape(4.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
+                                .border(1.8.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
                                 .padding(horizontal = 4.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
@@ -493,7 +493,7 @@ fun FormsStudioPanel(
             }
 
             // Field Properties Card
-            GlassBentoCard(elevated = true, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+            GlassBentoCard(elevated = false, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Field Type & Quick Presets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -524,7 +524,7 @@ fun FormsStudioPanel(
                                 leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
                                 label = { Text(k.label.removeSuffix(" Field")) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MonkOrangePrimary,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
                                     selectedLabelColor = Color.White,
                                     selectedLeadingIconColor = Color.White
                                 )
@@ -597,7 +597,7 @@ fun FormsStudioPanel(
 
             // Queued Fields List
             if (addedFields.isNotEmpty()) {
-                GlassBentoCard(elevated = true, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+                GlassBentoCard(elevated = false, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Queued Fields (${addedFields.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         addedFields.forEachIndexed { idx, spec ->

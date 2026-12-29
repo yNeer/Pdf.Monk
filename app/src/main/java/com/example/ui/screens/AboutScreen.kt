@@ -174,7 +174,7 @@ fun AboutScreen(
                 ) {
                     // Hero App Emblem Card
                     item {
-                        GlassBentoCard(elevated = true, cornerRadius = 28.dp, modifier = Modifier.fillMaxWidth()) {
+                        GlassBentoCard(elevated = false, cornerRadius = 28.dp, modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -189,7 +189,7 @@ fun AboutScreen(
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .size(92.dp)
-                                            .shadow(14.dp, RoundedCornerShape(26.dp), spotColor = MonkOrangePrimary.copy(alpha = 0.35f))
+                                            .shadow(14.dp, RoundedCornerShape(26.dp), spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
                                             .clip(RoundedCornerShape(26.dp))
                                             .border(1.5.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(26.dp))
                                     )
@@ -211,7 +211,7 @@ fun AboutScreen(
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     MonkTagBadge(text = "100% OFFLINE", accent = SuccessEmerald)
-                                    MonkTagBadge(text = "${PdfToolType.entries.size} TOOLS", accent = MonkOrangePrimary)
+                                    MonkTagBadge(text = "${PdfToolType.entries.size} TOOLS", accent = MaterialTheme.colorScheme.primary)
                                     MonkTagBadge(text = "$0 FOREVER", accent = InfoCobalt)
                                 }
                                 Text(
@@ -240,7 +240,7 @@ fun AboutScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            AboutMetricTile(value = "$documentCount", label = "Vault PDFs", accent = MonkOrangePrimary, modifier = Modifier.weight(1f))
+                            AboutMetricTile(value = "$documentCount", label = "Vault PDFs", accent = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                             AboutMetricTile(value = "$folderCount", label = "App Folders", accent = InfoCobalt, modifier = Modifier.weight(1f))
                             AboutMetricTile(value = "$installedPacksCount", label = "Offline Packs", accent = SuccessEmerald, modifier = Modifier.weight(1f))
                         }
@@ -255,7 +255,7 @@ fun AboutScreen(
                     }
 
                     item {
-                        GlassBentoCard(elevated = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                        GlassBentoCard(elevated = false, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -269,7 +269,7 @@ fun AboutScreen(
                                         contentDescription = null,
                                         size = 42.dp,
                                         iconSize = 21.dp,
-                                        accent = MonkOrangePrimary
+                                        accent = MaterialTheme.colorScheme.primary
                                     )
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
@@ -342,7 +342,7 @@ fun AboutScreen(
                     }
 
                     item {
-                        GlassBentoCard(elevated = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                        GlassBentoCard(elevated = false, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -390,7 +390,7 @@ fun AboutScreen(
                     item {
                         GlassBentoCard(
                             onClick = onOpenOpenSource,
-                            elevated = true,
+                            elevated = false,
                             cornerRadius = 22.dp,
                             modifier = Modifier.fillMaxWidth(),
                             testTag = "about_open_source_button"
@@ -463,7 +463,7 @@ fun AboutScreen(
                     }
 
                     item {
-                        GlassBentoCard(elevated = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                        GlassBentoCard(elevated = false, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 AboutFeatureRow(
                                     icon = Icons.Rounded.Lock,
@@ -483,7 +483,7 @@ fun AboutScreen(
                                     icon = Icons.Rounded.Shield,
                                     title = "Hardware Biometric Vault",
                                     detail = "Optional BiometricPrompt and SHA-256 salted PIN guard private App Folders.",
-                                    accent = MonkOrangePrimary,
+                                    accent = MaterialTheme.colorScheme.primary,
                                     showDivider = true
                                 )
                                 AboutFeatureRow(
@@ -562,7 +562,7 @@ private fun AboutMetricTile(
 ) {
     val glass = LocalMonkGlass.current
     val readableAccent = if (glass.isDark) lerp(accent, Color.White, 0.36f) else accent
-    GlassBentoCard(elevated = true, cornerRadius = 18.dp, modifier = modifier) {
+    GlassBentoCard(elevated = false, cornerRadius = 18.dp, modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

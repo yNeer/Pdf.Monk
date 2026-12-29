@@ -158,7 +158,7 @@ fun CropPdfToolPanel(
         )
 
         if (selectedDoc != null) {
-            GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+            GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)

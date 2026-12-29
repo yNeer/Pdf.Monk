@@ -728,7 +728,7 @@ fun ReaderAnnotationsSidePane(
 ) {
     val glass = LocalMonkGlass.current
     GlassBentoCard(
-        elevated = true,
+        elevated = false,
         cornerRadius = 22.dp,
         modifier = modifier
             .fillMaxHeight()

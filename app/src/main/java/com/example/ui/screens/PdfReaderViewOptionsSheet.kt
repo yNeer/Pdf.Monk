@@ -76,10 +76,10 @@ fun PdfReaderViewOptionsSheet(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(MonkOrangePrimary.copy(alpha = 0.14f)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.ViewAgenda, contentDescription = null, tint = MonkOrangePrimary)
+                    Icon(Icons.Rounded.ViewAgenda, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 }
                 Column {
                     Text("View Options", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -94,14 +94,14 @@ fun PdfReaderViewOptionsSheet(
                     icon = Icons.Rounded.SwapVert,
                     label = "Vertical",
                     selected = !options.horizontalScroll,
-                    accent = MonkOrangePrimary,
+                    accent = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f)
                 ) { onUpdate(options.copy(horizontalScroll = false)) }
                 ViewOptionTile(
                     icon = Icons.Rounded.SwapHoriz,
                     label = "Horizontal",
                     selected = options.horizontalScroll,
-                    accent = MonkOrangePrimary,
+                    accent = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f)
                 ) { onUpdate(options.copy(horizontalScroll = true)) }
             }
@@ -178,7 +178,7 @@ fun PdfReaderViewOptionsSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.Timer, contentDescription = null, tint = MonkOrangePrimary, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                         Column {
                             Text("Auto-Hide Toolbar", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                             Text("Hide chrome after 5 seconds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

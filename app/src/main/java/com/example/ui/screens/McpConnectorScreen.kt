@@ -144,7 +144,7 @@ fun McpConnectorScreen(
                     actions = {
                         MonkTagBadge(
                             text = if (serverState.isRunning) "LIVE" else "IDLE",
-                            accent = if (serverState.isRunning) SuccessEmerald else MonkOrangePrimary
+                            accent = if (serverState.isRunning) SuccessEmerald else MaterialTheme.colorScheme.primary
                         )
                         Spacer(Modifier.width(12.dp))
                     },
@@ -170,7 +170,7 @@ fun McpConnectorScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
-                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -316,7 +316,7 @@ fun McpConnectorScreen(
                 }
 
                 item {
-                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -329,7 +329,7 @@ fun McpConnectorScreen(
                                         onClick = { onUpdateConfig(null, mode, null) },
                                         label = { Text("${mode.label} (${mode.hostDesc})") },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MonkOrangePrimary,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
                                             selectedLabelColor = Color.White
                                         )
                                     )
@@ -437,7 +437,7 @@ fun McpConnectorScreen(
                 }
 
                 item {
-                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)

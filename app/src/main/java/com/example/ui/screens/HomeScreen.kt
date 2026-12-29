@@ -155,7 +155,7 @@ fun HomeScreen(
                             onClick = { onOpenTool(tool) },
                             modifier = Modifier.fillMaxWidth(),
                             cornerRadius = 20.dp,
-                            elevated = true
+                            elevated = false
                         ) {
                             Row(
                                 modifier = Modifier
