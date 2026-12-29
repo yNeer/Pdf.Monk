@@ -372,7 +372,7 @@ object DocumentEdgeDetector {
         return Bitmap.createBitmap(bitmap, x, y, cw, ch)
     }
 
-    fun loadBitmapOriented(file: File, maxDimensionPx: Int = 2048): Bitmap? {
+    fun loadBitmapOriented(file: File, maxDimensionPx: Int = 3072): Bitmap? {
         if (!file.exists() || file.length() <= 0L) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
@@ -419,7 +419,7 @@ object DocumentEdgeDetector {
         val scansDir = File(context.cacheDir, "camera_scans").apply { mkdirs() }
         val outFile = File(scansDir, "scan_${System.currentTimeMillis()}_$index.jpg")
         FileOutputStream(outFile).use { fos ->
-            cropped.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+            cropped.compress(Bitmap.CompressFormat.JPEG, 96, fos)
         }
         if (cropped !== bitmap) cropped.recycle()
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
@@ -472,7 +472,7 @@ object DocumentEdgeDetector {
         val scansDir = File(context.cacheDir, "camera_scans").apply { mkdirs() }
         val outFile = File(scansDir, "scan_${System.currentTimeMillis()}_$index.jpg")
         FileOutputStream(outFile).use { fos ->
-            warped.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+            warped.compress(Bitmap.CompressFormat.JPEG, 96, fos)
         }
         if (warped !== bitmap) warped.recycle()
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)

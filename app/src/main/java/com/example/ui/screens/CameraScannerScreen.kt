@@ -232,7 +232,7 @@ fun CameraScannerScreen(
     }
     var filterMode by remember { mutableStateOf(ScanFilterMode.MAGIC_CONTRAST) }
     var preset by remember { mutableStateOf(defaultPreset) }
-    var jpegQuality by remember { mutableFloatStateOf(defaultQuality.toFloat()) }
+    var jpegQuality by remember { mutableFloatStateOf(defaultQuality.coerceAtLeast(92).toFloat()) }
     var filtersSheetOpen by remember { mutableStateOf(false) }
     var savingPdf by remember { mutableStateOf(false) }
     var saveNameDialogOpen by remember { mutableStateOf(false) }
@@ -1270,7 +1270,8 @@ fun CameraScannerScreen(
                                         it.surfaceProvider = previewView.surfaceProvider
                                     }
                                     val imgCap = ImageCapture.Builder()
-                                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                                        .setJpegQuality(98)
                                         .build()
                                     var lastAnalyzeMs = 0L
                                     val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())

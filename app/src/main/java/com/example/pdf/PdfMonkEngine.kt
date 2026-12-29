@@ -409,8 +409,8 @@ class PdfMonkEngine(private val context: Context) {
         val cardMaxW = pageW * 0.72f
         val cardMaxH = pageH * 0.34f
 
-        val frontImg = JPEGFactory.createFromImage(doc, frontBmp, 0.90f)
-        val backImg = JPEGFactory.createFromImage(doc, backBmp, 0.90f)
+        val frontImg = JPEGFactory.createFromImage(doc, frontBmp, 0.95f)
+        val backImg = JPEGFactory.createFromImage(doc, backBmp, 0.95f)
 
         PDPageContentStream(doc, page).use { cs ->
             val fScale = minOf(cardMaxW / frontBmp.width, cardMaxH / frontBmp.height)
