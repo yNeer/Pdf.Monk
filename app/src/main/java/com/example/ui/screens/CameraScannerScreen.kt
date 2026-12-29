@@ -20,6 +20,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -233,6 +234,8 @@ fun CameraScannerScreen(
     var filterMode by remember { mutableStateOf(ScanFilterMode.MAGIC_CONTRAST) }
     var preset by remember { mutableStateOf(defaultPreset) }
     var jpegQuality by remember { mutableFloatStateOf(defaultQuality.coerceAtLeast(92).toFloat()) }
+    var hqSaveEnabled by remember { mutableStateOf(true) }
+    val effectiveQuality = if (hqSaveEnabled) 98 else jpegQuality.roundToInt().coerceIn(72, 92)
     var filtersSheetOpen by remember { mutableStateOf(false) }
     var savingPdf by remember { mutableStateOf(false) }
     var saveNameDialogOpen by remember { mutableStateOf(false) }
@@ -887,7 +890,7 @@ fun CameraScannerScreen(
                                                 outputName = "${outLabel}_${System.currentTimeMillis() / 1000}",
                                                 preset = preset,
                                                 filterMode = filterMode,
-                                                quality = jpegQuality.roundToInt(),
+                                                quality = effectiveQuality,
                                                 autoOcr = autoOcrEnabled,
                                                 onCompleted = { savedDoc ->
                                                     scannedPages.clear()
@@ -961,6 +964,26 @@ fun CameraScannerScreen(
                         }
                         Surface(
                             shape = RoundedCornerShape(999.dp),
+                            color = if (hqSaveEnabled) MonkOrangeVibrant.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (hqSaveEnabled) MonkOrangeVibrant else Color.White.copy(alpha = 0.25f)
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { hqSaveEnabled = !hqSaveEnabled }
+                                .testTag("toggle_hq_scan_btn")
+                        ) {
+                            Text(
+                                text = "HQ",
+                                color = if (hqSaveEnabled) MonkOrangeVibrant else Color.White.copy(alpha = 0.7f),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
                             color = if (savingPdf) MonkOrangePrimary.copy(alpha = 0.5f) else MonkOrangePrimary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
@@ -971,7 +994,7 @@ fun CameraScannerScreen(
                                         outputName = outName,
                                         preset = preset,
                                         filterMode = filterMode,
-                                        quality = jpegQuality.roundToInt(),
+                                        quality = effectiveQuality,
                                         autoOcr = autoOcrEnabled,
                                         onCompleted = { savedDoc ->
                                             savingPdf = false
@@ -1779,6 +1802,29 @@ fun CameraScannerScreen(
                         suffix = { Text(".pdf", color = MonkOrangeVibrant) },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "HQ Quality",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                            Text(
+                                if (hqSaveEnabled) "Lossless · Best text sharpness" else "Standard (${jpegQuality.roundToInt()}%) · Smaller file",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFE6D2C5)
+                            )
+                        }
+                        Switch(
+                            checked = hqSaveEnabled,
+                            onCheckedChange = { hqSaveEnabled = it }
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -1794,7 +1840,7 @@ fun CameraScannerScreen(
                             outputName = finalName,
                             preset = preset,
                             filterMode = filterMode,
-                            quality = jpegQuality.roundToInt(),
+                            quality = effectiveQuality,
                             autoOcr = autoOcrEnabled,
                             onCompleted = { savedDoc ->
                                 savingPdf = false
