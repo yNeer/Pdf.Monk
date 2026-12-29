@@ -127,6 +127,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.local.PagePreset
 import com.example.pdf.DocumentEdgeDetector
 import com.example.pdf.MonkRole
+import com.example.pdf.NormalizedCropQuad
 import com.example.pdf.NormalizedCropRect
 import com.example.pdf.ScanFilterMode
 import com.example.ui.MainViewModel
@@ -217,7 +218,7 @@ fun CameraScannerScreen(
 
     // Pending edge-crop stage after snapping a frame (or re-cropping from Review)
     var pendingRawBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var pendingCropRect by remember { mutableStateOf(NormalizedCropRect()) }
+    var pendingCropQuad by remember { mutableStateOf(NormalizedCropQuad()) }
     var pendingBlurScore by remember { mutableFloatStateOf(100f) }
     var pendingCropIsAuto by remember { mutableStateOf(true) }
     var editingPageIndex by remember { mutableStateOf<Int?>(null) }
@@ -353,7 +354,7 @@ fun CameraScannerScreen(
                         capturing = false
                         if (result != null) {
                             pendingRawBitmap = result.first
-                            pendingCropRect = result.second
+                            pendingCropQuad = result.second.toQuad()
                             pendingBlurScore = result.third
                             stage = ScannerStage.CROP
                         } else {
@@ -474,7 +475,7 @@ fun CameraScannerScreen(
                             onClick = {
                                 val rotated = rotateBitmap90(rawBmp)
                                 pendingRawBitmap = rotated
-                                pendingCropRect = DocumentEdgeDetector.detectDocumentBounds(rotated)
+                                pendingCropQuad = DocumentEdgeDetector.detectDocumentBounds(rotated).toQuad()
                             },
                             modifier = Modifier
                                 .size(42.dp)
@@ -507,25 +508,25 @@ fun CameraScannerScreen(
                                 contentScale = ContentScale.FillBounds,
                                 modifier = Modifier.fillMaxSize()
                             )
-                            val currentCrop by androidx.compose.runtime.rememberUpdatedState(pendingCropRect)
+                            val currentQuad by androidx.compose.runtime.rememberUpdatedState(pendingCropQuad)
                             Canvas(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .pointerInput(Unit) {
-                                        var activeCorner = -1 // 0=TL, 1=TR, 2=BL, 3=BR
+                                        var activeCorner = -1 // 0=TL, 1=TR, 2=BR, 3=BL
                                         detectDragGestures(
                                             onDragStart = { start ->
                                                 val w = size.width.toFloat().coerceAtLeast(1f)
                                                 val h = size.height.toFloat().coerceAtLeast(1f)
-                                                val c = currentCrop
+                                                val q = currentQuad
                                                 val corners = listOf(
-                                                    Offset(c.left * w, c.top * h),
-                                                    Offset(c.right * w, c.top * h),
-                                                    Offset(c.left * w, c.bottom * h),
-                                                    Offset(c.right * w, c.bottom * h)
+                                                    Offset(q.tlX * w, q.tlY * h),
+                                                    Offset(q.trX * w, q.trY * h),
+                                                    Offset(q.brX * w, q.brY * h),
+                                                    Offset(q.blX * w, q.blY * h)
                                                 )
                                                 var bestIdx = -1
-                                                var bestDist = 110f * 110f
+                                                var bestDist = 120f * 120f
                                                 corners.forEachIndexed { idx, pt ->
                                                     val dx = pt.x - start.x
                                                     val dy = pt.y - start.y
@@ -547,50 +548,60 @@ fun CameraScannerScreen(
                                                 val h = size.height.toFloat().coerceAtLeast(1f)
                                                 val nx = (change.position.x / w).coerceIn(0f, 1f)
                                                 val ny = (change.position.y / h).coerceIn(0f, 1f)
-                                                val c = currentCrop
-                                                pendingCropRect = when (activeCorner) {
-                                                    0 -> c.copy(
-                                                        left = nx.coerceAtMost(c.right - 0.18f),
-                                                        top = ny.coerceAtMost(c.bottom - 0.18f)
+                                                val q = currentQuad
+                                                val minGap = 0.08f
+                                                pendingCropQuad = when (activeCorner) {
+                                                    0 -> q.copy(
+                                                        tlX = nx.coerceAtMost(q.trX - minGap),
+                                                        tlY = ny.coerceAtMost(q.blY - minGap)
                                                     )
-                                                    1 -> c.copy(
-                                                        right = nx.coerceAtLeast(c.left + 0.18f),
-                                                        top = ny.coerceAtMost(c.bottom - 0.18f)
+                                                    1 -> q.copy(
+                                                        trX = nx.coerceAtLeast(q.tlX + minGap),
+                                                        trY = ny.coerceAtMost(q.brY - minGap)
                                                     )
-                                                    2 -> c.copy(
-                                                        left = nx.coerceAtMost(c.right - 0.18f),
-                                                        bottom = ny.coerceAtLeast(c.top + 0.18f)
+                                                    2 -> q.copy(
+                                                        brX = nx.coerceAtLeast(q.blX + minGap),
+                                                        brY = ny.coerceAtLeast(q.trY + minGap)
                                                     )
-                                                    else -> c.copy(
-                                                        right = nx.coerceAtLeast(c.left + 0.18f),
-                                                        bottom = ny.coerceAtLeast(c.top + 0.18f)
+                                                    else -> q.copy(
+                                                        blX = nx.coerceAtMost(q.brX - minGap),
+                                                        blY = ny.coerceAtLeast(q.tlY + minGap)
                                                     )
                                                 }
                                             }
                                         )
                                     }
                             ) {
-                                val l = pendingCropRect.left * size.width
-                                val t = pendingCropRect.top * size.height
-                                val r = pendingCropRect.right * size.width
-                                val b = pendingCropRect.bottom * size.height
-                                val dim = Color.Black.copy(alpha = 0.42f)
-                                drawRect(dim, Offset(0f, 0f), Size(size.width, t))
-                                drawRect(dim, Offset(0f, b), Size(size.width, (size.height - b).coerceAtLeast(0f)))
-                                drawRect(dim, Offset(0f, t), Size(l, (b - t).coerceAtLeast(0f)))
-                                drawRect(dim, Offset(r, t), Size((size.width - r).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
-                                drawRect(
-                                    color = MonkOrangeVibrant,
-                                    topLeft = Offset(l, t),
-                                    size = Size((r - l).coerceAtLeast(4f), (b - t).coerceAtLeast(4f)),
-                                    style = Stroke(width = 5f)
-                                )
-                                listOf(
-                                    Offset(l, t), Offset(r, t),
-                                    Offset(l, b), Offset(r, b)
-                                ).forEach { corner ->
-                                    drawCircle(color = Color.White, radius = 16f, center = corner)
-                                    drawCircle(color = MonkOrangePrimary, radius = 10f, center = corner)
+                                val w = size.width
+                                val h = size.height
+                                val tl = Offset(pendingCropQuad.tlX * w, pendingCropQuad.tlY * h)
+                                val tr = Offset(pendingCropQuad.trX * w, pendingCropQuad.trY * h)
+                                val br = Offset(pendingCropQuad.brX * w, pendingCropQuad.brY * h)
+                                val bl = Offset(pendingCropQuad.blX * w, pendingCropQuad.blY * h)
+
+                                val maskPath = androidx.compose.ui.graphics.Path().apply {
+                                    fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                                    addRect(androidx.compose.ui.geometry.Rect(0f, 0f, w, h))
+                                    moveTo(tl.x, tl.y)
+                                    lineTo(tr.x, tr.y)
+                                    lineTo(br.x, br.y)
+                                    lineTo(bl.x, bl.y)
+                                    close()
+                                }
+                                drawPath(maskPath, color = Color.Black.copy(alpha = 0.45f))
+
+                                val quadPath = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo(tl.x, tl.y)
+                                    lineTo(tr.x, tr.y)
+                                    lineTo(br.x, br.y)
+                                    lineTo(bl.x, bl.y)
+                                    close()
+                                }
+                                drawPath(quadPath, color = MonkOrangeVibrant, style = Stroke(width = 5f))
+
+                                listOf(tl, tr, br, bl).forEach { corner ->
+                                    drawCircle(color = Color.White, radius = 17f, center = corner)
+                                    drawCircle(color = MonkOrangePrimary, radius = 10.5f, center = corner)
                                 }
                             }
                         }
@@ -609,10 +620,7 @@ fun CameraScannerScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val isNoCrop = pendingCropRect.left <= 0.001f &&
-                                pendingCropRect.top <= 0.001f &&
-                                pendingCropRect.right >= 0.999f &&
-                                pendingCropRect.bottom >= 0.999f
+                            val isNoCrop = pendingCropQuad.isFullFrame()
                             val pillBg: (Boolean) -> Color = { active ->
                                 if (active) MonkOrangePrimary else Color.White.copy(alpha = 0.09f)
                             }
@@ -623,7 +631,7 @@ fun CameraScannerScreen(
                                     .background(pillBg(pendingCropIsAuto && !isNoCrop))
                                     .clickable {
                                         pendingCropIsAuto = true
-                                        pendingCropRect = DocumentEdgeDetector.detectDocumentBounds(rawBmp)
+                                        pendingCropQuad = DocumentEdgeDetector.detectDocumentBounds(rawBmp).toQuad()
                                     }
                                     .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
@@ -660,7 +668,7 @@ fun CameraScannerScreen(
                                     .background(pillBg(isNoCrop))
                                     .clickable {
                                         pendingCropIsAuto = false
-                                        pendingCropRect = NormalizedCropRect(0f, 0f, 1f, 1f)
+                                        pendingCropQuad = NormalizedCropQuad.FULL
                                     }
                                     .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
@@ -678,12 +686,13 @@ fun CameraScannerScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val lPct = (pendingCropRect.left * 100).toInt()
-                                val tPct = (pendingCropRect.top * 100).toInt()
-                                val rPct = ((1f - pendingCropRect.right) * 100).toInt()
-                                val bPct = ((1f - pendingCropRect.bottom) * 100).toInt()
+                                val br = pendingCropQuad.boundingRect()
+                                val lPct = (br.left * 100).toInt()
+                                val tPct = (br.top * 100).toInt()
+                                val rPct = ((1f - br.right) * 100).toInt()
+                                val bPct = ((1f - br.bottom) * 100).toInt()
                                 Text(
-                                    "Auto-detected edges (L $lPct% · T $tPct% · R $rPct% · B $bPct%)",
+                                    "Auto-detected (L $lPct% · T $tPct% · R $rPct% · B $bPct%)",
                                     color = Color.White.copy(alpha = 0.9f),
                                     style = MaterialTheme.typography.labelSmall
                                 )
@@ -705,12 +714,13 @@ fun CameraScannerScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val lPct = (pendingCropRect.left * 100).toInt()
-                                val tPct = (pendingCropRect.top * 100).toInt()
-                                val rPct = ((1f - pendingCropRect.right) * 100).toInt()
-                                val bPct = ((1f - pendingCropRect.bottom) * 100).toInt()
+                                val br = pendingCropQuad.boundingRect()
+                                val lPct = (br.left * 100).toInt()
+                                val tPct = (br.top * 100).toInt()
+                                val rPct = ((1f - br.right) * 100).toInt()
+                                val bPct = ((1f - br.bottom) * 100).toInt()
                                 Text(
-                                    "Drag corners on page to crop",
+                                    "Drag each corner independently",
                                     color = Color.White.copy(alpha = 0.90f),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium
@@ -741,7 +751,7 @@ fun CameraScannerScreen(
                                 onClick = {
                                     if (savingPage) return@MonkPrimaryButton
                                     savingPage = true
-                                    val cropSnapshot = pendingCropRect
+                                    val quadSnapshot = pendingCropQuad
                                     val editIdx = editingPageIndex
                                     val pageIdx = editIdx ?: scannedPages.size
                                     val isCardPairMode = scanMode == AdobeScanMode.ID_CARD || scanMode == AdobeScanMode.BUSINESS_CARD
@@ -749,18 +759,18 @@ fun CameraScannerScreen(
                                     scope.launch {
                                         val savedItems = withContext(Dispatchers.IO) {
                                             runCatching {
+                                                val flatBmp = DocumentEdgeDetector.warpQuadBitmap(rawBmp, quadSnapshot)
                                                 if (isBookSplitMode) {
-                                                    val midY = (cropSnapshot.top + cropSnapshot.bottom) / 2f
-                                                    val topCrop = cropSnapshot.copy(bottom = midY)
-                                                    val bottomCrop = cropSnapshot.copy(top = midY)
-                                                    listOf(topCrop, bottomCrop).mapIndexed { offset, subCrop ->
+                                                    val topHalf = NormalizedCropRect(0f, 0f, 1f, 0.5f)
+                                                    val botHalf = NormalizedCropRect(0f, 0.5f, 1f, 1f)
+                                                    listOf(topHalf, botHalf).mapIndexed { offset, subCrop ->
                                                         val uri = DocumentEdgeDetector.saveCroppedScanUri(
                                                             context = context,
-                                                            bitmap = rawBmp,
+                                                            bitmap = flatBmp,
                                                             crop = subCrop,
                                                             index = pageIdx + offset
                                                         )
-                                                        val thumb = DocumentEdgeDetector.cropBitmap(rawBmp, subCrop)
+                                                        val thumb = DocumentEdgeDetector.cropBitmap(flatBmp, subCrop)
                                                         val maxThumb = 900
                                                         val scaled = if (maxOf(thumb.width, thumb.height) > maxThumb) {
                                                             val ratio = maxThumb.toFloat() / maxOf(thumb.width, thumb.height)
@@ -772,25 +782,24 @@ fun CameraScannerScreen(
                                                             )
                                                         } else thumb
                                                         ScannedPageItem(uri = uri, previewBmp = scaled)
-                                                    }
+                                                    }.also { if (flatBmp !== rawBmp) flatBmp.recycle() }
                                                 } else {
-                                                    val croppedUri = DocumentEdgeDetector.saveCroppedScanUri(
+                                                    val croppedUri = DocumentEdgeDetector.saveCroppedQuadScanUri(
                                                         context = context,
                                                         bitmap = rawBmp,
-                                                        crop = cropSnapshot,
+                                                        quad = quadSnapshot,
                                                         index = pageIdx
                                                     )
-                                                    val thumb = DocumentEdgeDetector.cropBitmap(rawBmp, cropSnapshot)
                                                     val maxThumb = 900
-                                                    val scaledThumb = if (maxOf(thumb.width, thumb.height) > maxThumb) {
-                                                        val ratio = maxThumb.toFloat() / maxOf(thumb.width, thumb.height)
+                                                    val scaledThumb = if (maxOf(flatBmp.width, flatBmp.height) > maxThumb) {
+                                                        val ratio = maxThumb.toFloat() / maxOf(flatBmp.width, flatBmp.height)
                                                         Bitmap.createScaledBitmap(
-                                                            thumb,
-                                                            (thumb.width * ratio).toInt().coerceAtLeast(1),
-                                                            (thumb.height * ratio).toInt().coerceAtLeast(1),
+                                                            flatBmp,
+                                                            (flatBmp.width * ratio).toInt().coerceAtLeast(1),
+                                                            (flatBmp.height * ratio).toInt().coerceAtLeast(1),
                                                             true
-                                                        )
-                                                    } else thumb
+                                                        ).also { if (flatBmp !== rawBmp) flatBmp.recycle() }
+                                                    } else flatBmp
                                                     listOf(ScannedPageItem(uri = croppedUri, previewBmp = scaledThumb))
                                                 }
                                             }
@@ -1108,7 +1117,7 @@ fun CameraScannerScreen(
                             editingPageIndex = currentIdx
                             pendingRawBitmap = item.previewBmp
                             pendingCropIsAuto = true
-                            pendingCropRect = DocumentEdgeDetector.detectDocumentBounds(item.previewBmp)
+                            pendingCropQuad = DocumentEdgeDetector.detectDocumentBounds(item.previewBmp).toQuad()
                             stage = ScannerStage.CROP
                         }
                         ScannerActionButton(Icons.Rounded.Tune, "Filters") {

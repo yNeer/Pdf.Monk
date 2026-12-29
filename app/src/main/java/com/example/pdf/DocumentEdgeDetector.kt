@@ -23,6 +23,41 @@ data class NormalizedCropRect(
 ) {
     fun widthFraction(): Float = (right - left).coerceIn(0.15f, 1f)
     fun heightFraction(): Float = (bottom - top).coerceIn(0.15f, 1f)
+    fun toQuad(): NormalizedCropQuad = NormalizedCropQuad(
+        tlX = left, tlY = top,
+        trX = right, trY = top,
+        brX = right, brY = bottom,
+        blX = left, blY = bottom
+    )
+}
+
+/** Independent 4-corner normalized quadrilateral (0f..1f) for perspective document cropping. */
+data class NormalizedCropQuad(
+    val tlX: Float = 0.06f,
+    val tlY: Float = 0.06f,
+    val trX: Float = 0.94f,
+    val trY: Float = 0.06f,
+    val brX: Float = 0.94f,
+    val brY: Float = 0.94f,
+    val blX: Float = 0.06f,
+    val blY: Float = 0.94f
+) {
+    fun isFullFrame(): Boolean =
+        tlX <= 0.01f && tlY <= 0.01f &&
+            trX >= 0.99f && trY <= 0.01f &&
+            brX >= 0.99f && brY >= 0.99f &&
+            blX <= 0.01f && blY >= 0.99f
+
+    fun boundingRect(): NormalizedCropRect = NormalizedCropRect(
+        left = minOf(tlX, blX).coerceIn(0f, 1f),
+        top = minOf(tlY, trY).coerceIn(0f, 1f),
+        right = maxOf(trX, brX).coerceIn(0f, 1f),
+        bottom = maxOf(blY, brY).coerceIn(0f, 1f)
+    )
+
+    companion object {
+        val FULL = NormalizedCropQuad(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f)
+    }
 }
 
 data class LivePageDetection(
@@ -387,6 +422,59 @@ object DocumentEdgeDetector {
             cropped.compress(Bitmap.CompressFormat.JPEG, 92, fos)
         }
         if (cropped !== bitmap) cropped.recycle()
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+    }
+
+    /** Perspective-warps an arbitrary 4-corner quad into a flat, straight rectangle. */
+    fun warpQuadBitmap(bitmap: Bitmap, quad: NormalizedCropQuad): Bitmap {
+        if (quad.isFullFrame()) return bitmap
+        val w = bitmap.width.toFloat().coerceAtLeast(1f)
+        val h = bitmap.height.toFloat().coerceAtLeast(1f)
+        val src = floatArrayOf(
+            quad.tlX * w, quad.tlY * h,
+            quad.trX * w, quad.trY * h,
+            quad.brX * w, quad.brY * h,
+            quad.blX * w, quad.blY * h
+        )
+        val topW = kotlin.math.hypot((src[2] - src[0]).toDouble(), (src[3] - src[1]).toDouble())
+        val botW = kotlin.math.hypot((src[4] - src[6]).toDouble(), (src[5] - src[7]).toDouble())
+        val leftH = kotlin.math.hypot((src[6] - src[0]).toDouble(), (src[7] - src[1]).toDouble())
+        val rightH = kotlin.math.hypot((src[4] - src[2]).toDouble(), (src[5] - src[3]).toDouble())
+        val outW = maxOf(topW, botW).toInt().coerceIn(32, bitmap.width.coerceAtLeast(32))
+        val outH = maxOf(leftH, rightH).toInt().coerceIn(32, bitmap.height.coerceAtLeast(32))
+
+        val dst = floatArrayOf(
+            0f, 0f,
+            outW.toFloat(), 0f,
+            outW.toFloat(), outH.toFloat(),
+            0f, outH.toFloat()
+        )
+        val matrix = Matrix()
+        val ok = matrix.setPolyToPoly(src, 0, dst, 0, 4)
+        if (!ok) return cropBitmap(bitmap, quad.boundingRect())
+        return runCatching {
+            val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(out)
+            canvas.drawColor(android.graphics.Color.WHITE)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(bitmap, matrix, paint)
+            out
+        }.getOrElse { cropBitmap(bitmap, quad.boundingRect()) }
+    }
+
+    suspend fun saveCroppedQuadScanUri(
+        context: Context,
+        bitmap: Bitmap,
+        quad: NormalizedCropQuad,
+        index: Int
+    ): Uri = withContext(Dispatchers.IO) {
+        val warped = warpQuadBitmap(bitmap, quad)
+        val scansDir = File(context.cacheDir, "camera_scans").apply { mkdirs() }
+        val outFile = File(scansDir, "scan_${System.currentTimeMillis()}_$index.jpg")
+        FileOutputStream(outFile).use { fos ->
+            warped.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+        }
+        if (warped !== bitmap) warped.recycle()
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
     }
 }
