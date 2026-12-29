@@ -485,9 +485,13 @@ fun PdfReaderScreen(
 
     fun commitStroke(stroke: DoodleStroke) {
         val finalStroke = if (shapeSnapEnabled && !stroke.isHighlighter) {
-            PdfMonkCoreBridge.snapStroke(stroke.points)?.let { snappedPts ->
-                stroke.copy(points = snappedPts)
-            } ?: stroke
+            val nativePts = PdfMonkCoreBridge.snapStroke(stroke.points)
+            val fallbackPts = if (nativePts == null) {
+                val offsets = stroke.points.map { androidx.compose.ui.geometry.Offset(it.first, it.second) }
+                com.example.pdf.ShapeSnap.recogniseNormalized(offsets)?.outline()?.map { it.x to it.y }
+            } else null
+            val snappedPts = nativePts ?: fallbackPts
+            if (snappedPts != null) stroke.copy(points = snappedPts) else stroke
         } else {
             stroke
         }

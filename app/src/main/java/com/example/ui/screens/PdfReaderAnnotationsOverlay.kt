@@ -334,13 +334,14 @@ fun PageAnnotationsOverlay(
     ) {
         val wPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val hPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val primaryAccent = MaterialTheme.colorScheme.primary
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             // Subtle word outlines while in Select Text mode so users see interactive words
             if (mode == ReaderInteractionMode.SELECT_TEXT) {
                 textRuns.forEach { run ->
                     drawRect(
-                        color = Color(0x22FF6A1A),
+                        color = primaryAccent.copy(alpha = 0.14f),
                         topLeft = Offset(run.left * size.width, run.top * size.height),
                         size = Size((run.right - run.left) * size.width, (run.bottom - run.top) * size.height)
                     )
@@ -365,7 +366,7 @@ fun PageAnnotationsOverlay(
                 for (i in validRange) {
                     val run = textRuns[i]
                     drawRoundRect(
-                        color = Color(0x55FF6A1A),
+                        color = primaryAccent.copy(alpha = 0.30f),
                         topLeft = Offset(run.left * size.width, run.top * size.height),
                         size = Size(
                             ((run.right - run.left) * size.width).coerceAtLeast(6f),
@@ -378,19 +379,19 @@ fun PageAnnotationsOverlay(
                 val endRun = textRuns[validRange.last]
                 val barW = 2.5.dp.toPx()
                 drawRect(
-                    color = Color(0xFFFF5E14),
+                    color = primaryAccent,
                     topLeft = Offset(startRun.left * size.width - barW / 2f, startRun.top * size.height),
                     size = Size(barW, ((startRun.bottom - startRun.top) * size.height).coerceAtLeast(10f))
                 )
                 drawRect(
-                    color = Color(0xFFFF5E14),
+                    color = primaryAccent,
                     topLeft = Offset(endRun.right * size.width - barW / 2f, endRun.top * size.height),
                     size = Size(barW, ((endRun.bottom - endRun.top) * size.height).coerceAtLeast(10f))
                 )
             } else {
                 selectedRun?.let { sel ->
                     drawRoundRect(
-                        color = Color(0x66FF6A1A),
+                        color = primaryAccent.copy(alpha = 0.36f),
                         topLeft = Offset(sel.left * size.width, sel.top * size.height),
                         size = Size(
                             ((sel.right - sel.left) * size.width).coerceAtLeast(8f),
@@ -402,7 +403,7 @@ fun PageAnnotationsOverlay(
             }
         }
 
-        // Draggable Start & End Selection Teardrop Handles (Google Drive / Android PDF style)
+        // Draggable Start & End Selection Teardrop Handles (bounds-safe, scroll-lock safe)
         if (validRange != null && onUpdateSelectedRange != null) {
             val startRun = textRuns[validRange.first]
             val endRun = textRuns[validRange.last]
@@ -410,9 +411,13 @@ fun PageAnnotationsOverlay(
             val hitBoxPx = with(androidx.compose.ui.platform.LocalDensity.current) { 44.dp.toPx() }
             val halfHit = (hitBoxPx / 2f).roundToInt()
 
-            // Start handle (bottom-left of first selected word)
             val currentRange by androidx.compose.runtime.rememberUpdatedState(validRange)
             val currentOnDragActive by androidx.compose.runtime.rememberUpdatedState(onSelectionDragActiveChange)
+            androidx.compose.runtime.DisposableEffect(pageIndex) {
+                onDispose { currentOnDragActive?.invoke(false) }
+            }
+
+            // Start handle (bottom-left of first selected word)
             val startX = (startRun.left * wPx - handleRadiusPx * 0.6f).roundToInt() - halfHit
             val startY = (startRun.bottom * hPx + handleRadiusPx * 0.7f).roundToInt() - halfHit
             Box(
@@ -426,15 +431,18 @@ fun PageAnnotationsOverlay(
                         detectDragGestures(
                             onDragStart = {
                                 val r = currentRange
-                                val sRun = textRuns[r.first]
+                                val safeIdx = r.first.coerceIn(0, textRuns.lastIndex.coerceAtLeast(0))
+                                if (textRuns.isEmpty()) return@detectDragGestures
+                                val sRun = textRuns[safeIdx]
                                 dragX = sRun.left * wPx
                                 dragY = (sRun.top + sRun.bottom) * 0.5f * hPx
-                                lastStart = r.first
+                                lastStart = safeIdx
                                 currentOnDragActive?.invoke(true)
                             },
                             onDragEnd = { currentOnDragActive?.invoke(false) },
                             onDragCancel = { currentOnDragActive?.invoke(false) },
                             onDrag = { change, dragAmount ->
+                                if (textRuns.isEmpty()) return@detectDragGestures
                                 change.consume()
                                 dragX += dragAmount.x
                                 dragY += dragAmount.y
@@ -443,7 +451,7 @@ fun PageAnnotationsOverlay(
                                 val target = findNearestTextRunIndex(textRuns, nx, ny)
                                 if (target != null && target != lastStart) {
                                     lastStart = target
-                                    val anchor = currentRange.last
+                                    val anchor = currentRange.last.coerceIn(0, textRuns.lastIndex)
                                     onUpdateSelectedRange(minOf(target, anchor), maxOf(target, anchor))
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
@@ -458,7 +466,7 @@ fun PageAnnotationsOverlay(
                         .size(16.dp)
                         .shadow(4.dp, CircleShape)
                         .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 10.dp, bottomStart = 10.dp, bottomEnd = 10.dp))
-                        .background(Color(0xFFFF5E14))
+                        .background(primaryAccent)
                         .border(1.5.dp, Color.White, RoundedCornerShape(topStart = 2.dp, topEnd = 10.dp, bottomStart = 10.dp, bottomEnd = 10.dp))
                 )
             }
@@ -477,15 +485,18 @@ fun PageAnnotationsOverlay(
                         detectDragGestures(
                             onDragStart = {
                                 val r = currentRange
-                                val eRun = textRuns[r.last]
+                                val safeIdx = r.last.coerceIn(0, textRuns.lastIndex.coerceAtLeast(0))
+                                if (textRuns.isEmpty()) return@detectDragGestures
+                                val eRun = textRuns[safeIdx]
                                 dragX = eRun.right * wPx
                                 dragY = (eRun.top + eRun.bottom) * 0.5f * hPx
-                                lastEnd = r.last
+                                lastEnd = safeIdx
                                 currentOnDragActive?.invoke(true)
                             },
                             onDragEnd = { currentOnDragActive?.invoke(false) },
                             onDragCancel = { currentOnDragActive?.invoke(false) },
                             onDrag = { change, dragAmount ->
+                                if (textRuns.isEmpty()) return@detectDragGestures
                                 change.consume()
                                 dragX += dragAmount.x
                                 dragY += dragAmount.y
@@ -494,7 +505,7 @@ fun PageAnnotationsOverlay(
                                 val target = findNearestTextRunIndex(textRuns, nx, ny)
                                 if (target != null && target != lastEnd) {
                                     lastEnd = target
-                                    val anchor = currentRange.first
+                                    val anchor = currentRange.first.coerceIn(0, textRuns.lastIndex)
                                     onUpdateSelectedRange(minOf(anchor, target), maxOf(anchor, target))
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
@@ -509,7 +520,7 @@ fun PageAnnotationsOverlay(
                         .size(16.dp)
                         .shadow(4.dp, CircleShape)
                         .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 2.dp, bottomStart = 10.dp, bottomEnd = 10.dp))
-                        .background(Color(0xFFFF5E14))
+                        .background(primaryAccent)
                         .border(1.5.dp, Color.White, RoundedCornerShape(topStart = 10.dp, topEnd = 2.dp, bottomStart = 10.dp, bottomEnd = 10.dp))
                 )
             }
