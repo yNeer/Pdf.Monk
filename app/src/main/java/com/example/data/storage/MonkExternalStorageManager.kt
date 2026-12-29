@@ -157,6 +157,13 @@ object MonkExternalStorageManager {
         trashDir: File,
         nowMs: Long = System.currentTimeMillis()
     ): Pair<Int, Int> {
+        // Safety guarantee: IMPORTANT (STAR MARKED) files are NEVER deleted automatically.
+        if (recentDir.name.equals(FOLDER_IMPORTANT, ignoreCase = true) ||
+            trashDir.name.equals(FOLDER_IMPORTANT, ignoreCase = true)
+        ) {
+            return 0 to 0
+        }
+
         com.example.pdf.PdfMonkCoreBridge.maintainRecentAndTrashNative(
             recentDir = recentDir.absolutePath,
             trashDir = trashDir.absolutePath,
@@ -213,27 +220,84 @@ object MonkExternalStorageManager {
         }
     }
 
+    private fun fileSha256(file: File): String? = runCatching {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(8192)
+        file.inputStream().use { input ->
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                md.update(buf, 0, read)
+            }
+        }
+        md.digest().joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
+    /**
+     * Checks whether an identical PDF is already present in [targetDir]
+     * (exact filename + matching byte size, OR same byte size + matching SHA-256 hash).
+     */
+    fun findExistingDuplicate(
+        targetDir: File,
+        sourceFile: File,
+        displayName: String = sourceFile.name
+    ): File? {
+        if (!targetDir.exists() || !targetDir.isDirectory) return null
+        val safeName = displayName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { sourceFile.name }
+        val finalName = if (safeName.endsWith(".pdf", ignoreCase = true)) safeName else "$safeName.pdf"
+        val sourceLen = sourceFile.length()
+
+        val exact = File(targetDir, finalName)
+        if (exact.exists() && exact.length() == sourceLen) {
+            return exact
+        }
+
+        val sameSizeCandidates = targetDir.listFiles { f ->
+            f.isFile && f.extension.equals("pdf", ignoreCase = true) && f.length() == sourceLen
+        } ?: return null
+        if (sameSizeCandidates.isEmpty()) return null
+
+        val sourceHash = fileSha256(sourceFile) ?: return null
+        return sameSizeCandidates.firstOrNull { candidate ->
+            fileSha256(candidate) == sourceHash
+        }
+    }
+
+    /**
+     * Saves [sourceFile] into [subfolder] under `PDF MONK/` ONLY if not already saved there.
+     * Returns Pair(destFile, wasNewlySaved). If a duplicate exists, skips copying and returns (existing, false).
+     */
+    fun saveToSubfolderIfMissing(
+        context: Context,
+        sourceFile: File,
+        subfolder: String,
+        displayName: String = sourceFile.name
+    ): Pair<File?, Boolean> {
+        if (!hasAllFilesAccess(context)) return null to false
+        if (!sourceFile.exists() || !sourceFile.isFile) return null to false
+        val targetDir = subDirectory(subfolder, context)
+        if (!targetDir.exists() && !targetDir.mkdirs()) return null to false
+
+        val existing = findExistingDuplicate(targetDir, sourceFile, displayName)
+        if (existing != null) {
+            return existing to false
+        }
+
+        val safeName = displayName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { sourceFile.name }
+        val finalName = if (safeName.endsWith(".pdf", ignoreCase = true)) safeName else "$safeName.pdf"
+        val dest = resolveUniqueDest(targetDir, finalName)
+        return runCatching {
+            sourceFile.copyTo(dest, overwrite = false)
+            dest to true
+        }.getOrDefault(null to false)
+    }
+
     fun copyPdfToSubfolder(
         context: Context,
         sourceFile: File,
         subfolder: String,
         displayName: String = sourceFile.name
-    ): File? {
-        if (!hasAllFilesAccess(context)) return null
-        if (!sourceFile.exists() || !sourceFile.isFile) return null
-        val targetDir = subDirectory(subfolder, context)
-        if (!targetDir.exists() && !targetDir.mkdirs()) return null
-        val safeName = displayName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { sourceFile.name }
-        val finalName = if (safeName.endsWith(".pdf", ignoreCase = true)) safeName else "$safeName.pdf"
-        val dest = File(targetDir, finalName)
-        if (dest.exists() && dest.length() == sourceFile.length()) {
-            return dest
-        }
-        return runCatching {
-            sourceFile.copyTo(dest, overwrite = true)
-            dest
-        }.getOrNull()
-    }
+    ): File? = saveToSubfolderIfMissing(context, sourceFile, subfolder, displayName).first
 
     suspend fun syncVaultDocuments(
         context: Context,
@@ -250,29 +314,14 @@ object MonkExternalStorageManager {
             if (!src.exists()) return@forEach
 
             if (doc.isFavorite) {
-                val dest = subDirectory(FOLDER_IMPORTANT, context).let { File(it, doc.fileName) }
-                if (!dest.exists() || dest.length() != src.length()) {
-                    if (copyPdfToSubfolder(context, src, FOLDER_IMPORTANT, doc.fileName) != null) copied++
-                }
+                if (saveToSubfolderIfMissing(context, src, FOLDER_IMPORTANT, doc.fileName).second) copied++
             }
 
-            if (doc.folderName.equals("Work", ignoreCase = true)) {
-                val dest = subDirectory(FOLDER_WORK, context).let { File(it, doc.fileName) }
-                if (!dest.exists() || dest.length() != src.length()) {
-                    if (copyPdfToSubfolder(context, src, FOLDER_WORK, doc.fileName) != null) copied++
-                }
-            } else {
-                val dest = subDirectory(FOLDER_DOCUMENT, context).let { File(it, doc.fileName) }
-                if (!dest.exists() || dest.length() != src.length()) {
-                    if (copyPdfToSubfolder(context, src, FOLDER_DOCUMENT, doc.fileName) != null) copied++
-                }
-            }
+            val targetSub = if (doc.folderName.equals("Work", ignoreCase = true)) FOLDER_WORK else FOLDER_DOCUMENT
+            if (saveToSubfolderIfMissing(context, src, targetSub, doc.fileName).second) copied++
 
             if (doc.createdAt >= cutoff) {
-                val dest = subDirectory(FOLDER_RECENT_30_DAYS, context).let { File(it, doc.fileName) }
-                if (!dest.exists() || dest.length() != src.length()) {
-                    if (copyPdfToSubfolder(context, src, FOLDER_RECENT_30_DAYS, doc.fileName) != null) copied++
-                }
+                if (saveToSubfolderIfMissing(context, src, FOLDER_RECENT_30_DAYS, doc.fileName).second) copied++
             }
         }
         inspectStatus(context).copy(

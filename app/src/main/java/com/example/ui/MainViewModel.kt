@@ -616,7 +616,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val nextFav = !doc.isFavorite
         _optimisticFavorites.update { it + (doc.id to nextFav) }
         runCatching {
-            repository.toggleFavorite(doc)
+            val savedToImportant = repository.toggleFavorite(doc)
+            if (nextFav) {
+                _snackbarMessage.value = if (savedToImportant) {
+                    "Saved to PDF MONK / IMPORTANT"
+                } else {
+                    "Already saved in IMPORTANT"
+                }
+            }
         }.onFailure {
             _snackbarMessage.value = it.message ?: "Could not update favorite"
         }

@@ -275,6 +275,28 @@ class PdfVaultRepository(
         val id = vaultDao.insert(entity)
         val saved = entity.copy(id = id)
         runCatching { indexDocumentForSearch(saved) }
+        // Mirror into PDF MONK storage folder (skips if identical file is already saved).
+        runCatching {
+            val targetSub = if (saved.folderName.equals("Work", ignoreCase = true)) {
+                com.example.data.storage.MonkExternalStorageManager.FOLDER_WORK
+            } else {
+                com.example.data.storage.MonkExternalStorageManager.FOLDER_DOCUMENT
+            }
+            com.example.data.storage.MonkExternalStorageManager.saveToSubfolderIfMissing(
+                context = context,
+                sourceFile = file,
+                subfolder = targetSub,
+                displayName = saved.fileName
+            )
+            if (saved.isFavorite) {
+                com.example.data.storage.MonkExternalStorageManager.saveToSubfolderIfMissing(
+                    context = context,
+                    sourceFile = file,
+                    subfolder = com.example.data.storage.MonkExternalStorageManager.FOLDER_IMPORTANT,
+                    displayName = saved.fileName
+                )
+            }
+        }
         saved
     }
 
@@ -301,8 +323,27 @@ class PdfVaultRepository(
         name to bytes
     }
 
-    suspend fun toggleFavorite(doc: VaultEntity) {
-        vaultDao.setFavorite(doc.id, !doc.isFavorite)
+    /**
+     * Toggles favorite state. When starred, copies the PDF into `PDF MONK/IMPORTANT (STAR MARKED)/`
+     * (skipping if already saved there). Un-starring never deletes files from IMPORTANT.
+     * Returns true if newly copied to IMPORTANT, false if skipped / already existed or un-starred.
+     */
+    suspend fun toggleFavorite(doc: VaultEntity): Boolean = withContext(Dispatchers.IO) {
+        val nextFav = !doc.isFavorite
+        vaultDao.setFavorite(doc.id, nextFav)
+        if (nextFav) {
+            val src = File(doc.filePath)
+            if (src.exists()) {
+                val (_, newlySaved) = com.example.data.storage.MonkExternalStorageManager.saveToSubfolderIfMissing(
+                    context = context,
+                    sourceFile = src,
+                    subfolder = com.example.data.storage.MonkExternalStorageManager.FOLDER_IMPORTANT,
+                    displayName = doc.fileName
+                )
+                return@withContext newlySaved
+            }
+        }
+        false
     }
 
     suspend fun renameDocument(doc: VaultEntity, newBaseName: String): Boolean = withContext(Dispatchers.IO) {
