@@ -861,17 +861,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         frontUri: Uri,
         backUri: Uri,
         outputName: String,
-        filterMode: ScanFilterMode
+        filterMode: ScanFilterMode,
+        label: String = "ID Card",
+        onCompleted: ((VaultEntity) -> Unit)? = null
     ) = viewModelScope.launch {
-        runToolJob("Composing 2-Up ID Card A4 sheet...") {
-            val outFile = repository.createVaultFile(outputName.ifBlank { "ID_Card_2Up" })
+        runToolJob("Combining Front & Back $label on 1 page...") {
+            val outFile = repository.createVaultFile(outputName.ifBlank { "${label.replace(' ', '_')}_2Up" })
             engine.buildIdCardTwoUpPdf(frontUri, backUri, outFile, filterMode)
-            val saved = repository.registerOutputPdf(outFile, "ID 2-Up")
+            val saved = repository.registerOutputPdf(outFile, if (label.contains("Business", ignoreCase = true)) "Card 2-Up" else "ID 2-Up")
             _toolFeedback.value = ToolUiFeedback(
                 resultDoc = saved,
                 resultFile = outFile,
-                summaryText = "Composed Front & Back ID Card 2-up onto A4 (${formatBytes(outFile.length())})."
+                summaryText = "Combined Front & Back $label onto 1 A4 page (${formatBytes(outFile.length())})."
             )
+            onCompleted?.invoke(saved)
         }
     }
 

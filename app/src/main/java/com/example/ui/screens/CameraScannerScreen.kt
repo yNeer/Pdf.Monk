@@ -617,40 +617,89 @@ fun CameraScannerScreen(
                                     val cropSnapshot = pendingCropRect
                                     val editIdx = editingPageIndex
                                     val pageIdx = editIdx ?: scannedPages.size
+                                    val isCardPairMode = scanMode == AdobeScanMode.ID_CARD || scanMode == AdobeScanMode.BUSINESS_CARD
+                                    val isBookSplitMode = scanMode == AdobeScanMode.BOOK && editIdx == null
                                     scope.launch {
-                                        val saved = withContext(Dispatchers.IO) {
+                                        val savedItems = withContext(Dispatchers.IO) {
                                             runCatching {
-                                                val croppedUri = DocumentEdgeDetector.saveCroppedScanUri(
-                                                    context = context,
-                                                    bitmap = rawBmp,
-                                                    crop = cropSnapshot,
-                                                    index = pageIdx
-                                                )
-                                                val thumb = DocumentEdgeDetector.cropBitmap(rawBmp, cropSnapshot)
-                                                val maxThumb = 900
-                                                val scaledThumb = if (maxOf(thumb.width, thumb.height) > maxThumb) {
-                                                    val ratio = maxThumb.toFloat() / maxOf(thumb.width, thumb.height)
-                                                    Bitmap.createScaledBitmap(
-                                                        thumb,
-                                                        (thumb.width * ratio).toInt().coerceAtLeast(1),
-                                                        (thumb.height * ratio).toInt().coerceAtLeast(1),
-                                                        true
+                                                if (isBookSplitMode) {
+                                                    val midY = (cropSnapshot.top + cropSnapshot.bottom) / 2f
+                                                    val topCrop = cropSnapshot.copy(bottom = midY)
+                                                    val bottomCrop = cropSnapshot.copy(top = midY)
+                                                    listOf(topCrop, bottomCrop).mapIndexed { offset, subCrop ->
+                                                        val uri = DocumentEdgeDetector.saveCroppedScanUri(
+                                                            context = context,
+                                                            bitmap = rawBmp,
+                                                            crop = subCrop,
+                                                            index = pageIdx + offset
+                                                        )
+                                                        val thumb = DocumentEdgeDetector.cropBitmap(rawBmp, subCrop)
+                                                        val maxThumb = 900
+                                                        val scaled = if (maxOf(thumb.width, thumb.height) > maxThumb) {
+                                                            val ratio = maxThumb.toFloat() / maxOf(thumb.width, thumb.height)
+                                                            Bitmap.createScaledBitmap(
+                                                                thumb,
+                                                                (thumb.width * ratio).toInt().coerceAtLeast(1),
+                                                                (thumb.height * ratio).toInt().coerceAtLeast(1),
+                                                                true
+                                                            )
+                                                        } else thumb
+                                                        ScannedPageItem(uri = uri, previewBmp = scaled)
+                                                    }
+                                                } else {
+                                                    val croppedUri = DocumentEdgeDetector.saveCroppedScanUri(
+                                                        context = context,
+                                                        bitmap = rawBmp,
+                                                        crop = cropSnapshot,
+                                                        index = pageIdx
                                                     )
-                                                } else thumb
-                                                ScannedPageItem(uri = croppedUri, previewBmp = scaledThumb)
+                                                    val thumb = DocumentEdgeDetector.cropBitmap(rawBmp, cropSnapshot)
+                                                    val maxThumb = 900
+                                                    val scaledThumb = if (maxOf(thumb.width, thumb.height) > maxThumb) {
+                                                        val ratio = maxThumb.toFloat() / maxOf(thumb.width, thumb.height)
+                                                        Bitmap.createScaledBitmap(
+                                                            thumb,
+                                                            (thumb.width * ratio).toInt().coerceAtLeast(1),
+                                                            (thumb.height * ratio).toInt().coerceAtLeast(1),
+                                                            true
+                                                        )
+                                                    } else thumb
+                                                    listOf(ScannedPageItem(uri = croppedUri, previewBmp = scaledThumb))
+                                                }
                                             }
                                         }
                                         savingPage = false
-                                        saved.onSuccess { item ->
+                                        savedItems.onSuccess { items ->
                                             if (editIdx != null && editIdx in scannedPages.indices) {
-                                                scannedPages[editIdx] = item
+                                                scannedPages[editIdx] = items.first()
                                                 editingPageIndex = null
                                                 pendingRawBitmap = null
                                                 stage = ScannerStage.REVIEW
                                             } else {
-                                                scannedPages.add(item)
+                                                scannedPages.addAll(items)
                                                 pendingRawBitmap = null
-                                                stage = ScannerStage.CAMERA
+                                                if (isBookSplitMode) {
+                                                    viewModel.postMessage("Split book spread into 2 pages.")
+                                                    stage = ScannerStage.REVIEW
+                                                } else if (isCardPairMode && scannedPages.size == 2) {
+                                                    val label = scanMode.label
+                                                    val front = scannedPages[0].uri
+                                                    val back = scannedPages[1].uri
+                                                    val outLabel = if (scanMode == AdobeScanMode.BUSINESS_CARD) "Business_Card" else "ID_Card"
+                                                    viewModel.runIdCardTwoUpPdf(
+                                                        frontUri = front,
+                                                        backUri = back,
+                                                        outputName = "${outLabel}_${System.currentTimeMillis() / 1000}",
+                                                        filterMode = filterMode,
+                                                        label = label,
+                                                        onCompleted = { savedDoc ->
+                                                            scannedPages.clear()
+                                                            onOpenReader(savedDoc.id)
+                                                        }
+                                                    )
+                                                } else {
+                                                    stage = ScannerStage.CAMERA
+                                                }
                                             }
                                         }.onFailure { err ->
                                             viewModel.postMessage(err.message ?: "Could not save scanned page.")
@@ -661,9 +710,13 @@ fun CameraScannerScreen(
                             ) {
                                 Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
+                                val isCardPairMode = scanMode == AdobeScanMode.ID_CARD || scanMode == AdobeScanMode.BUSINESS_CARD
                                 val ctaText = when {
                                     savingPage -> "Saving..."
                                     editingPageIndex != null -> "Apply Crop"
+                                    scanMode == AdobeScanMode.BOOK -> "Split into 2 Pages"
+                                    isCardPairMode && scannedPages.isEmpty() -> "Keep Front · Next Back"
+                                    isCardPairMode && scannedPages.size == 1 -> "Combine on 1 Page"
                                     else -> "Keep Page (${scannedPages.size + 1})"
                                 }
                                 Text(ctaText)
@@ -883,23 +936,30 @@ fun CameraScannerScreen(
                         }
                     }
 
-                    // Optional 2-Up ID Card button when 2 pages captured
+                    // Optional 2-Up ID / Business Card button when 2 pages captured
                     AnimatedVisibility(visible = scannedPages.size == 2) {
+                        val isBizCard = scanMode == AdobeScanMode.BUSINESS_CARD
+                        val cardLabel = if (isBizCard) "Business Card" else "ID Card"
                         Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                             MonkGlassButton(
                                 onClick = {
                                     viewModel.runIdCardTwoUpPdf(
                                         frontUri = scannedPages[0].uri,
                                         backUri = scannedPages[1].uri,
-                                        outputName = "${outName}_ID_2Up",
-                                        filterMode = filterMode
+                                        outputName = "${outName}_${if (isBizCard) "Card" else "ID"}_2Up",
+                                        filterMode = filterMode,
+                                        label = cardLabel,
+                                        onCompleted = { savedDoc ->
+                                            scannedPages.clear()
+                                            onOpenReader(savedDoc.id)
+                                        }
                                     )
                                 },
                                 modifier = Modifier.fillMaxWidth().testTag("build_id_card_twoup_btn")
                             ) {
                                 Icon(Icons.Rounded.Badge, contentDescription = null, tint = MonkOrangeVibrant, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Combine Front + Back into 2-Up ID Card A4", color = Color.White)
+                                Text("Combine Front + Back $cardLabel on 1 Page", color = Color.White)
                             }
                         }
                     }
@@ -1028,9 +1088,17 @@ fun CameraScannerScreen(
 
                     // Contextual mode guidance pill (inspired by Adobe Scan Book / ID / Business Card overlays)
                     val modeHint = when (scanMode) {
-                        AdobeScanMode.BOOK -> "Align book spine with dotted line · 1 / 2"
-                        AdobeScanMode.ID_CARD -> "Scan front then back — combine on 1 page"
-                        AdobeScanMode.BUSINESS_CARD -> "Frame business card inside corners"
+                        AdobeScanMode.BOOK -> "Align book spine with dotted line · splits into 2 pages"
+                        AdobeScanMode.ID_CARD -> when (scannedPages.size) {
+                            0 -> "Step 1/2: Scan ID Front"
+                            1 -> "Step 2/2: Scan ID Back → auto-combines on 1 page"
+                            else -> "Front & Back captured · tap thumbnail to combine"
+                        }
+                        AdobeScanMode.BUSINESS_CARD -> when (scannedPages.size) {
+                            0 -> "Step 1/2: Scan Business Card Front"
+                            1 -> "Step 2/2: Scan Business Card Back → auto-combines on 1 page"
+                            else -> "Front & Back captured · tap thumbnail to combine"
+                        }
                         else -> null
                     }
                     if (modeHint != null) {
