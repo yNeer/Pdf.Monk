@@ -280,7 +280,22 @@ fun PdfReaderScreen(
     var saveToFolderOpen by remember { mutableStateOf(false) }
     var commentListSheetOpen by remember { mutableStateOf(false) }
     var customizeToolbarSheetOpen by remember { mutableStateOf(false) }
-    var zoomButtonsVisible by remember { mutableStateOf(false) }
+    val localConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    var zoomButtonsVisible by remember {
+        mutableStateOf(
+            runCatching {
+                val pm = context.packageManager
+                val semDex = runCatching {
+                    val cls = localConfig.javaClass
+                    cls.getField("SEM_DESKTOP_MODE_ENABLED").getInt(cls) ==
+                        cls.getField("semDesktopModeEnabled").getInt(localConfig)
+                }.getOrDefault(false)
+                semDex ||
+                    pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PC) ||
+                    pm.hasSystemFeature("org.chromium.arc.device_management")
+            }.getOrDefault(false)
+        )
+    }
     var enabledQuickTools by remember { mutableStateOf(QuickToolbarTool.defaultOrder) }
 
     LaunchedEffect(viewOptions.autoHideToolbar, showChrome) {
