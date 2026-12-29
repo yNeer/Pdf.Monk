@@ -872,23 +872,8 @@ fun ProfileSettingsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            com.example.security.FolderSanctuaryHelper.requireDeviceAuth(
-                                                context = context,
-                                                title = "Confirm Clean Cache",
-                                                subtitle = "Verify biometric or phone PIN to clear temporary app cache",
-                                                onSuccess = {
-                                                    scope.launch {
-                                                        val cleared = runCatching {
-                                                            context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
-                                                            true
-                                                        }.getOrDefault(false)
-                                                        onNotify(
-                                                            if (cleared) "Temporary cache cleared. Saved & IMPORTANT PDFs untouched."
-                                                            else "Could not clear cache."
-                                                        )
-                                                    }
-                                                },
-                                                onError = { msg -> onNotify(msg) }
+                                            context.startActivity(
+                                                android.content.Intent(context, com.example.ManageSpaceActivity::class.java)
                                             )
                                         }
                                         .padding(vertical = 4.dp),
@@ -898,8 +883,8 @@ fun ProfileSettingsScreen(
                                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
                                         Column {
-                                            Text("Clean Temporary Cache", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                            Text("Requires phone biometric or PIN · Keeps all PDFs safe", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("Clear Data & Storage", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            Text("Cache, reset & data wipe · Protected by biometric or PIN", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                     Icon(
