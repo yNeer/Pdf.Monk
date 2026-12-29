@@ -102,6 +102,89 @@ object FolderSanctuaryHelper {
         prompt.authenticate(info)
     }
 
+    /**
+     * Checks whether the device has any biometric (fingerprint/face) OR screen lock
+     * (PIN / Pattern / Password) enrolled.
+     */
+    fun canUseDeviceAuth(context: Context): Boolean {
+        val bm = BiometricManager.from(context)
+        val auths = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        }
+        return bm.canAuthenticate(auths) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    /**
+     * Prompts the user for their phone's biometric (fingerprint/face) or device PIN/pattern/password
+     * before destructive actions like deleting a PDF or clearing app cache/data.
+     * If no screen lock is configured on the device, proceeds via [onSuccess] so the user is not locked out.
+     */
+    fun requireDeviceAuth(
+        context: Context,
+        title: String,
+        subtitle: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val activity = findFragmentActivity(context)
+        if (activity == null || !canUseDeviceAuth(context)) {
+            onSuccess()
+            return
+        }
+        val executor = ContextCompat.getMainExecutor(activity)
+        val prompt = BiometricPrompt(
+            activity,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    super.onAuthenticationSucceeded(result)
+                    onSuccess()
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    super.onAuthenticationError(errorCode, errString)
+                    if (errorCode != BiometricPrompt.ERROR_USER_CANCELED &&
+                        errorCode != BiometricPrompt.ERROR_CANCELED &&
+                        errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                    ) {
+                        onError(errString.toString())
+                    }
+                }
+            }
+        )
+
+        val auths = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        }
+
+        val info = runCatching {
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle(title)
+                .setSubtitle(subtitle)
+                .setAllowedAuthenticators(auths)
+                .build()
+        }.getOrElse {
+            // Fallback on older devices where combining BIOMETRIC_WEAK + DEVICE_CREDENTIAL throws
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle(title)
+                .setSubtitle(subtitle)
+                .setDeviceCredentialAllowed(true)
+                .build()
+        }
+
+        prompt.authenticate(info)
+    }
+
     private fun sha256Hex(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return digest.toHex()

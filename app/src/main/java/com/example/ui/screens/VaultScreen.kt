@@ -714,7 +714,16 @@ fun VaultScreen(
                                     DropdownMenuItem(
                                         text = { Text("Delete") },
                                         leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
-                                        onClick = { menuOpen = false; viewModel.deleteDocument(doc) }
+                                        onClick = {
+                                            menuOpen = false
+                                            FolderSanctuaryHelper.requireDeviceAuth(
+                                                context = context,
+                                                title = "Confirm Delete",
+                                                subtitle = "Verify biometric or phone PIN to delete \"${doc.fileName}\"",
+                                                onSuccess = { viewModel.deleteDocument(doc) },
+                                                onError = { msg -> viewModel.postMessage(msg) }
+                                            )
+                                        }
                                     )
                                 }
                             }

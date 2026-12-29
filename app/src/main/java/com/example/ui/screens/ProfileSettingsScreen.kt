@@ -833,7 +833,7 @@ fun ProfileSettingsScreen(
                     }
                     item {
                         SettingsSectionLabel("PRIVACY & INPUT")
-                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -845,10 +845,10 @@ fun ProfileSettingsScreen(
                                     }
                                     Switch(checked = prefs.biometricUnlockEnabled, onCheckedChange = onSetBiometricUnlock)
                                 }
-                                HorizontalDivider(thickness = 0.6.dp, color = glass.glassBorder)
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Icon(Icons.Rounded.Edit, contentDescription = null, tint = InfoCobalt, modifier = Modifier.size(20.dp))
+                                        Icon(Icons.Rounded.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                         Column {
                                             Text("Stylus-Only Ink", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                             Text("Reject finger touches while drawing", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -856,7 +856,7 @@ fun ProfileSettingsScreen(
                                     }
                                     Switch(checked = prefs.stylusOnlyInk, onCheckedChange = onSetStylusOnlyInk)
                                 }
-                                HorizontalDivider(thickness = 0.6.dp, color = glass.glassBorder)
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Icon(Icons.Rounded.Verified, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -866,6 +866,47 @@ fun ProfileSettingsScreen(
                                         }
                                     }
                                     Switch(checked = prefs.includeBrandFooter, onCheckedChange = onSetIncludeBrandFooter)
+                                }
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            com.example.security.FolderSanctuaryHelper.requireDeviceAuth(
+                                                context = context,
+                                                title = "Confirm Clean Cache",
+                                                subtitle = "Verify biometric or phone PIN to clear temporary app cache",
+                                                onSuccess = {
+                                                    scope.launch {
+                                                        val cleared = runCatching {
+                                                            context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                                                            true
+                                                        }.getOrDefault(false)
+                                                        onNotify(
+                                                            if (cleared) "Temporary cache cleared. Saved & IMPORTANT PDFs untouched."
+                                                            else "Could not clear cache."
+                                                        )
+                                                    }
+                                                },
+                                                onError = { msg -> onNotify(msg) }
+                                            )
+                                        }
+                                        .padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                                        Column {
+                                            Text("Clean Temporary Cache", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            Text("Requires phone biometric or PIN · Keeps all PDFs safe", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
