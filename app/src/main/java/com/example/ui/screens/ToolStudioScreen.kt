@@ -209,7 +209,8 @@ fun ToolStudioScreen(
                 if (tool == PdfToolType.CAMERA_SCAN) onBack() else activeTool = tool
             },
             onOpenReader = onOpenReader,
-            onShareFile = onShareFile
+            onShareFile = onShareFile,
+            initialEditDoc = initialDocId?.let { id -> documents.firstOrNull { it.id == id } }
         )
         return
     }

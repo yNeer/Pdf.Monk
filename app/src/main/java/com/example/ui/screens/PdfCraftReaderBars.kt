@@ -676,7 +676,7 @@ fun PdfCraftMoreToolsSheet(
             MoreToolTile("Set\npassword", Icons.Rounded.Lock, amberFg, amberBg) { onDismiss(); onOpenTool(PdfToolType.PROTECT) },
             MoreToolTile("Create\nPDF", Icons.AutoMirrored.Rounded.NoteAdd, saffronFg, saffronBg) { onDismiss(); onOpenTool(PdfToolType.CREATE_PDF) },
             MoreToolTile("Text\nReflow", Icons.Rounded.TextFields, amberFg, amberBg) { onDismiss(); onToggleReflow() },
-            MoreToolTile("Scan\ndoc", Icons.Rounded.CameraAlt, saffronFg, saffronBg) { onDismiss(); onOpenTool(PdfToolType.CAMERA_SCAN) },
+            MoreToolTile("Edit Scan\n& Filters", Icons.Rounded.CameraAlt, saffronFg, saffronBg) { onDismiss(); onOpenTool(PdfToolType.CAMERA_SCAN) },
             MoreToolTile("Read\naloud", Icons.AutoMirrored.Rounded.VolumeUp, cobaltFg, cobaltBg) { onDismiss(); onToggleReadAloud() },
             MoreToolTile("Fill &\nSign", Icons.Rounded.Draw, saffronFg, saffronBg) { onDismiss(); onOpenFillSign() },
             MoreToolTile("Form\nBuilder", Icons.Rounded.Edit, cobaltFg, cobaltBg) { onDismiss(); onOpenTool(PdfToolType.FORMS_STUDIO) },

@@ -177,7 +177,8 @@ fun CameraScannerScreen(
     viewModel: MainViewModel,
     onBack: () -> Unit,
     onOpenReader: (Long) -> Unit,
-    onShareFile: (File, String) -> Unit
+    onShareFile: (File, String) -> Unit,
+    initialEditDoc: com.example.data.local.VaultEntity? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -216,13 +217,53 @@ fun CameraScannerScreen(
     val defaultDateLabel = remember {
         SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
     }
-    var outName by remember { mutableStateOf("Scan $defaultDateLabel") }
+    var outName by remember {
+        mutableStateOf(initialEditDoc?.fileName?.removeSuffix(".pdf") ?: "Scan $defaultDateLabel")
+    }
     var filterMode by remember { mutableStateOf(ScanFilterMode.MAGIC_CONTRAST) }
     var preset by remember { mutableStateOf(defaultPreset) }
     var jpegQuality by remember { mutableFloatStateOf(defaultQuality.toFloat()) }
     var filtersSheetOpen by remember { mutableStateOf(false) }
     var savingPdf by remember { mutableStateOf(false) }
     var saveNameDialogOpen by remember { mutableStateOf(false) }
+
+    // Preload saved PDF pages when opening scanner in post-save Edit mode (like Adobe Scan)
+    androidx.compose.runtime.LaunchedEffect(initialEditDoc?.id) {
+        val docToEdit = initialEditDoc ?: return@LaunchedEffect
+        val srcFile = File(docToEdit.filePath)
+        if (!srcFile.exists() || docToEdit.isEncrypted) return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val count = viewModel.engine.getPageCount(srcFile).coerceIn(0, 30)
+                (0 until count).mapNotNull { idx ->
+                    val bmp = viewModel.engine.renderPageBitmap(srcFile, idx, 1280) ?: return@mapNotNull null
+                    val uri = DocumentEdgeDetector.saveCroppedScanUri(
+                        context = context,
+                        bitmap = bmp,
+                        crop = NormalizedCropRect(),
+                        index = idx
+                    )
+                    val maxThumb = 900
+                    val thumb = if (maxOf(bmp.width, bmp.height) > maxThumb) {
+                        val ratio = maxThumb.toFloat() / maxOf(bmp.width, bmp.height)
+                        Bitmap.createScaledBitmap(
+                            bmp,
+                            (bmp.width * ratio).toInt().coerceAtLeast(1),
+                            (bmp.height * ratio).toInt().coerceAtLeast(1),
+                            true
+                        ).also { if (it !== bmp) bmp.recycle() }
+                    } else bmp
+                    ScannedPageItem(uri = uri, previewBmp = thumb)
+                }
+            }.getOrDefault(emptyList())
+        }
+        if (loaded.isNotEmpty()) {
+            scannedPages.clear()
+            scannedPages.addAll(loaded)
+            filterMode = ScanFilterMode.ORIGINAL
+            stage = ScannerStage.REVIEW
+        }
+    }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20)
@@ -1119,95 +1160,86 @@ fun CameraScannerScreen(
                         }
                     }
 
-                    // Top Translucent Controls Bar
+                    // Top Matte-Black Adobe Scan Header Bar
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.TopCenter)
+                            .background(Color.Black)
                             .windowInsetsPadding(WindowInsets.statusBars)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.50f),
+                        IconButton(
+                            onClick = onBack,
                             modifier = Modifier.testTag("scanner_back")
                         ) {
-                            IconButton(onClick = onBack) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Close scanner", tint = Color.White)
-                            }
+                            Icon(Icons.Rounded.Close, contentDescription = "Close scanner", tint = Color.White, modifier = Modifier.size(24.dp))
                         }
 
-                        // Auto-OCR Pill Toggle (ON by default)
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (autoOcrEnabled) SuccessEmeraldDark.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.50f),
+                        // Auto-OCR subtle status badge
+                        Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
+                                .background(if (autoOcrEnabled) MonkOrangePrimary.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
                                 .border(
                                     0.8.dp,
-                                    if (autoOcrEnabled) SuccessEmeraldDark.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.28f),
+                                    if (autoOcrEnabled) MonkOrangeVibrant.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.20f),
                                     RoundedCornerShape(999.dp)
                                 )
                                 .clickable { autoOcrEnabled = !autoOcrEnabled }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.DocumentScanner,
-                                    contentDescription = null,
-                                    tint = if (autoOcrEnabled) SuccessEmeraldDark else Color.White,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = if (autoOcrEnabled) "AUTO OCR ON" else "OCR OFF",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            Icon(
+                                Icons.Rounded.DocumentScanner,
+                                contentDescription = null,
+                                tint = if (autoOcrEnabled) MonkOrangeVibrant else Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = if (autoOcrEnabled) "AUTO OCR" else "OCR OFF",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
 
-                        Surface(
-                            shape = CircleShape,
-                            color = if (torchEnabled) MonkOrangePrimary else Color.Black.copy(alpha = 0.50f),
-                            modifier = Modifier.testTag("scanner_torch_toggle")
+                        IconButton(
+                            onClick = {
+                                if (scannedPages.isNotEmpty()) stage = ScannerStage.REVIEW
+                            },
+                            enabled = scannedPages.isNotEmpty()
                         ) {
-                            IconButton(onClick = {
-                                torchEnabled = !torchEnabled
-                                attachedCamera?.cameraControl?.enableTorch(torchEnabled)
-                            }) {
-                                Icon(
-                                    if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                                    contentDescription = "Toggle Flash",
-                                    tint = Color.White
-                                )
-                            }
+                            Icon(
+                                Icons.Rounded.Tune,
+                                contentDescription = "Edit scans",
+                                tint = if (scannedPages.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.30f),
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
 
-                    // Bottom Adobe Scan Controls Dock
+                    // Bottom Matte-Black Adobe Scan Control Deck
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter)
-                            .background(Color.Black.copy(alpha = 0.62f))
+                            .background(Color.Black)
                             .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(top = 10.dp, bottom = 18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                            .padding(top = 12.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Mode Selector Strip (Whiteboard · Receipt · Document · ID Card · Form)
+                        // Horizontal Mode Carousel (Whiteboard · Book · Document · ID Card · Business Card · Receipt)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                                .padding(horizontal = 18.dp),
+                            horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AdobeScanMode.entries.forEach { mode ->
@@ -1215,16 +1247,16 @@ fun CameraScannerScreen(
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(8.dp))
                                         .clickable {
                                             scanMode = mode
                                             filterMode = mode.defaultFilter
                                         }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .padding(horizontal = 4.dp, vertical = 4.dp)
                                 ) {
                                     Text(
                                         text = mode.label,
-                                        color = if (active) MonkOrangeVibrant else Color.White.copy(alpha = 0.62f),
+                                        color = if (active) MonkOrangeVibrant else Color.White.copy(alpha = 0.78f),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                                     )
@@ -1232,7 +1264,7 @@ fun CameraScannerScreen(
                                         Spacer(Modifier.height(3.dp))
                                         Box(
                                             modifier = Modifier
-                                                .size(width = 22.dp, height = 2.5.dp)
+                                                .size(width = 20.dp, height = 2.5.dp)
                                                 .clip(CircleShape)
                                                 .background(MonkOrangeVibrant)
                                         )
@@ -1241,32 +1273,43 @@ fun CameraScannerScreen(
                             }
                         }
 
-                        // Gallery | Double-Ring Shutter | Page Stack Badge
+                        // Authentic Adobe Scan 5-Control Shutter Row: Gallery | Enhance | Ring Shutter | Flash | Stack
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 28.dp),
+                                .padding(horizontal = 20.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Left: Gallery Import
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color.White.copy(alpha = 0.14f))
-                                    .clickable {
-                                        galleryLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                        )
-                                    },
-                                verticalArrangement = Arrangement.Center
+                            // 1. Gallery Import
+                            IconButton(
+                                onClick = {
+                                    galleryLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                modifier = Modifier.size(48.dp)
                             ) {
-                                Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Import from Gallery", tint = Color.White, modifier = Modifier.size(24.dp))
+                                Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Import from Gallery", tint = Color.White, modifier = Modifier.size(26.dp))
                             }
 
-                            // Center: Adobe/Apple Double-Ring Shutter
+                            // 2. Quick Auto-Enhance / Magic Filter Toggle
+                            val magicOn = filterMode != ScanFilterMode.ORIGINAL
+                            IconButton(
+                                onClick = {
+                                    filterMode = if (magicOn) ScanFilterMode.ORIGINAL else ScanFilterMode.MAGIC_CONTRAST
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.AutoFixHigh,
+                                    contentDescription = "Auto enhance",
+                                    tint = if (magicOn) MonkOrangeVibrant else Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(25.dp)
+                                )
+                            }
+
+                            // 3. Signature Adobe Scan Hollow Ring Shutter with Saffron Arc
                             val shutterInteraction = remember { MutableInteractionSource() }
                             val shutterPressed by shutterInteraction.collectIsPressedAsState()
                             val shutterScale by animateFloatAsState(
@@ -1276,15 +1319,11 @@ fun CameraScannerScreen(
                             )
                             Box(
                                 modifier = Modifier
-                                    .size(78.dp)
+                                    .size(76.dp)
                                     .graphicsLayer {
                                         scaleX = shutterScale
                                         scaleY = shutterScale
                                     }
-                                    .border(4.dp, Color.White, CircleShape)
-                                    .padding(6.dp)
-                                    .clip(CircleShape)
-                                    .background(if (capturing) MonkOrangePrimary.copy(alpha = 0.7f) else Color.White)
                                     .minimumInteractiveComponentSize()
                                     .testTag("camera_shutter_button")
                                     .clickable(
@@ -1294,20 +1333,58 @@ fun CameraScannerScreen(
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val strokeW = 3.5.dp.toPx()
+                                    val inset = strokeW / 2f + 2f
+                                    drawArc(
+                                        color = Color.White,
+                                        startAngle = 0f,
+                                        sweepAngle = 360f,
+                                        useCenter = false,
+                                        topLeft = Offset(inset, inset),
+                                        size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                                        style = Stroke(width = strokeW)
+                                    )
+                                    drawArc(
+                                        color = MonkOrangeVibrant,
+                                        startAngle = -90f,
+                                        sweepAngle = 84f,
+                                        useCenter = false,
+                                        topLeft = Offset(inset, inset),
+                                        size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                                        style = Stroke(width = strokeW + 1.dp.toPx())
+                                    )
+                                }
                                 if (capturing) {
                                     CircularProgressIndicator(
-                                        color = Color.White,
+                                        color = MonkOrangeVibrant,
                                         strokeWidth = 3.dp,
                                         modifier = Modifier.size(28.dp)
                                     )
                                 }
                             }
 
-                            // Right: Captured Page Stack Thumbnail (opens Review & Edit)
+                            // 4. Flash Toggle (right next to shutter for one-hand reach)
+                            IconButton(
+                                onClick = {
+                                    torchEnabled = !torchEnabled
+                                    attachedCamera?.cameraControl?.enableTorch(torchEnabled)
+                                },
+                                modifier = Modifier.size(48.dp).testTag("scanner_torch_toggle")
+                            ) {
+                                Icon(
+                                    if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                                    contentDescription = "Toggle Flash",
+                                    tint = if (torchEnabled) MonkOrangeVibrant else Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+
+                            // 5. Captured Page Stack Thumbnail (always keeps shutter dead-center)
                             if (scannedPages.isNotEmpty()) {
                                 Box(
                                     modifier = Modifier
-                                        .size(54.dp)
+                                        .size(48.dp)
                                         .clickable { stage = ScannerStage.REVIEW }
                                         .testTag("open_scan_review_btn"),
                                     contentAlignment = Alignment.Center
@@ -1317,17 +1394,17 @@ fun CameraScannerScreen(
                                         contentDescription = "Review scanned pages",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .border(1.5.dp, Color.White, RoundedCornerShape(10.dp))
+                                            .size(42.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .border(1.5.dp, Color.White, RoundedCornerShape(8.dp))
                                     )
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
-                                            .size(22.dp)
+                                            .size(20.dp)
                                             .clip(CircleShape)
                                             .background(MonkOrangePrimary)
-                                            .border(1.5.dp, Color.White, CircleShape),
+                                            .border(1.5.dp, Color.Black, CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -1339,7 +1416,12 @@ fun CameraScannerScreen(
                                     }
                                 }
                             } else {
-                                Spacer(modifier = Modifier.size(54.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 36.dp, height = 46.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.White.copy(alpha = 0.14f))
+                                )
                             }
                         }
                     }
