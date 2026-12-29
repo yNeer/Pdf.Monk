@@ -292,7 +292,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
         gesturesEnabled = showChrome,
         drawerContent = {
             ModalDrawerSheet(
-                modifier = Modifier.width(312.dp),
+                modifier = Modifier.width(288.dp),
                 drawerContainerColor = MaterialTheme.colorScheme.surface,
                 drawerContentColor = MaterialTheme.colorScheme.onSurface
             ) {
@@ -300,161 +300,93 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(
+                    // Quiet brand header — no gradient slab, no shouty badge
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(
-                                androidx.compose.ui.graphics.Brush.linearGradient(
-                                    listOf(
-                                        com.example.ui.theme.MonkOrangeVibrant,
-                                        com.example.ui.theme.MonkOrangePrimary,
-                                        com.example.ui.theme.MonkOrangeDeep
-                                    )
-                                )
-                            )
-                            .border(
-                                1.dp,
-                                Color.White.copy(alpha = 0.35f),
-                                RoundedCornerShape(24.dp)
-                            )
-                            .padding(16.dp)
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            PlayfulBabyMonkVector(role = MonkRole.MEDITATE_READER, size = 62.dp)
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    "PDF Monk Studio",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = formatBytes(documents.sumOf { it.sizeBytes }) + " stored locally",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.88f)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color.White.copy(alpha = 0.22f))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        "ZERO-CLOUD SANCTUARY",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        GlassBentoCard(modifier = Modifier.weight(1f), cornerRadius = 16.dp) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text("${documents.size}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                                Text("Saved PDFs", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        GlassBentoCard(modifier = Modifier.weight(1f), cornerRadius = 16.dp) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text("${appFolders.size}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                                Text("App Folders", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-
-                    Text("Appearance", style = MaterialTheme.typography.titleSmall)
-                    val themeModes = ThemeMode.entries
-                    MonkSegmentedSwitch(
-                        options = themeModes.map { it.name.lowercase().replaceFirstChar { c -> c.uppercase() } },
-                        selectedIndex = themeModes.indexOf(prefs.themeMode).coerceAtLeast(0),
-                        onSelect = { idx -> viewModel.setThemeMode(themeModes[idx]) },
-                        modifier = Modifier.fillMaxWidth(),
-                        testTagPrefix = "drawer_theme"
-                    )
-
-                    Text("Default Page Size", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PagePreset.entries.forEach { preset ->
-                            FilterChip(
-                                selected = prefs.defaultPagePreset == preset,
-                                onClick = { viewModel.setPagePreset(preset) },
-                                label = { Text(preset.name) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MonkOrangePrimary,
-                                    selectedLabelColor = Color.White
-                                )
+                        PlayfulBabyMonkVector(role = MonkRole.MEDITATE_READER, size = 48.dp, animate = false)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "PDF Monk",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${documents.size} PDFs · ${formatBytes(documents.sumOf { it.sizeBytes })} · Local",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
-                    Text("Default Compression: ${prefs.compressionQuality}%", style = MaterialTheme.typography.titleSmall)
-                    Slider(
-                        value = prefs.compressionQuality.toFloat(),
-                        onValueChange = { viewModel.setCompressionQuality(it.roundToInt()) },
-                        valueRange = 30f..95f
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                     )
-
-                    HorizontalDivider()
 
                     val drawerItemColors = NavigationDrawerItemDefaults.colors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                         selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
                         unselectedContainerColor = Color.Transparent,
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurface
                     )
 
                     NavigationDrawerItem(
-                        label = { Text("Home Studio") },
+                        label = { Text("Home", fontWeight = FontWeight.Medium) },
                         selected = currentTabId == "home",
-                        icon = { Icon(MonkUiIcons.TempleHome, contentDescription = null) },
+                        icon = { Icon(MonkUiIcons.TempleHome, contentDescription = null, modifier = Modifier.size(20.dp)) },
                         colors = drawerItemColors,
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab("home") }
                     )
                     NavigationDrawerItem(
-                        label = { Text("All 30 PDF Tools") },
+                        label = { Text("Tools", fontWeight = FontWeight.Medium) },
                         selected = currentTabId == "tools",
-                        icon = { Icon(MonkUiIcons.LotusTools, contentDescription = null) },
+                        icon = { Icon(MonkUiIcons.LotusTools, contentDescription = null, modifier = Modifier.size(20.dp)) },
                         colors = drawerItemColors,
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab("tools") }
                     )
                     NavigationDrawerItem(
-                        label = { Text("Offline Vault") },
+                        label = { Text("Vault", fontWeight = FontWeight.Medium) },
                         selected = currentTabId == "vault",
-                        icon = { Icon(MonkUiIcons.ScrollVault, contentDescription = null) },
+                        icon = { Icon(MonkUiIcons.ScrollVault, contentDescription = null, modifier = Modifier.size(20.dp)) },
                         colors = drawerItemColors,
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab("vault") }
                     )
                     NavigationDrawerItem(
-                        label = { Text("Profile & Settings") },
+                        label = { Text("Profile & Settings", fontWeight = FontWeight.Medium) },
                         selected = currentTabId == "packs",
-                        icon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                        icon = { Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(20.dp)) },
                         colors = drawerItemColors,
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab("packs") }
                     )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    )
+
                     NavigationDrawerItem(
-                        label = { Text("MCP Connector") },
+                        label = { Text("MCP Connector", fontWeight = FontWeight.Medium) },
                         selected = currentDest?.hasRoute<RouteMcpConnector>() == true,
-                        icon = { Icon(MonkUiIcons.BridgeLink, contentDescription = null) },
+                        icon = { Icon(MonkUiIcons.BridgeLink, contentDescription = null, modifier = Modifier.size(20.dp)) },
                         colors = drawerItemColors,
                         badge = {
-                            MonkTagBadge(
-                                text = if (mcpState.isRunning) "LIVE" else "LOCAL",
-                                accent = if (mcpState.isRunning) com.example.ui.theme.SuccessEmerald else com.example.ui.theme.InfoCobalt
+                            Text(
+                                text = if (mcpState.isRunning) "Live" else "Local",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (mcpState.isRunning) com.example.ui.theme.SuccessEmerald else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         },
                         onClick = {
@@ -464,9 +396,9 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         modifier = Modifier.testTag("drawer_mcp_connector_item")
                     )
                     NavigationDrawerItem(
-                        label = { Text("About PDF Monk") },
+                        label = { Text("About PDF Monk", fontWeight = FontWeight.Medium) },
                         selected = currentDest?.hasRoute<RouteAbout>() == true,
-                        icon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                        icon = { Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(20.dp)) },
                         colors = drawerItemColors,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -475,8 +407,18 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         modifier = Modifier.testTag("drawer_about_item")
                     )
 
-                    HorizontalDivider()
-                    Text("Telegram", style = MaterialTheme.typography.titleSmall)
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    )
+
+                    Text(
+                        text = "COMMUNITY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
 
                     val openExternalLink: (String) -> Unit = { url ->
                         runCatching {
@@ -491,11 +433,17 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                     }
 
                     NavigationDrawerItem(
-                        label = { Text("Updates Channel") },
+                        label = { Text("Updates Channel", fontWeight = FontWeight.Medium) },
                         selected = false,
-                        icon = { Icon(Icons.Rounded.Campaign, contentDescription = null) },
+                        icon = { Icon(Icons.Rounded.Campaign, contentDescription = null, modifier = Modifier.size(20.dp)) },
                         colors = drawerItemColors,
-                        badge = { MonkTagBadge(text = "@PDFmonk", accent = MonkOrangePrimary) },
+                        badge = {
+                            Text(
+                                "@PDFmonk",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
                         onClick = {
                             scope.launch { drawerState.close() }
                             openExternalLink(com.example.ui.screens.OpenSourceCatalog.TELEGRAM_UPDATES_URL)
@@ -503,9 +451,9 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         modifier = Modifier.testTag("drawer_telegram_updates_item")
                     )
                     NavigationDrawerItem(
-                        label = { Text("Community") },
+                        label = { Text("Community", fontWeight = FontWeight.Medium) },
                         selected = false,
-                        icon = { Icon(Icons.Rounded.Forum, contentDescription = null) },
+                        icon = { Icon(Icons.Rounded.Forum, contentDescription = null, modifier = Modifier.size(20.dp)) },
                         colors = drawerItemColors,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -514,11 +462,10 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         modifier = Modifier.testTag("drawer_telegram_community_item")
                     )
                     NavigationDrawerItem(
-                        label = { Text("Bug & Feature Bot") },
+                        label = { Text("Report Bug / Suggest", fontWeight = FontWeight.Medium) },
                         selected = false,
-                        icon = { Icon(Icons.Rounded.BugReport, contentDescription = null) },
+                        icon = { Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(20.dp)) },
                         colors = drawerItemColors,
-                        badge = { MonkTagBadge(text = "/bug", accent = com.example.ui.theme.InfoCobalt) },
                         onClick = {
                             scope.launch { drawerState.close() }
                             openExternalLink(com.example.ui.screens.OpenSourceCatalog.TELEGRAM_BOT_URL)
@@ -526,25 +473,14 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         modifier = Modifier.testTag("drawer_telegram_bot_item")
                     )
 
-                    GlassBentoCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            MonkIconBadge(
-                                icon = Icons.Rounded.VerifiedUser,
-                                contentDescription = null,
-                                size = 38.dp,
-                                iconSize = 18.dp
-                            )
-                            Text(
-                                "Powered locally by PdfBox-Android, Tesseract4Android, PdfRenderer & ZXing. $0 forever, zero tracking.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    Spacer(Modifier.weight(1f))
+
+                    Text(
+                        text = "100% Offline · Open Source",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
                 }
             }
         }

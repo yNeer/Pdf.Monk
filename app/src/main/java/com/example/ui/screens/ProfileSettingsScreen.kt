@@ -240,48 +240,110 @@ fun ProfileSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     item {
-                        MonkGroupedActionCard(
-                            title = profile.displayName.ifBlank { "Offline Profile" },
-                            subtitle = "$documentCount PDFs  •  ${formatBytes(totalBytes)}  •  100% Local",
-                            primaryCtaLabel = "Edit",
-                            primaryCtaIcon = Icons.Rounded.Edit,
-                            primaryCtaTestTag = "profile_edit_button",
-                            onPrimaryCta = { editProfileOpen = true },
-                            actions = listOf(
-                                MonkGroupedActionItem(
-                                    icon = Icons.Rounded.Badge,
-                                    label = "Presets",
-                                    subtitle = "${profile.presets.size} saved",
-                                    accent = MaterialTheme.colorScheme.primary,
-                                    onClick = { currentPage = SettingsSubPage.PRESETS }
-                                ),
-                                MonkGroupedActionItem(
-                                    icon = Icons.Rounded.Palette,
-                                    label = "Theme",
-                                    subtitle = prefs.themeMode.name.lowercase().replaceFirstChar { it.uppercase() },
-                                    accent = MaterialTheme.colorScheme.primary,
-                                    onClick = { currentPage = SettingsSubPage.PREFERENCES }
-                                ),
-                                MonkGroupedActionItem(
-                                    icon = Icons.Rounded.Download,
-                                    label = "Assets",
-                                    subtitle = "$installedCount/${packs.size} packs",
-                                    accent = MaterialTheme.colorScheme.primary,
-                                    onClick = { currentPage = SettingsSubPage.OFFLINE_ASSETS }
-                                ),
-                                MonkGroupedActionItem(
-                                    icon = Icons.Rounded.Verified,
-                                    label = "Verify",
-                                    subtitle = "PKCS#7",
-                                    accent = MaterialTheme.colorScheme.primary,
-                                    onClick = onOpenVerifySignature
-                                )
-                            )
-                        )
+                        // Clean Apple / One UI Profile Header Card
+                        val name = profile.displayName.ifBlank { "Offline Profile" }
+                        val initials = name.split(" ")
+                            .filter { it.isNotBlank() }
+                            .take(2)
+                            .joinToString("") { it.first().uppercase() }
+                            .ifBlank { "PM" }
+                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = initials,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = name,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "$documentCount PDFs · ${formatBytes(totalBytes)} · Local",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { editProfileOpen = true },
+                                    modifier = Modifier.testTag("profile_edit_button")
+                                ) {
+                                    Text(
+                                        "Edit",
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     item {
-                        SettingsSectionLabel("INTERNAL STORAGE FOLDERS")
+                        SettingsSectionLabel("WORKSPACE")
+                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                val modeLabel = prefs.themeMode.name.lowercase().replaceFirstChar { it.uppercase() }
+                                SettingsLinkRow(
+                                    icon = Icons.Rounded.Palette,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    title = "Settings",
+                                    subtitle = "${prefs.themeSkin.label} · $modeLabel · OCR & defaults",
+                                    onClick = { currentPage = SettingsSubPage.PREFERENCES }
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                )
+                                SettingsLinkRow(
+                                    icon = Icons.Rounded.Badge,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    title = "Presets",
+                                    subtitle = "${profile.presets.size} saved · Signatures, headers & watermarks",
+                                    onClick = { currentPage = SettingsSubPage.PRESETS }
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                )
+                                SettingsLinkRow(
+                                    icon = Icons.Rounded.Download,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    title = "Offline Assets",
+                                    subtitle = "$installedCount/${packs.size} ready · Fonts & templates",
+                                    onClick = { currentPage = SettingsSubPage.OFFLINE_ASSETS }
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        SettingsSectionLabel("STORAGE")
                         GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -320,9 +382,10 @@ fun ProfileSettingsScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    MonkTagBadge(
-                                        text = if (folderStatus.hasAccess) "${folderStatus.folders.count { it.exists }}/${folderStatus.folders.size} Ready" else "Needs Access",
-                                        accent = if (folderStatus.hasAccess) SuccessEmerald else WarningAmber
+                                    Text(
+                                        text = if (folderStatus.hasAccess) "${folderStatus.folders.count { it.exists }}/${folderStatus.folders.size} ready" else "Needs access",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (folderStatus.hasAccess) SuccessEmerald else WarningAmber
                                     )
                                 }
 
@@ -415,7 +478,7 @@ fun ProfileSettingsScreen(
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        text = if (folderStatus.hasAccess) "Create / Refresh Folders" else "Grant Storage Access & Create Folders",
+                                        text = if (folderStatus.hasAccess) "Refresh Folders" else "Grant Storage Access",
                                         style = MaterialTheme.typography.labelLarge
                                     )
                                 }
@@ -425,37 +488,49 @@ fun ProfileSettingsScreen(
 
                     item {
                         SettingsSectionLabel("TOOLS & INFO")
-                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 SettingsLinkRow(
                                     icon = Icons.Rounded.Verified,
-                                    tint = SuccessEmerald,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     title = "Verify Digital Signature",
                                     subtitle = "e-Mitra, Jan Aadhaar, RajKaj & CCA India PDFs",
                                     onClick = onOpenVerifySignature
                                 )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = glass.glassBorder)
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                )
                                 SettingsLinkRow(
                                     icon = MonkUiIcons.BridgeLink,
-                                    tint = InfoCobalt,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     title = "MCP Connector",
                                     subtitle = "Connect local AI tools over LAN",
                                     onClick = onOpenMcpConnector
                                 )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = glass.glassBorder)
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                )
                                 SettingsLinkRow(
                                     icon = Icons.Rounded.Info,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     title = "About PDF Monk",
-                                    subtitle = "100% offline · Rust core · Version & links",
+                                    subtitle = "100% offline · Version & links",
                                     onClick = onOpenAbout
                                 )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = glass.glassBorder)
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                )
                                 SettingsLinkRow(
                                     icon = Icons.Rounded.Memory,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     title = "Open-Source Credits",
-                                    subtitle = "Licenses & tools powering PDF Monk",
+                                    subtitle = "Licenses & libraries powering PDF Monk",
                                     onClick = onOpenOpenSource
                                 )
                             }
@@ -629,7 +704,8 @@ fun ProfileSettingsScreen(
                         )
                     }
                     item {
-                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                        SettingsSectionLabel("APPEARANCE")
+                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     SettingsHeaderRow(Icons.Rounded.Palette, "App Theme")
@@ -640,7 +716,7 @@ fun ProfileSettingsScreen(
                                         onSelect = { onSetThemeMode(themeModes[it]) }
                                     )
                                 }
-                                HorizontalDivider(thickness = 0.6.dp, color = glass.glassBorder)
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SettingsHeaderRow(Icons.Rounded.AutoAwesome, "Theme Skin")
                                     Row(
@@ -676,8 +752,8 @@ fun ProfileSettingsScreen(
                                                         else previewBg
                                                     )
                                                     .border(
-                                                        width = if (isSelected) 1.5.dp else 0.7.dp,
-                                                        color = if (isSelected) swatchColor else glass.glassBorder,
+                                                        width = if (isSelected) 1.5.dp else 0.5.dp,
+                                                        color = if (isSelected) swatchColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                                                         shape = RoundedCornerShape(corner)
                                                     )
                                                     .clickable { onSetThemeSkin(skin) }
@@ -712,7 +788,13 @@ fun ProfileSettingsScreen(
                                         }
                                     }
                                 }
-                                HorizontalDivider(thickness = 0.6.dp, color = glass.glassBorder)
+                            }
+                        }
+                    }
+                    item {
+                        SettingsSectionLabel("SCAN & PDF DEFAULTS")
+                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     SettingsHeaderRow(Icons.Rounded.Style, "Default Reader Mode")
                                     val modes = ReaderColorMode.entries
