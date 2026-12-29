@@ -696,21 +696,31 @@ fun CameraScannerScreen(
                                 )
                             }
                         } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                CompactDarkSlider("Left", pendingCropRect.left, 0f..0.45f, Modifier.weight(1f)) {
-                                    pendingCropRect = pendingCropRect.copy(left = min(it, pendingCropRect.right - 0.2f))
-                                }
-                                CompactDarkSlider("Right", pendingCropRect.right, 0.55f..1f, Modifier.weight(1f)) {
-                                    pendingCropRect = pendingCropRect.copy(right = max(it, pendingCropRect.left + 0.2f))
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                CompactDarkSlider("Top", pendingCropRect.top, 0f..0.45f, Modifier.weight(1f)) {
-                                    pendingCropRect = pendingCropRect.copy(top = min(it, pendingCropRect.bottom - 0.2f))
-                                }
-                                CompactDarkSlider("Bottom", pendingCropRect.bottom, 0.55f..1f, Modifier.weight(1f)) {
-                                    pendingCropRect = pendingCropRect.copy(bottom = max(it, pendingCropRect.top + 0.2f))
-                                }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val lPct = (pendingCropRect.left * 100).toInt()
+                                val tPct = (pendingCropRect.top * 100).toInt()
+                                val rPct = ((1f - pendingCropRect.right) * 100).toInt()
+                                val bPct = ((1f - pendingCropRect.bottom) * 100).toInt()
+                                Text(
+                                    "Drag corners on page to crop",
+                                    color = Color.White.copy(alpha = 0.90f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    "L $lPct% · T $tPct% · R $rPct% · B $bPct%",
+                                    color = MonkOrangeVibrant,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
                         Row(

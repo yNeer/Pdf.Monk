@@ -473,19 +473,26 @@ fun CropPdfToolPanel(
                                 }
                             }
                         }
-                        CropEdgeSlider("Left", lPct, cropRect.left, 0f..0.42f) {
-                            cropRect = cropRect.copy(left = min(it, cropRect.right - 0.15f))
-                        }
-                        CropEdgeSlider("Top", tPct, cropRect.top, 0f..0.42f) {
-                            cropRect = cropRect.copy(top = min(it, cropRect.bottom - 0.15f))
-                        }
-                        CropEdgeSlider("Right", rPct, 1f - cropRect.right, 0f..0.42f) {
-                            val newRight = 1f - it
-                            cropRect = cropRect.copy(right = max(newRight, cropRect.left + 0.15f))
-                        }
-                        CropEdgeSlider("Bottom", bPct, 1f - cropRect.bottom, 0f..0.42f) {
-                            val newBottom = 1f - it
-                            cropRect = cropRect.copy(bottom = max(newBottom, cropRect.top + 0.15f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Drag corners or edges directly on the page",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                "L $lPct% · T $tPct% · R $rPct% · B $bPct%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MonkOrangePrimary
+                            )
                         }
                     }
 
