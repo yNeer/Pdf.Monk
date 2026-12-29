@@ -155,6 +155,7 @@ fun ProfileSettingsScreen(
     onSetCompressionQuality: (Int) -> Unit,
     onSetBiometricUnlock: (Boolean) -> Unit,
     onSetStylusOnlyInk: (Boolean) -> Unit,
+    onSetIncludeBrandFooter: (Boolean) -> Unit = {},
     onDownloadAllPacks: () -> Unit,
     onInstallPack: (String) -> Unit,
     onRemovePack: (String) -> Unit,
@@ -726,6 +727,24 @@ fun ProfileSettingsScreen(
                                         }
                                     }
                                     Switch(checked = prefs.stylusOnlyInk, onCheckedChange = onSetStylusOnlyInk)
+                                }
+                                HorizontalDivider(thickness = 0.6.dp, color = glass.glassBorder)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Icon(Icons.Rounded.Verified, contentDescription = null, tint = MonkOrangePrimary, modifier = Modifier.size(20.dp))
+                                            Column {
+                                                Text("PDF Monk Footer Watermark", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text("Clickable Play Store & GitHub strip below the last page. Opt out anytime.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                        Switch(checked = prefs.includeBrandFooter, onCheckedChange = onSetIncludeBrandFooter)
+                                    }
+                                    MonkSegmentedSwitch(
+                                        options = listOf("With Watermark", "Without Watermark"),
+                                        selectedIndex = if (prefs.includeBrandFooter) 0 else 1,
+                                        onSelect = { idx -> onSetIncludeBrandFooter(idx == 0) }
+                                    )
                                 }
                             }
                         }

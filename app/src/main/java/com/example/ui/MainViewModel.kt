@@ -225,6 +225,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setReaderColorMode(mode: ReaderColorMode) = viewModelScope.launch { prefs.setReaderColorMode(mode) }
     fun setStylusOnlyInk(enabled: Boolean) = viewModelScope.launch { prefs.setStylusOnlyInk(enabled) }
     fun setBiometricUnlockEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setBiometricUnlockEnabled(enabled) }
+    fun setIncludeBrandFooter(enabled: Boolean) = viewModelScope.launch { prefs.setIncludeBrandFooter(enabled) }
 
     suspend fun loadReaderState(doc: VaultEntity): ReaderStateEntity? {
         readerStateDao.getForDoc(doc.id)?.let { return it }

@@ -777,6 +777,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                 onSetCompressionQuality = { viewModel.setCompressionQuality(it) },
                                 onSetBiometricUnlock = { viewModel.setBiometricUnlockEnabled(it) },
                                 onSetStylusOnlyInk = { viewModel.setStylusOnlyInk(it) },
+                                onSetIncludeBrandFooter = { viewModel.setIncludeBrandFooter(it) },
                                 onDownloadAllPacks = { viewModel.downloadAllSupportPacks() },
                                 onInstallPack = { id -> viewModel.installSinglePack(id) },
                                 onRemovePack = { id -> viewModel.removeSinglePack(id) },

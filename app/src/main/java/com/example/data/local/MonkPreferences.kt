@@ -31,7 +31,8 @@ data class UserPreferences(
     val customFolders: Set<String> = emptySet(),
     val protectedFolders: Set<String> = emptySet(),
     val folderPinHash: String = "",
-    val biometricUnlockEnabled: Boolean = true
+    val biometricUnlockEnabled: Boolean = true,
+    val includeBrandFooter: Boolean = true
 )
 
 class MonkPreferences(private val context: Context) {
@@ -47,6 +48,7 @@ class MonkPreferences(private val context: Context) {
         val PROTECTED_FOLDERS = stringSetPreferencesKey("protected_folders")
         val FOLDER_PIN_HASH = stringPreferencesKey("folder_pin_hash")
         val BIOMETRIC_UNLOCK = booleanPreferencesKey("biometric_unlock")
+        val INCLUDE_BRAND_FOOTER = booleanPreferencesKey("include_brand_footer")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.monkDataStore.data.map { prefs ->
@@ -74,7 +76,8 @@ class MonkPreferences(private val context: Context) {
             customFolders = prefs[Keys.CUSTOM_FOLDERS] ?: emptySet(),
             protectedFolders = prefs[Keys.PROTECTED_FOLDERS] ?: emptySet(),
             folderPinHash = prefs[Keys.FOLDER_PIN_HASH] ?: "",
-            biometricUnlockEnabled = prefs[Keys.BIOMETRIC_UNLOCK] ?: true
+            biometricUnlockEnabled = prefs[Keys.BIOMETRIC_UNLOCK] ?: true,
+            includeBrandFooter = prefs[Keys.INCLUDE_BRAND_FOOTER] ?: true
         )
     }
 
@@ -133,5 +136,9 @@ class MonkPreferences(private val context: Context) {
 
     suspend fun setBiometricUnlockEnabled(enabled: Boolean) {
         context.monkDataStore.edit { it[Keys.BIOMETRIC_UNLOCK] = enabled }
+    }
+
+    suspend fun setIncludeBrandFooter(enabled: Boolean) {
+        context.monkDataStore.edit { it[Keys.INCLUDE_BRAND_FOOTER] = enabled }
     }
 }

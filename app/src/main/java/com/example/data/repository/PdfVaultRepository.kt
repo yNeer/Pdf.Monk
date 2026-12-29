@@ -16,6 +16,7 @@ import com.example.data.local.VaultFtsEntity
 import com.example.pdf.PdfMonkEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -250,6 +251,15 @@ class PdfVaultRepository(
         folderName: String = "General",
         isFavorite: Boolean = false
     ): VaultEntity = withContext(Dispatchers.IO) {
+        val eligibleForFooter = !isEncrypted && actionTag !in setOf("Imported", "Signed", "Protected", "Unzipped")
+        if (eligibleForFooter) {
+            val prefs = runCatching {
+                com.example.data.local.MonkPreferences(context).preferencesFlow.first()
+            }.getOrNull()
+            if (prefs?.includeBrandFooter != false) {
+                runCatching { com.example.pdf.PdfMonkBrandFooter.appendLastPageStrip(context, file) }
+            }
+        }
         val normFolder = normalizeFolderName(folderName)
         val pages = if (isEncrypted) 1 else engine.getPageCount(file).coerceAtLeast(1)
         val entity = VaultEntity(
