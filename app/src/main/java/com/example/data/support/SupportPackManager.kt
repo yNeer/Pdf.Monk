@@ -73,12 +73,67 @@ class SupportPackManager(private val context: Context) {
         val base = listOf(
             SupportPackItem(
                 id = "tesseract_ocr_eng",
-                title = "Tesseract4Android OCR Pack (English Fast)",
+                title = "OCR Language: English",
                 license = "Apache 2.0",
                 sourceRepo = "github.com/tesseract-ocr/tessdata_fast",
-                description = "Downloads quantized eng.traineddata (~4 MB) for 100% open-source offline Tesseract OCR & searchable PDFs.",
+                description = "Fast offline English OCR (eng.traineddata, ~4 MB) for searchable PDFs.",
                 remoteUrls = listOf(
                     "eng.traineddata" to "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata"
+                ),
+                targetSubdir = "tessdata"
+            ),
+            SupportPackItem(
+                id = "tesseract_ocr_hin",
+                title = "OCR Language: Hindi (हिन्दी)",
+                license = "Apache 2.0",
+                sourceRepo = "github.com/tesseract-ocr/tessdata_fast",
+                description = "Offline Devanagari/Hindi OCR (hin.traineddata, ~1 MB) for Indian documents.",
+                remoteUrls = listOf(
+                    "hin.traineddata" to "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/hin.traineddata"
+                ),
+                targetSubdir = "tessdata"
+            ),
+            SupportPackItem(
+                id = "tesseract_ocr_spa",
+                title = "OCR Language: Spanish",
+                license = "Apache 2.0",
+                sourceRepo = "github.com/tesseract-ocr/tessdata_fast",
+                description = "Offline Spanish OCR (spa.traineddata, ~2 MB).",
+                remoteUrls = listOf(
+                    "spa.traineddata" to "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/spa.traineddata"
+                ),
+                targetSubdir = "tessdata"
+            ),
+            SupportPackItem(
+                id = "tesseract_ocr_fra",
+                title = "OCR Language: French",
+                license = "Apache 2.0",
+                sourceRepo = "github.com/tesseract-ocr/tessdata_fast",
+                description = "Offline French OCR (fra.traineddata, ~1 MB).",
+                remoteUrls = listOf(
+                    "fra.traineddata" to "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/fra.traineddata"
+                ),
+                targetSubdir = "tessdata"
+            ),
+            SupportPackItem(
+                id = "tesseract_ocr_deu",
+                title = "OCR Language: German",
+                license = "Apache 2.0",
+                sourceRepo = "github.com/tesseract-ocr/tessdata_fast",
+                description = "Offline German OCR (deu.traineddata, ~2 MB).",
+                remoteUrls = listOf(
+                    "deu.traineddata" to "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/deu.traineddata"
+                ),
+                targetSubdir = "tessdata"
+            ),
+            SupportPackItem(
+                id = "tesseract_ocr_ara",
+                title = "OCR Language: Arabic",
+                license = "Apache 2.0",
+                sourceRepo = "github.com/tesseract-ocr/tessdata_fast",
+                description = "Offline Arabic OCR (ara.traineddata, ~1.4 MB).",
+                remoteUrls = listOf(
+                    "ara.traineddata" to "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/ara.traineddata"
                 ),
                 targetSubdir = "tessdata"
             ),

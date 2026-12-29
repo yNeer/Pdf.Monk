@@ -291,8 +291,8 @@ fun ProfileSettingsScreen(
                                 SettingsLinkRow(
                                     icon = Icons.Rounded.Palette,
                                     tint = InfoCobalt,
-                                    title = "Appearance & Defaults",
-                                    subtitle = "Theme: ${prefs.themeMode.name.lowercase().replaceFirstChar { it.uppercase() }} · ${prefs.defaultPagePreset.name} · ${prefs.compressionQuality}%",
+                                    title = "Settings",
+                                    subtitle = "Theme · OCR languages · Watermark · Privacy · Defaults",
                                     onClick = { currentPage = SettingsSubPage.PREFERENCES }
                                 )
                                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = glass.glassBorder)
@@ -649,8 +649,8 @@ fun ProfileSettingsScreen(
                 ) {
                     item {
                         SettingsSubPageHeader(
-                            title = "Appearance & Defaults",
-                            subtitle = "Customize theme, reader view, scan size, and security.",
+                            title = "Settings",
+                            subtitle = "Theme, scanner defaults, OCR languages, watermark & privacy.",
                             onBack = { currentPage = SettingsSubPage.MAIN }
                         )
                     }
@@ -745,6 +745,39 @@ fun ProfileSettingsScreen(
                                         selectedIndex = if (prefs.includeBrandFooter) 0 else 1,
                                         onSelect = { idx -> onSetIncludeBrandFooter(idx == 0) }
                                     )
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        val ocrPacks = packs.filter { it.id.startsWith("tesseract_ocr_") }
+                        val ocrInstalled = ocrPacks.count { it.state == PackInstallState.INSTALLED }
+                        SettingsSectionLabel("OCR LANGUAGES ($ocrInstalled/${ocrPacks.size} INSTALLED)")
+                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                ocrPacks.forEachIndexed { idx, pack ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(pack.title.removePrefix("OCR Language: "), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                            Text(pack.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        when (pack.state) {
+                                            PackInstallState.INSTALLED -> IconButton(onClick = { onRemovePack(pack.id) }) {
+                                                Icon(Icons.Rounded.CheckCircle, contentDescription = "Remove language", tint = SuccessEmerald, modifier = Modifier.size(22.dp))
+                                            }
+                                            PackInstallState.DOWNLOADING -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                            else -> TextButton(onClick = { onInstallPack(pack.id) }) {
+                                                Text("Download", fontWeight = FontWeight.Bold, color = MonkOrangePrimary)
+                                            }
+                                        }
+                                    }
+                                    if (idx < ocrPacks.lastIndex) {
+                                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = glass.glassBorder)
+                                    }
                                 }
                             }
                         }

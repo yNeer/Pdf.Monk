@@ -858,6 +858,54 @@ fun CameraScannerScreen(
                                 Text(ctaText)
                             }
                         }
+                        if ((scanMode == AdobeScanMode.ID_CARD || scanMode == AdobeScanMode.BUSINESS_CARD) &&
+                            editingPageIndex == null && scannedPages.isEmpty()
+                        ) {
+                            MonkGlassButton(
+                                enabled = !savingPage,
+                                onClick = {
+                                    if (savingPage) return@MonkGlassButton
+                                    savingPage = true
+                                    val quadSnapshot = pendingCropQuad
+                                    val outLabel = if (scanMode == AdobeScanMode.BUSINESS_CARD) "Business_Card" else "ID_Card"
+                                    scope.launch {
+                                        val savedUri = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                DocumentEdgeDetector.saveCroppedQuadScanUri(
+                                                    context = context,
+                                                    bitmap = rawBmp,
+                                                    quad = quadSnapshot,
+                                                    index = 0
+                                                )
+                                            }.getOrNull()
+                                        }
+                                        savingPage = false
+                                        if (savedUri != null) {
+                                            pendingRawBitmap = null
+                                            viewModel.runImagesToPdfWithAutoOcr(
+                                                uris = listOf(savedUri),
+                                                outputName = "${outLabel}_${System.currentTimeMillis() / 1000}",
+                                                preset = preset,
+                                                filterMode = filterMode,
+                                                quality = jpegQuality.roundToInt(),
+                                                autoOcr = autoOcrEnabled,
+                                                onCompleted = { savedDoc ->
+                                                    scannedPages.clear()
+                                                    onOpenReader(savedDoc.id)
+                                                }
+                                            )
+                                        } else {
+                                            viewModel.postMessage("Could not save single card page.")
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("save_single_card_btn")
+                            ) {
+                                Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Save Single Page PDF (Skip Back Side)", color = Color.White)
+                            }
+                        }
                     }
                 }
             }

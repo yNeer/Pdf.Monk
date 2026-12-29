@@ -809,7 +809,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         orientationMode: ImageOrientationMode = ImageOrientationMode.AUTO,
         onCompleted: ((VaultEntity) -> Unit)? = null
     ) = viewModelScope.launch {
-        runToolJob(if (autoOcr) "Saving ${uris.size}-page scan & running OCR..." else "Saving ${uris.size}-page scan...") {
+        runToolJob("Saving ${uris.size}-page scan...") {
             val cleanBase = outputName.ifBlank { "Scan_Document" }
             val rawOutFile = repository.createVaultFile(cleanBase)
             val rect = when (preset) {
@@ -818,42 +818,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 PagePreset.FIT -> null
             }
             val pages = engine.imagesToPdf(uris, rawOutFile, rect, filterMode, quality, marginMode, orientationMode) { p ->
-                updateProgress(if (autoOcr) p * 0.45f else p)
+                updateProgress(p)
             }
 
-            var finalFile = rawOutFile
-            var ocrSummary = ""
-            var tag = "Scanned"
-
-            if (autoOcr) {
-                val ocrTmpFile = File(rawOutFile.parentFile, "${rawOutFile.nameWithoutExtension}_ocr_tmp.pdf")
-                val ocrResult = runCatching {
-                    engine.createSearchableOcrPdf(rawOutFile, ocrTmpFile) { p ->
-                        updateProgress(0.45f + p * 0.55f)
-                    }
-                }
-                if (ocrResult.isSuccess && ocrTmpFile.exists() && ocrTmpFile.length() > 0L) {
-                    rawOutFile.delete()
-                    if (!ocrTmpFile.renameTo(finalFile)) {
-                        ocrTmpFile.copyTo(finalFile, overwrite = true)
-                        ocrTmpFile.delete()
-                    }
-                    val charCount = ocrResult.getOrNull()?.trim()?.length ?: 0
-                    tag = "Scan + OCR"
-                    ocrSummary = if (charCount > 0) " · Searchable OCR embedded ($charCount chars)" else " · OCR pass complete"
-                } else {
-                    ocrTmpFile.delete()
-                    ocrSummary = " · OCR skipped (install OCR pack in Profile → Offline Assets when online)"
-                }
-            }
-
-            val saved = repository.registerOutputPdf(finalFile, tag)
+            // 1. Save & register PDF immediately so the user never waits for OCR
+            val saved = repository.registerOutputPdf(rawOutFile, "Scanned")
+            val ocrNote = if (autoOcr) " · OCR running in background..." else ""
             _toolFeedback.value = ToolUiFeedback(
                 resultDoc = saved,
-                resultFile = finalFile,
-                summaryText = "Saved $pages-page PDF (${filterMode.label}, ${formatBytes(finalFile.length())})$ocrSummary"
+                resultFile = rawOutFile,
+                summaryText = "Saved $pages-page PDF (${filterMode.label}, ${formatBytes(rawOutFile.length())})$ocrNote"
             )
             onCompleted?.invoke(saved)
+
+            // 2. Run OCR AFTER the PDF is saved & opened
+            if (autoOcr) {
+                viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    val ocrTmpFile = File(rawOutFile.parentFile, "${rawOutFile.nameWithoutExtension}_ocr_tmp.pdf")
+                    val ocrResult = runCatching {
+                        engine.createSearchableOcrPdf(rawOutFile, ocrTmpFile) { }
+                    }
+                    if (ocrResult.isSuccess && ocrTmpFile.exists() && ocrTmpFile.length() > 0L) {
+                        if (!ocrTmpFile.renameTo(rawOutFile)) {
+                            ocrTmpFile.copyTo(rawOutFile, overwrite = true)
+                            ocrTmpFile.delete()
+                        }
+                        val charCount = ocrResult.getOrNull()?.trim()?.length ?: 0
+                        val msg = if (charCount > 0) {
+                            "OCR complete · $charCount searchable chars added"
+                        } else {
+                            "OCR complete for ${saved.fileName}"
+                        }
+                        postMessage(msg)
+                    } else {
+                        ocrTmpFile.delete()
+                        postMessage("PDF saved · Install OCR language in Settings → OCR Languages")
+                    }
+                }
+            }
         }
     }
 
