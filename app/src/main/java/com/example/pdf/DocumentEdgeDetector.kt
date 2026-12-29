@@ -25,13 +25,14 @@ data class NormalizedCropRect(
     fun heightFraction(): Float = (bottom - top).coerceIn(0.15f, 1f)
 }
 
+data class LivePageDetection(
+    val bounds: NormalizedCropRect,
+    val detected: Boolean,
+    val confidence: Float
+)
+
 object DocumentEdgeDetector {
 
-    /**
-     * Detects likely document page boundaries in an image by scanning Sobel-like
-     * luminance gradients and bright-paper dominance across a fast downscaled grid.
-     * Falls back cleanly to a snug document margin when the sheet fills the frame.
-     */
     private fun encodeSmallJpeg(bitmap: Bitmap): ByteArray? = runCatching {
         val maxSide = 240
         val scale = (maxSide.toFloat() / max(bitmap.width, bitmap.height).coerceAtLeast(1)).coerceAtMost(1f)
@@ -44,7 +45,194 @@ object DocumentEdgeDetector {
         out.toByteArray()
     }.getOrNull()
 
+    /**
+     * Fast live page/paper detector working directly on a luminance grid (e.g. CameraX Y-plane).
+     * Uses Otsu thresholding + contiguous main-band projection to lock cleanly onto white/light
+     * paper against desks, beds, or dark cloth while ignoring stray cables or folds.
+     */
+    fun detectLiveFromLuma(
+        luma: FloatArray,
+        sampleW: Int,
+        sampleH: Int
+    ): LivePageDetection {
+        val n = sampleW * sampleH
+        if (n <= 0 || luma.size < n) {
+            return LivePageDetection(NormalizedCropRect(), false, 0f)
+        }
+
+        // Build 64-bin luminance histogram for fast Otsu thresholding
+        val hist = IntArray(64)
+        var sum = 0.0
+        var minL = 255f
+        var maxL = 0f
+        for (i in 0 until n) {
+            val v = luma[i].coerceIn(0f, 255f)
+            if (v < minL) minL = v
+            if (v > maxL) maxL = v
+            sum += v
+            hist[(v.toInt() shr 2).coerceIn(0, 63)]++
+        }
+
+        // Reject completely flat / dark scenes
+        if (maxL - minL < 38f) {
+            return LivePageDetection(NormalizedCropRect(), false, 0f)
+        }
+
+        val totalMean = sum / n
+        var wB = 0
+        var sumB = 0.0
+        var maxVar = 0.0
+        var bestBin = 32
+        for (b in 0 until 64) {
+            wB += hist[b]
+            if (wB == 0) continue
+            val wF = n - wB
+            if (wF == 0) break
+            val binCenter = b * 4.0 + 2.0
+            sumB += hist[b] * binCenter
+            val mB = sumB / wB
+            val mF = (sum - sumB) / wF
+            val diff = mB - mF
+            val between = wB.toDouble() * wF.toDouble() * diff * diff
+            if (between > maxVar) {
+                maxVar = between
+                bestBin = b
+            }
+        }
+
+        // Slight bias toward brighter foreground so shaded paper edges stay included
+        val threshold = ((bestBin * 4f) * 0.90f).coerceIn(72f, 225f)
+        val fg = BooleanArray(n)
+        var fgCount = 0
+        val rowCount = IntArray(sampleH)
+        val colCount = IntArray(sampleW)
+        for (y in 0 until sampleH) {
+            val rowOff = y * sampleW
+            for (x in 0 until sampleW) {
+                val isPaper = luma[rowOff + x] >= threshold
+                fg[rowOff + x] = isPaper
+                if (isPaper) {
+                    fgCount++
+                    rowCount[y]++
+                    colCount[x]++
+                }
+            }
+        }
+
+        val fgRatio = fgCount.toFloat() / n
+        if (fgRatio < 0.08f || fgRatio > 0.94f) {
+            return LivePageDetection(NormalizedCropRect(), false, 0f)
+        }
+
+        // Keep only the largest contiguous column/row run that has substantial paper coverage
+        fun findMainRun(counts: IntArray, otherDim: Int, minFrac: Float): Pair<Int, Int>? {
+            val cutoff = (otherDim * minFrac).toInt().coerceAtLeast(3)
+            var bestStart = -1
+            var bestEnd = -1
+            var curStart = -1
+            var gap = 0
+            for (i in counts.indices) {
+                if (counts[i] >= cutoff) {
+                    if (curStart == -1) curStart = i
+                    gap = 0
+                    if (i - curStart > bestEnd - bestStart) {
+                        bestStart = curStart
+                        bestEnd = i
+                    }
+                } else if (curStart != -1) {
+                    gap++
+                    if (gap > 2) curStart = -1
+                }
+            }
+            return if (bestStart >= 0 && bestEnd - bestStart >= counts.size / 6) {
+                bestStart to bestEnd
+            } else null
+        }
+
+        val colRun = findMainRun(colCount, sampleH, 0.20f)
+            ?: return LivePageDetection(NormalizedCropRect(), false, 0f)
+        val rowRun = findMainRun(rowCount, sampleW, 0.16f)
+            ?: return LivePageDetection(NormalizedCropRect(), false, 0f)
+
+        // Refine exact bounds strictly inside the opposite run so cloth/cables outside the sheet don't pull corners
+        val innerRowCount = IntArray(sampleH)
+        val innerColCount = IntArray(sampleW)
+        for (y in rowRun.first..rowRun.second) {
+            val rowOff = y * sampleW
+            for (x in colRun.first..colRun.second) {
+                if (fg[rowOff + x]) {
+                    innerRowCount[y]++
+                    innerColCount[x]++
+                }
+            }
+        }
+        val boxW = (colRun.second - colRun.first + 1).coerceAtLeast(1)
+        val boxH = (rowRun.second - rowRun.first + 1).coerceAtLeast(1)
+        var minX = colRun.first
+        var maxX = colRun.second
+        var minY = rowRun.first
+        var maxY = rowRun.second
+        val refineColCutoff = (boxH * 0.42f).toInt().coerceAtLeast(2)
+        val refineRowCutoff = (boxW * 0.42f).toInt().coerceAtLeast(2)
+        while (minX < maxX && innerColCount[minX] < refineColCutoff) minX++
+        while (maxX > minX && innerColCount[maxX] < refineColCutoff) maxX--
+        while (minY < maxY && innerRowCount[minY] < refineRowCutoff) minY++
+        while (maxY > minY && innerRowCount[maxY] < refineRowCutoff) maxY--
+
+        val l = (minX.toFloat() / sampleW).coerceIn(0.01f, 0.75f)
+        val r = ((maxX + 1).toFloat() / sampleW).coerceIn((l + 0.18f).coerceAtMost(0.99f), 0.99f)
+        val t = (minY.toFloat() / sampleH).coerceIn(0.01f, 0.75f)
+        val b = ((maxY + 1).toFloat() / sampleH).coerceIn((t + 0.18f).coerceAtMost(0.99f), 0.99f)
+
+        // Compute fill purity inside the final box (how cleanly it's a solid sheet of paper)
+        var boxArea = 0
+        var boxFg = 0
+        for (y in minY..maxY) {
+            val rowOff = y * sampleW
+            for (x in minX..maxX) {
+                boxArea++
+                if (fg[rowOff + x]) boxFg++
+            }
+        }
+        val fillPurity = if (boxArea > 0) boxFg.toFloat() / boxArea else 0f
+        val areaFrac = boxArea.toFloat() / n
+        val contrastScore = ((maxL - minL) / 140f).coerceIn(0f, 1f)
+        val meanOk = totalMean > 15f
+        val detected = meanOk && fillPurity >= 0.62f && areaFrac >= 0.10f && areaFrac <= 0.95f
+        val confidence = if (detected) (fillPurity * 0.6f + contrastScore * 0.4f).coerceIn(0f, 1f) else 0f
+
+        return LivePageDetection(
+            bounds = NormalizedCropRect(left = l, top = t, right = r, bottom = b),
+            detected = detected,
+            confidence = confidence
+        )
+    }
+
+    fun detectDocumentBoundsWithConfidence(bitmap: Bitmap): LivePageDetection {
+        val sampleW = 120
+        val ratio = bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)
+        val sampleH = (sampleW * ratio).toInt().coerceIn(80, 180)
+        val small = Bitmap.createScaledBitmap(bitmap, sampleW, sampleH, true)
+
+        val luma = FloatArray(sampleW * sampleH)
+        for (y in 0 until sampleH) {
+            val rowOff = y * sampleW
+            for (x in 0 until sampleW) {
+                val px = small.getPixel(x, y)
+                val r = (px shr 16) and 0xFF
+                val g = (px shr 8) and 0xFF
+                val b = px and 0xFF
+                luma[rowOff + x] = 0.299f * r + 0.587f * g + 0.114f * b
+            }
+        }
+        small.recycle()
+        return detectLiveFromLuma(luma, sampleW, sampleH)
+    }
+
     fun detectDocumentBounds(bitmap: Bitmap): NormalizedCropRect {
+        val otsu = detectDocumentBoundsWithConfidence(bitmap)
+        if (otsu.detected) return otsu.bounds
+        // Fallback to native Rust detector if available, else snug margin
         if (PdfMonkCoreBridge.isNativeRustAvailable) {
             val bytes = encodeSmallJpeg(bitmap)
             if (bytes != null) {
@@ -52,83 +240,7 @@ object DocumentEdgeDetector {
                 if (nativeBounds != null) return nativeBounds
             }
         }
-        val sampleW = 120
-        val ratio = bitmap.height.toFloat() / bitmap.width.coerceAtLeast(1)
-        val sampleH = (sampleW * ratio).toInt().coerceIn(80, 180)
-        val small = Bitmap.createScaledBitmap(bitmap, sampleW, sampleH, true)
-
-        val luma = FloatArray(sampleW * sampleH)
-        var sumLuma = 0f
-        for (y in 0 until sampleH) {
-            for (x in 0 until sampleW) {
-                val px = small.getPixel(x, y)
-                val r = (px shr 16) and 0xFF
-                val g = (px shr 8) and 0xFF
-                val b = px and 0xFF
-                val yVal = 0.299f * r + 0.587f * g + 0.114f * b
-                luma[y * sampleW + x] = yVal
-                sumLuma += yVal
-            }
-        }
-        small.recycle()
-
-        val meanLuma = sumLuma / luma.size.coerceAtLeast(1)
-        // Compute horizontal and vertical projection scores combining brightness & strong edges
-        val rowScore = FloatArray(sampleH)
-        val colScore = FloatArray(sampleW)
-        for (y in 1 until sampleH - 1) {
-            for (x in 1 until sampleW - 1) {
-                val idx = y * sampleW + x
-                val gx = abs(luma[idx + 1] - luma[idx - 1])
-                val gy = abs(luma[idx + sampleW] - luma[idx - sampleW])
-                val edge = gx + gy
-                val bright = if (luma[idx] >= meanLuma * 0.96f) 14f else 0f
-                val energy = edge * 0.7f + bright
-                rowScore[y] += energy
-                colScore[x] += energy
-            }
-        }
-
-        val colMax = colScore.maxOrNull()?.coerceAtLeast(1f) ?: 1f
-        val rowMax = rowScore.maxOrNull()?.coerceAtLeast(1f) ?: 1f
-        val colThreshold = colMax * 0.34f
-        val rowThreshold = rowMax * 0.34f
-
-        var minX = (sampleW * 0.04f).toInt()
-        var maxX = (sampleW * 0.96f).toInt()
-        var minY = (sampleH * 0.04f).toInt()
-        var maxY = (sampleH * 0.96f).toInt()
-
-        for (x in 2 until sampleW / 2) {
-            if (colScore[x] >= colThreshold) {
-                minX = x
-                break
-            }
-        }
-        for (x in sampleW - 3 downTo sampleW / 2) {
-            if (colScore[x] >= colThreshold) {
-                maxX = x
-                break
-            }
-        }
-        for (y in 2 until sampleH / 2) {
-            if (rowScore[y] >= rowThreshold) {
-                minY = y
-                break
-            }
-        }
-        for (y in sampleH - 3 downTo sampleH / 2) {
-            if (rowScore[y] >= rowThreshold) {
-                maxY = y
-                break
-            }
-        }
-
-        val l = (minX.toFloat() / sampleW).coerceIn(0.02f, 0.38f)
-        val r = (maxX.toFloat() / sampleW).coerceIn(max(l + 0.32f, 0.62f), 0.98f)
-        val t = (minY.toFloat() / sampleH).coerceIn(0.02f, 0.38f)
-        val b = (maxY.toFloat() / sampleH).coerceIn(max(t + 0.32f, 0.62f), 0.98f)
-        return NormalizedCropRect(left = l, top = t, right = r, bottom = b)
+        return NormalizedCropRect(0.05f, 0.05f, 0.95f, 0.95f)
     }
 
     /**

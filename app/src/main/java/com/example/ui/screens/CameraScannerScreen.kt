@@ -109,6 +109,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -205,6 +207,13 @@ fun CameraScannerScreen(
     var attachedCamera by remember { mutableStateOf<Camera?>(null) }
     var imageCaptureUseCase by remember { mutableStateOf<ImageCapture?>(null) }
     var capturing by remember { mutableStateOf(false) }
+
+    // Live Files-by-Google-style page detection & auto-capture state
+    var autoCaptureEnabled by remember { mutableStateOf(true) }
+    var liveDetectedBounds by remember { mutableStateOf(NormalizedCropRect(0.08f, 0.14f, 0.92f, 0.86f)) }
+    var livePageDetected by remember { mutableStateOf(false) }
+    var autoHoldProgress by remember { mutableFloatStateOf(0f) }
+    var lastAutoScanMs by remember { mutableStateOf(0L) }
 
     // Pending edge-crop stage after snapping a frame (or re-cropping from Review)
     var pendingRawBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -498,11 +507,78 @@ fun CameraScannerScreen(
                                 contentScale = ContentScale.FillBounds,
                                 modifier = Modifier.fillMaxSize()
                             )
-                            Canvas(modifier = Modifier.fillMaxSize()) {
+                            val currentCrop by androidx.compose.runtime.rememberUpdatedState(pendingCropRect)
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(Unit) {
+                                        var activeCorner = -1 // 0=TL, 1=TR, 2=BL, 3=BR
+                                        detectDragGestures(
+                                            onDragStart = { start ->
+                                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                                val h = size.height.toFloat().coerceAtLeast(1f)
+                                                val c = currentCrop
+                                                val corners = listOf(
+                                                    Offset(c.left * w, c.top * h),
+                                                    Offset(c.right * w, c.top * h),
+                                                    Offset(c.left * w, c.bottom * h),
+                                                    Offset(c.right * w, c.bottom * h)
+                                                )
+                                                var bestIdx = -1
+                                                var bestDist = 110f * 110f
+                                                corners.forEachIndexed { idx, pt ->
+                                                    val dx = pt.x - start.x
+                                                    val dy = pt.y - start.y
+                                                    val d2 = dx * dx + dy * dy
+                                                    if (d2 < bestDist) {
+                                                        bestDist = d2
+                                                        bestIdx = idx
+                                                    }
+                                                }
+                                                activeCorner = bestIdx
+                                                if (bestIdx >= 0) pendingCropIsAuto = false
+                                            },
+                                            onDragEnd = { activeCorner = -1 },
+                                            onDragCancel = { activeCorner = -1 },
+                                            onDrag = { change, _ ->
+                                                if (activeCorner < 0) return@detectDragGestures
+                                                change.consume()
+                                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                                val h = size.height.toFloat().coerceAtLeast(1f)
+                                                val nx = (change.position.x / w).coerceIn(0f, 1f)
+                                                val ny = (change.position.y / h).coerceIn(0f, 1f)
+                                                val c = currentCrop
+                                                pendingCropRect = when (activeCorner) {
+                                                    0 -> c.copy(
+                                                        left = nx.coerceAtMost(c.right - 0.18f),
+                                                        top = ny.coerceAtMost(c.bottom - 0.18f)
+                                                    )
+                                                    1 -> c.copy(
+                                                        right = nx.coerceAtLeast(c.left + 0.18f),
+                                                        top = ny.coerceAtMost(c.bottom - 0.18f)
+                                                    )
+                                                    2 -> c.copy(
+                                                        left = nx.coerceAtMost(c.right - 0.18f),
+                                                        bottom = ny.coerceAtLeast(c.top + 0.18f)
+                                                    )
+                                                    else -> c.copy(
+                                                        right = nx.coerceAtLeast(c.left + 0.18f),
+                                                        bottom = ny.coerceAtLeast(c.top + 0.18f)
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    }
+                            ) {
                                 val l = pendingCropRect.left * size.width
                                 val t = pendingCropRect.top * size.height
                                 val r = pendingCropRect.right * size.width
                                 val b = pendingCropRect.bottom * size.height
+                                val dim = Color.Black.copy(alpha = 0.42f)
+                                drawRect(dim, Offset(0f, 0f), Size(size.width, t))
+                                drawRect(dim, Offset(0f, b), Size(size.width, (size.height - b).coerceAtLeast(0f)))
+                                drawRect(dim, Offset(0f, t), Size(l, (b - t).coerceAtLeast(0f)))
+                                drawRect(dim, Offset(r, t), Size((size.width - r).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
                                 drawRect(
                                     color = MonkOrangeVibrant,
                                     topLeft = Offset(l, t),
@@ -513,8 +589,8 @@ fun CameraScannerScreen(
                                     Offset(l, t), Offset(r, t),
                                     Offset(l, b), Offset(r, b)
                                 ).forEach { corner ->
-                                    drawCircle(color = Color.White, radius = 14f, center = corner)
-                                    drawCircle(color = MonkOrangePrimary, radius = 9f, center = corner)
+                                    drawCircle(color = Color.White, radius = 16f, center = corner)
+                                    drawCircle(color = MonkOrangePrimary, radius = 10f, center = corner)
                                 }
                             }
                         }
@@ -1059,7 +1135,56 @@ fun CameraScannerScreen(
             }
 
             else -> {
-                // Full-screen Live CameraX Adobe Scan Viewfinder
+                // Auto-capture hold countdown when paper corners stay steady (Files by Google style)
+                val currentBounds by androidx.compose.runtime.rememberUpdatedState(liveDetectedBounds)
+                val currentCapturing by androidx.compose.runtime.rememberUpdatedState(capturing)
+                val currentAutoCap by androidx.compose.runtime.rememberUpdatedState(autoCaptureEnabled)
+                androidx.compose.runtime.LaunchedEffect(livePageDetected, autoCaptureEnabled, stage) {
+                    if (!livePageDetected || !autoCaptureEnabled || stage != ScannerStage.CAMERA) {
+                        autoHoldProgress = 0f
+                        return@LaunchedEffect
+                    }
+                    var anchor = currentBounds
+                    var elapsedMs = 0L
+                    val holdTargetMs = 1050L
+                    while (livePageDetected && currentAutoCap && stage == ScannerStage.CAMERA) {
+                        kotlinx.coroutines.delay(55L)
+                        if (currentCapturing || System.currentTimeMillis() - lastAutoScanMs < 1800L) {
+                            autoHoldProgress = 0f
+                            elapsedMs = 0L
+                            continue
+                        }
+                        val b = currentBounds
+                        val drift = maxOf(
+                            kotlin.math.abs(b.left - anchor.left),
+                            kotlin.math.abs(b.top - anchor.top),
+                            kotlin.math.abs(b.right - anchor.right),
+                            kotlin.math.abs(b.bottom - anchor.bottom)
+                        )
+                        if (drift > 0.055f) {
+                            anchor = b
+                            elapsedMs = 0L
+                            autoHoldProgress = 0f
+                        } else {
+                            elapsedMs += 55L
+                            autoHoldProgress = (elapsedMs.toFloat() / holdTargetMs).coerceIn(0f, 1f)
+                            if (elapsedMs >= holdTargetMs) {
+                                lastAutoScanMs = System.currentTimeMillis()
+                                autoHoldProgress = 0f
+                                snapPage()
+                                break
+                            }
+                        }
+                    }
+                    autoHoldProgress = 0f
+                }
+
+                val analysisExecutor = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
+                DisposableEffect(Unit) {
+                    onDispose { analysisExecutor.shutdownNow() }
+                }
+
+                // Full-screen Live CameraX Adobe Scan + Files-by-Google Auto-Detect Viewfinder
                 Box(modifier = Modifier.fillMaxSize()) {
                     AndroidView(
                         factory = { ctx ->
@@ -1080,13 +1205,69 @@ fun CameraScannerScreen(
                                     val imgCap = ImageCapture.Builder()
                                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                                         .build()
+                                    var lastAnalyzeMs = 0L
+                                    val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                                    val analysis = androidx.camera.core.ImageAnalysis.Builder()
+                                        .setBackpressureStrategy(androidx.camera.core.ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                        .build()
+                                        .also { ia ->
+                                            ia.setAnalyzer(analysisExecutor) { imageProxy ->
+                                                try {
+                                                    val now = System.currentTimeMillis()
+                                                    if (now - lastAnalyzeMs < 110L) return@setAnalyzer
+                                                    lastAnalyzeMs = now
+                                                    val yPlane = imageProxy.planes[0]
+                                                    val buf = yPlane.buffer
+                                                    val rowStride = yPlane.rowStride
+                                                    val pixStride = yPlane.pixelStride
+                                                    val srcW = imageProxy.width
+                                                    val srcH = imageProxy.height
+                                                    val rot = imageProxy.imageInfo.rotationDegrees
+
+                                                    val sampleW = 72
+                                                    val sampleH = 96
+                                                    val luma = FloatArray(sampleW * sampleH)
+                                                    val bytes = ByteArray(buf.remaining())
+                                                    buf.get(bytes)
+
+                                                    for (oy in 0 until sampleH) {
+                                                        val ny = oy.toFloat() / sampleH
+                                                        for (ox in 0 until sampleW) {
+                                                            val nx = ox.toFloat() / sampleW
+                                                            val (snx, sny) = when (rot) {
+                                                                90 -> ny to (1f - nx)
+                                                                180 -> (1f - nx) to (1f - ny)
+                                                                270 -> (1f - ny) to nx
+                                                                else -> nx to ny
+                                                            }
+                                                            val sx = (snx * (srcW - 1)).toInt().coerceIn(0, srcW - 1)
+                                                            val sy = (sny * (srcH - 1)).toInt().coerceIn(0, srcH - 1)
+                                                            val offset = sy * rowStride + sx * pixStride
+                                                            val yByte = if (offset in bytes.indices) (bytes[offset].toInt() and 0xFF) else 0
+                                                            luma[oy * sampleW + ox] = yByte.toFloat()
+                                                        }
+                                                    }
+
+                                                    val det = DocumentEdgeDetector.detectLiveFromLuma(luma, sampleW, sampleH)
+                                                    mainHandler.post {
+                                                        livePageDetected = det.detected
+                                                        if (det.detected) {
+                                                            liveDetectedBounds = det.bounds
+                                                        }
+                                                    }
+                                                } finally {
+                                                    imageProxy.close()
+                                                }
+                                            }
+                                        }
                                     imageCaptureUseCase = imgCap
                                     provider.unbindAll()
                                     attachedCamera = provider.bindToLifecycle(
                                         lifecycleOwner,
                                         CameraSelector.DEFAULT_BACK_CAMERA,
                                         preview,
-                                        imgCap
+                                        imgCap,
+                                        analysis
                                     )
                                 }.onFailure { err ->
                                     viewModel.postMessage(err.message ?: "Camera unavailable on this device.")
@@ -1097,67 +1278,111 @@ fun CameraScannerScreen(
                         modifier = Modifier.fillMaxSize()
                     )
 
-                    // Adobe Scan-style Corner Document Framing Overlay
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 28.dp, vertical = 148.dp)
-                    ) {
-                        val corner = 44f
+                    // Smooth Animated Live Paper Overlay (Files by Google style adapted to Calm Saffron)
+                    val animL by animateFloatAsState(liveDetectedBounds.left, spring(stiffness = Spring.StiffnessMediumLow), label = "det_l")
+                    val animT by animateFloatAsState(liveDetectedBounds.top, spring(stiffness = Spring.StiffnessMediumLow), label = "det_t")
+                    val animR by animateFloatAsState(liveDetectedBounds.right, spring(stiffness = Spring.StiffnessMediumLow), label = "det_r")
+                    val animB by animateFloatAsState(liveDetectedBounds.bottom, spring(stiffness = Spring.StiffnessMediumLow), label = "det_b")
+
+                    Canvas(modifier = Modifier.fillMaxSize()) {
                         val w = size.width
                         val h = size.height
-                        val accent = Color(0xFFFF8F4D)
-                        drawRect(Color.White.copy(alpha = 0.22f), style = Stroke(width = 2f))
-                        drawLine(accent, Offset(0f, 0f), Offset(corner, 0f), strokeWidth = 6f)
-                        drawLine(accent, Offset(0f, 0f), Offset(0f, corner), strokeWidth = 6f)
-                        drawLine(accent, Offset(w, 0f), Offset(w - corner, 0f), strokeWidth = 6f)
-                        drawLine(accent, Offset(w, 0f), Offset(w, corner), strokeWidth = 6f)
-                        drawLine(accent, Offset(0f, h), Offset(corner, h), strokeWidth = 6f)
-                        drawLine(accent, Offset(0f, h), Offset(0f, h - corner), strokeWidth = 6f)
-                        drawLine(accent, Offset(w, h), Offset(w - corner, h), strokeWidth = 6f)
-                        drawLine(accent, Offset(w, h), Offset(w, h - corner), strokeWidth = 6f)
+                        val accent = if (livePageDetected) MonkOrangeVibrant else Color.White.copy(alpha = 0.55f)
+                        if (livePageDetected) {
+                            val left = animL * w
+                            val top = animT * h
+                            val right = animR * w
+                            val bottom = animB * h
+                            val bw = (right - left).coerceAtLeast(12f)
+                            val bh = (bottom - top).coerceAtLeast(12f)
+                            // Translucent glowing highlight fill over the detected paper
+                            drawRect(
+                                color = MonkOrangeVibrant.copy(alpha = 0.20f),
+                                topLeft = Offset(left, top),
+                                size = Size(bw, bh)
+                            )
+                            drawRect(
+                                color = accent,
+                                topLeft = Offset(left, top),
+                                size = Size(bw, bh),
+                                style = Stroke(width = 5f)
+                            )
+                            val c = 34f
+                            drawLine(Color.White, Offset(left, top), Offset(left + c, top), strokeWidth = 7f)
+                            drawLine(Color.White, Offset(left, top), Offset(left, top + c), strokeWidth = 7f)
+                            drawLine(Color.White, Offset(right, top), Offset(right - c, top), strokeWidth = 7f)
+                            drawLine(Color.White, Offset(right, top), Offset(right, top + c), strokeWidth = 7f)
+                            drawLine(Color.White, Offset(left, bottom), Offset(left + c, bottom), strokeWidth = 7f)
+                            drawLine(Color.White, Offset(left, bottom), Offset(left, bottom - c), strokeWidth = 7f)
+                            drawLine(Color.White, Offset(right, bottom), Offset(right - c, bottom), strokeWidth = 7f)
+                            drawLine(Color.White, Offset(right, bottom), Offset(right, bottom - c), strokeWidth = 7f)
+                        } else {
+                            val padX = 28.dp.toPx()
+                            val padTop = 148.dp.toPx()
+                            val padBot = 176.dp.toPx()
+                            val fl = padX
+                            val ft = padTop
+                            val fr = w - padX
+                            val fb = (h - padBot).coerceAtLeast(ft + 100f)
+                            val corner = 44f
+                            drawRect(Color.White.copy(alpha = 0.16f), Offset(fl, ft), Size(fr - fl, fb - ft), style = Stroke(width = 2f))
+                            drawLine(accent, Offset(fl, ft), Offset(fl + corner, ft), strokeWidth = 5f)
+                            drawLine(accent, Offset(fl, ft), Offset(fl, ft + corner), strokeWidth = 5f)
+                            drawLine(accent, Offset(fr, ft), Offset(fr - corner, ft), strokeWidth = 5f)
+                            drawLine(accent, Offset(fr, ft), Offset(fr, ft + corner), strokeWidth = 5f)
+                            drawLine(accent, Offset(fl, fb), Offset(fl + corner, fb), strokeWidth = 5f)
+                            drawLine(accent, Offset(fl, fb), Offset(fl, fb - corner), strokeWidth = 5f)
+                            drawLine(accent, Offset(fr, fb), Offset(fr - corner, fb), strokeWidth = 5f)
+                            drawLine(accent, Offset(fr, fb), Offset(fr, fb - corner), strokeWidth = 5f)
+                        }
                         if (scanMode == AdobeScanMode.BOOK) {
                             drawLine(
-                                color = accent.copy(alpha = 0.90f),
-                                start = Offset(0f, h / 2f),
-                                end = Offset(w, h / 2f),
+                                color = MonkOrangeVibrant.copy(alpha = 0.90f),
+                                start = Offset(28.dp.toPx(), h / 2f),
+                                end = Offset(w - 28.dp.toPx(), h / 2f),
                                 strokeWidth = 5f,
                                 pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(22f, 16f), 0f)
                             )
                         }
                     }
 
-                    // Contextual mode guidance pill (inspired by Adobe Scan Book / ID / Business Card overlays)
-                    val modeHint = when (scanMode) {
-                        AdobeScanMode.BOOK -> "Align book spine with dotted line · splits into 2 pages"
-                        AdobeScanMode.ID_CARD -> when (scannedPages.size) {
+                    // Contextual mode + live auto-scan status pill (Files by Google style)
+                    val modeHint = when {
+                        capturing -> "Scanning..."
+                        autoHoldProgress > 0.05f && autoCaptureEnabled -> "Hold steady... Scanning automatically"
+                        livePageDetected && autoCaptureEnabled -> "Page detected · Hold steady"
+                        scanMode == AdobeScanMode.BOOK -> "Align book spine with dotted line · splits into 2 pages"
+                        scanMode == AdobeScanMode.ID_CARD -> when (scannedPages.size) {
                             0 -> "Step 1/2: Scan ID Front"
                             1 -> "Step 2/2: Scan ID Back → auto-combines on 1 page"
                             else -> "Front & Back captured · tap thumbnail to combine"
                         }
-                        AdobeScanMode.BUSINESS_CARD -> when (scannedPages.size) {
+                        scanMode == AdobeScanMode.BUSINESS_CARD -> when (scannedPages.size) {
                             0 -> "Step 1/2: Scan Business Card Front"
                             1 -> "Step 2/2: Scan Business Card Back → auto-combines on 1 page"
                             else -> "Front & Back captured · tap thumbnail to combine"
                         }
-                        else -> null
+                        else -> "Looking for page..."
                     }
-                    if (modeHint != null) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.Black.copy(alpha = 0.66f),
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .border(0.8.dp, MonkOrangeVibrant.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                        ) {
-                            Text(
-                                text = modeHint,
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.Black.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 172.dp)
+                            .border(
+                                0.9.dp,
+                                if (livePageDetected) MonkOrangeVibrant.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.22f),
+                                RoundedCornerShape(999.dp)
                             )
-                        }
+                    ) {
+                        Text(
+                            text = modeHint,
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
                     }
 
                     // Top Matte-Black Adobe Scan Header Bar
@@ -1178,33 +1403,65 @@ fun CameraScannerScreen(
                             Icon(Icons.Rounded.Close, contentDescription = "Close scanner", tint = Color.White, modifier = Modifier.size(24.dp))
                         }
 
-                        // Auto-OCR subtle status badge
+                        // Auto-Capture + Auto-OCR compact status toggles
                         Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (autoOcrEnabled) MonkOrangePrimary.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
-                                .border(
-                                    0.8.dp,
-                                    if (autoOcrEnabled) MonkOrangeVibrant.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.20f),
-                                    RoundedCornerShape(999.dp)
-                                )
-                                .clickable { autoOcrEnabled = !autoOcrEnabled }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                Icons.Rounded.DocumentScanner,
-                                contentDescription = null,
-                                tint = if (autoOcrEnabled) MonkOrangeVibrant else Color.White.copy(alpha = 0.72f),
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = if (autoOcrEnabled) "AUTO OCR" else "OCR OFF",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (autoCaptureEnabled) MonkOrangePrimary.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f))
+                                    .border(
+                                        0.8.dp,
+                                        if (autoCaptureEnabled) MonkOrangeVibrant.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.20f),
+                                        RoundedCornerShape(999.dp)
+                                    )
+                                    .clickable { autoCaptureEnabled = !autoCaptureEnabled }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.AutoFixHigh,
+                                    contentDescription = null,
+                                    tint = if (autoCaptureEnabled) MonkOrangeVibrant else Color.White.copy(alpha = 0.70f),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (autoCaptureEnabled) "AUTO" else "MANUAL",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (autoOcrEnabled) MonkOrangePrimary.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
+                                    .border(
+                                        0.8.dp,
+                                        if (autoOcrEnabled) MonkOrangeVibrant.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.20f),
+                                        RoundedCornerShape(999.dp)
+                                    )
+                                    .clickable { autoOcrEnabled = !autoOcrEnabled }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DocumentScanner,
+                                    contentDescription = null,
+                                    tint = if (autoOcrEnabled) MonkOrangeVibrant else Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (autoOcrEnabled) "OCR ON" else "OCR OFF",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
 
                         IconButton(
@@ -1348,7 +1605,7 @@ fun CameraScannerScreen(
                                     drawArc(
                                         color = MonkOrangeVibrant,
                                         startAngle = -90f,
-                                        sweepAngle = 84f,
+                                        sweepAngle = if (autoHoldProgress > 0.01f) autoHoldProgress * 360f else 84f,
                                         useCenter = false,
                                         topLeft = Offset(inset, inset),
                                         size = Size(size.width - inset * 2f, size.height - inset * 2f),
