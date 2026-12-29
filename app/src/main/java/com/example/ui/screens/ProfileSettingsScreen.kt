@@ -277,37 +277,6 @@ fun ProfileSettingsScreen(
                     }
 
                     item {
-                        SettingsSectionLabel("PERSONALIZE & WORKSPACE")
-                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                SettingsLinkRow(
-                                    icon = Icons.Rounded.Badge,
-                                    tint = MonkOrangePrimary,
-                                    title = "My Presets",
-                                    subtitle = if (profile.presets.isEmpty()) "Save signer, header, watermark & address text" else "${profile.presets.size} saved preset(s)",
-                                    onClick = { currentPage = SettingsSubPage.PRESETS }
-                                )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = glass.glassBorder)
-                                SettingsLinkRow(
-                                    icon = Icons.Rounded.Palette,
-                                    tint = InfoCobalt,
-                                    title = "Settings",
-                                    subtitle = "Theme · OCR languages · Watermark · Privacy · Defaults",
-                                    onClick = { currentPage = SettingsSubPage.PREFERENCES }
-                                )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = glass.glassBorder)
-                                SettingsLinkRow(
-                                    icon = Icons.Rounded.Download,
-                                    tint = SuccessEmerald,
-                                    title = "Offline Assets & OCR Data",
-                                    subtitle = "$installedCount/${packs.size} installed · ${formatBytes(installedPackBytes)} cached",
-                                    onClick = { currentPage = SettingsSubPage.OFFLINE_ASSETS }
-                                )
-                            }
-                        }
-                    }
-
-                    item {
                         SettingsSectionLabel("INTERNAL STORAGE FOLDERS")
                         GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                             Column(
@@ -729,22 +698,15 @@ fun ProfileSettingsScreen(
                                     Switch(checked = prefs.stylusOnlyInk, onCheckedChange = onSetStylusOnlyInk)
                                 }
                                 HorizontalDivider(thickness = 0.6.dp, color = glass.glassBorder)
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Icon(Icons.Rounded.Verified, contentDescription = null, tint = MonkOrangePrimary, modifier = Modifier.size(20.dp))
-                                            Column {
-                                                Text("PDF Monk Footer Watermark", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                                Text("Clickable Play Store & GitHub strip below the last page. Opt out anytime.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Icon(Icons.Rounded.Verified, contentDescription = null, tint = MonkOrangePrimary, modifier = Modifier.size(20.dp))
+                                        Column {
+                                            Text("PDF Monk Footer Watermark", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            Text("Clickable Play Store & GitHub strip below the last page. Opt out anytime.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        Switch(checked = prefs.includeBrandFooter, onCheckedChange = onSetIncludeBrandFooter)
                                     }
-                                    MonkSegmentedSwitch(
-                                        options = listOf("With Watermark", "Without Watermark"),
-                                        selectedIndex = if (prefs.includeBrandFooter) 0 else 1,
-                                        onSelect = { idx -> onSetIncludeBrandFooter(idx == 0) }
-                                    )
+                                    Switch(checked = prefs.includeBrandFooter, onCheckedChange = onSetIncludeBrandFooter)
                                 }
                             }
                         }
@@ -784,22 +746,26 @@ fun ProfileSettingsScreen(
                     }
                 }
 
-                SettingsSubPage.OFFLINE_ASSETS -> LazyColumn(
-                    modifier = Modifier.widthIn(max = 860.dp).fillMaxSize(),
-                    contentPadding = listPadding,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                SettingsSubPage.OFFLINE_ASSETS -> {
+                    val assetPacks = packs.filterNot { it.id.startsWith("tesseract_ocr_") }
+                    val assetInstalled = assetPacks.count { it.state == PackInstallState.INSTALLED }
+                    val assetBytes = assetPacks.sumOf { it.installedSizeBytes }
+                    LazyColumn(
+                        modifier = Modifier.widthIn(max = 860.dp).fillMaxSize(),
+                        contentPadding = listPadding,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                     item {
                         SettingsSubPageHeader(
-                            title = "Offline Assets & OCR",
-                            subtitle = "$installedCount/${packs.size} packs ready offline · ${formatBytes(installedPackBytes)} used",
+                            title = "Offline Assets",
+                            subtitle = "$assetInstalled/${assetPacks.size} bundles ready · ${formatBytes(assetBytes)} used (OCR languages are in Settings)",
                             onBack = { currentPage = SettingsSubPage.MAIN }
                         )
                     }
                     item {
                         GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                MonkProgressBar(progress = if (packs.isEmpty()) 0f else installedCount.toFloat() / packs.size.toFloat())
+                                MonkProgressBar(progress = if (assetPacks.isEmpty()) 0f else assetInstalled.toFloat() / assetPacks.size.toFloat())
                                 MonkPrimaryButton(
                                     onClick = onDownloadAllPacks,
                                     enabled = !isDownloadingAll,
@@ -821,7 +787,7 @@ fun ProfileSettingsScreen(
                     item {
                         GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                packs.forEachIndexed { idx, pack ->
+                                assetPacks.forEachIndexed { idx, pack ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -840,12 +806,13 @@ fun ProfileSettingsScreen(
                                             else -> TextButton(onClick = { onInstallPack(pack.id) }) { Text("Get", fontWeight = FontWeight.Bold) }
                                         }
                                     }
-                                    if (idx < packs.lastIndex) {
+                                    if (idx < assetPacks.lastIndex) {
                                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = glass.glassBorder)
                                     }
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

@@ -341,21 +341,27 @@ fun CropPdfToolPanel(
                                     strokeWidth = edgeStroke
                                 )
 
-                                // Thick L-shaped corner handles
-                                val cornerLen = 22.dp.toPx()
-                                val cs = 5.dp.toPx()
-                                val tlColor = if (activeHandle == CropHandle.TOP_LEFT) MonkOrangePrimary else Color.White
-                                val trColor = if (activeHandle == CropHandle.TOP_RIGHT) MonkOrangePrimary else Color.White
-                                val blColor = if (activeHandle == CropHandle.BOTTOM_LEFT) MonkOrangePrimary else Color.White
-                                val brColor = if (activeHandle == CropHandle.BOTTOM_RIGHT) MonkOrangePrimary else Color.White
-                                drawLine(tlColor, Offset(l, t), Offset(l + cornerLen, t), cs)
-                                drawLine(tlColor, Offset(l, t), Offset(l, t + cornerLen), cs)
-                                drawLine(trColor, Offset(r, t), Offset(r - cornerLen, t), cs)
-                                drawLine(trColor, Offset(r, t), Offset(r, t + cornerLen), cs)
-                                drawLine(blColor, Offset(l, b), Offset(l + cornerLen, b), cs)
-                                drawLine(blColor, Offset(l, b), Offset(l, b - cornerLen), cs)
-                                drawLine(brColor, Offset(r, b), Offset(r - cornerLen, b), cs)
-                                drawLine(brColor, Offset(r, b), Offset(r, b - cornerLen), cs)
+                                // Unified Adobe Scan-style circular corner handles (matches CameraScannerScreen)
+                                val outerR = 9.5.dp.toPx()
+                                val innerR = 6.dp.toPx()
+                                listOf(
+                                    CropHandle.TOP_LEFT to Offset(l, t),
+                                    CropHandle.TOP_RIGHT to Offset(r, t),
+                                    CropHandle.BOTTOM_LEFT to Offset(l, b),
+                                    CropHandle.BOTTOM_RIGHT to Offset(r, b)
+                                ).forEach { (handle, center) ->
+                                    val active = activeHandle == handle
+                                    drawCircle(
+                                        color = if (active) com.example.ui.theme.MonkOrangeVibrant else Color.White,
+                                        radius = if (active) outerR + 2f else outerR,
+                                        center = center
+                                    )
+                                    drawCircle(
+                                        color = MonkOrangePrimary,
+                                        radius = if (active) innerR + 1.5f else innerR,
+                                        center = center
+                                    )
+                                }
                             }
                         } else if (loadingPreview) {
                             CircularProgressIndicator(color = MonkOrangePrimary, modifier = Modifier.size(28.dp))

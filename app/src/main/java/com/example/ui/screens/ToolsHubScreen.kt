@@ -24,10 +24,12 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -111,8 +113,24 @@ fun ToolsHubScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Tools Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                    val engineNote = if (PdfMonkCoreBridge.isNativeRustAvailable) "Rust Native" else "Offline"
-                    MonkTagBadge(text = "${filteredTools.size} · $engineNote", accent = SuccessEmerald)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val engineNote = if (PdfMonkCoreBridge.isNativeRustAvailable) "Rust Native" else "Offline"
+                        MonkTagBadge(text = "${filteredTools.size} · $engineNote", accent = SuccessEmerald)
+                        androidx.compose.material3.IconButton(
+                            onClick = { viewModeIndex = if (viewModeIndex == 0) 1 else 0 },
+                            modifier = Modifier.testTag("tools_view_mode_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (viewModeIndex == 0) androidx.compose.material.icons.Icons.Rounded.ViewAgenda
+                                else androidx.compose.material.icons.Icons.Rounded.GridView,
+                                contentDescription = if (viewModeIndex == 0) "Switch to list view" else "Switch to grid view",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
 
@@ -123,16 +141,6 @@ fun ToolsHubScreen(
                     placeholder = "Search ${PdfToolType.entries.size} tools (Merge, Scan, Sign)...",
                     modifier = Modifier.fillMaxWidth(),
                     testTag = "tools_search_input"
-                )
-            }
-
-            item {
-                MonkSegmentedSwitch(
-                    options = listOf("Grid", "List"),
-                    selectedIndex = viewModeIndex,
-                    onSelect = { viewModeIndex = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    testTagPrefix = "tools_view_mode"
                 )
             }
 
