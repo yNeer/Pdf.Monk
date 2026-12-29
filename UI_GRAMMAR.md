@@ -15,9 +15,11 @@ This document is the authoritative UI grammar for **PDF Monk** (`it.applabs.pdf.
    A file may arrive through different flows (live camera, gallery import, Vault, external share sheet), **but every single editing task resolves to exactly one canonical interface**. Never ship two different sliders, two different crop handles, or two separate settings lists for the same action.
 3. **Zero Unnecessary Chrome.**  
    Separate content with **surface contrast and whitespace** before reaching for borders. Reserve shadows for floating navigation chrome and resting document paper—never for text, icons, or nested rows.
-4. **One Accent Speaks Action.**  
+4. **Thumb-First Reachability.**  
+   Primary navigation lives in a compact **4-tab frosted glass pill** paired with a **detached circular Scan FAB** on the trailing side (mirrors automatically in RTL). Keep `≥ 104.dp` bottom scroll padding so content is never occluded.
+5. **One Accent Speaks Action.**  
    **Monk Saffron (`#FF5E14`)** is the single universal "tap me / active state" signal. Ninety percent of every screen remains neutral warm alabaster or velvety espresso obsidian.
-5. **Instant, Reassuring Offline Feedback.**  
+6. **Instant, Reassuring Offline Feedback.**  
    Save the PDF first, open it immediately, and run heavy work (like OCR) quietly in the background with a calm circular indicator beside the thumbnail.
 
 ---
@@ -221,6 +223,67 @@ If a user wants to perform a task, there is **exactly one canonical interface** 
 - **Compact Phone (`< 600.dp`):** 2-column tool grid, single-column studios, full-bleed camera viewfinder.
 - **Large Phone / Foldable (`600.dp`–`679.dp`):** Studios lock gracefully to `maxWidth = 860.dp` centered with generous side air.
 - **Tablet (`≥ 680.dp`):** 3-column (4-column at `≥ 980.dp`) Tools Studio grid; Vault supports split-pane preview; bottom navigation island stays compact and centered.
+
+---
+
+## 10. Bottom Navigation Blueprint — Detached Side Scan FAB
+
+Primary screens (`Home`, `Tools`, `Vault`, `Profile`) use a **4-tab frosted glass pill** paired with a **detached circular Scan FAB** on the trailing edge (automatically mirrors in RTL layouts via `Row`).
+
+```text
+┌─────────────────────────────────────────────┐     ┌───────────┐
+│  [ Home ]  [ Tools ]  [ Vault ]  [ Profile ]│     │  (Scan)   │
+└─────────────────────────────────────────────┘     └───────────┘
+ ◄──────── 4-tab pill (60dp height) ─────────►  10dp  56dp circle
+```
+
+- **Pill Container:** `height = 60.dp`, `RoundedCornerShape(30.dp)`, `glass.navIslandSurface`, `0.7.dp` hairline border, `14.dp` soft elevation shadow.
+- **Tab Expansion:** Selected tab smoothly expands via `animateFloatAsState` weight (`1.38f` selected vs `0.87f` unselected) with icon + label; unselected tabs show crisp `20.dp` icons so labels never truncate on narrow phones.
+- **Gap:** `Arrangement.spacedBy(10.dp)` cleanly separates navigation destinations from the primary capture action.
+- **Detached Scan FAB:** `56.dp` `CircleShape`, saffron gradient (`MonkOrangeVibrant → MonkOrangePrimary`), subtle white inner rim (`1.5.dp`), `14.dp` saffron-tinted shadow, `24.dp` white icon.
+- **Scroll Clearance:** Every root scrollable screen keeps **`≥ 104.dp` bottom padding** so the last row clears the floating bar comfortably.
+
+---
+
+## 11. Multi-Theme Linking Matrix
+
+Semantic tokens allow PDF Monk's **Calm Saffron** default to map cleanly onto native platform visual languages if a user selects a theme skin in Settings:
+
+| Semantic Token | Calm Saffron *(Default)* | Samsung One UI | Apple iOS (HIG) | Android (Material 3E) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Primary Accent** | `#FF5E14` / `#FF7A33` | One UI Blue `#0381FE` | System Blue `#007AFF` | Dynamic Primary / Tonal |
+| **Card Corner Radius** | `18.dp`–`22.dp` | `26.dp` | `12.dp`–`16.dp` | `16.dp`–`28.dp` |
+| **Canvas (Light / Dark)** | `#FCFAF8` / `#0E0A08` | `#F6F6F6` / `#000000` | `#F2F2F7` / `#000000` | `surfaceContainerLowest` |
+| **Surface (Light / Dark)** | `#FFFFFF` / `#19130F` | `#FFFFFF` / `#171717` | `#FFFFFF` / `#1C1C1E` | `surfaceContainerLow` |
+| **Hairline Divider** | `#E7DCD2` / `#5E4A3E` | `#E6E6E6` / `#2E2E2E` | `#C6C6C8` / `#38383A` | `outlineVariant` |
+| **Top Header Style** | Quiet Editorial Title | Collapsible Viewing Area | Large Title → Inline Blur | Top App Bar (Medium) |
+| **Live OCR Status** | `12.dp` Saffron Spinner | One UI Circular Progress | Compact Activity Spinner | M3 Circular Progress |
+| **Icon Family** | Rounded / Monk Vectors | One UI Rounded Line | SF Symbols–style Outline | Material Symbols Rounded |
+
+---
+
+## 12. Element-Type Catalog Highlights
+
+Key canonical widget specs enforced across all studios and settings screens:
+
+| Element | Canonical Spec |
+| :--- | :--- |
+| **Primary Pill CTA** | `height = 50.dp`–`52.dp`, `CircleShape`, `MonkOrangePrimary` fill, `labelLarge` SemiBold |
+| **Toggle Switch** | Track `46.dp × 27.dp`, thumb `21.dp`, saffron active fill — one switch per setting |
+| **Quality / Value Slider** | `6.dp` rounded track, `20.dp` circular white/saffron thumb — *never used for cropping* |
+| **OCR Language Row (3-State)** | Leading language label + size → Trailing: `Download` icon → `CircularProgressIndicator` → green `Installed` check |
+| **Crop Corner Handle** | `9.5.dp` white outer ring + `6.dp` `MonkOrangePrimary` inner dot; scales on drag |
+| **Live Color Swatch** | `38.dp` `CircleShape` dot with active outer halo ring |
+| **Grouped Action Card** | `RoundedCornerShape(20.dp)`, `0.6.dp` internal hairlines, zero nested card borders |
+| **Bottom Navigation** | `60.dp` 4-tab pill + `10.dp` gap + `56.dp` detached circular Scan FAB |
+
+---
+
+## 13. Official Platform Guideline References
+
+- **Samsung One UI Design Guidelines:** https://developer.samsung.com/one-ui
+- **Apple Human Interface Guidelines (HIG):** https://developer.apple.com/design/human-interface-guidelines
+- **Android Material 3 Expressive (M3E):** https://m3.material.io
 
 ---
 

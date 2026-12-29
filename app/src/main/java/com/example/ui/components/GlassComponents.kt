@@ -503,7 +503,7 @@ fun FloatingIslandBottomBar(
 ) {
     val glass = LocalMonkGlass.current
     val haptic = LocalHapticFeedback.current
-    val hasCenter = onCenterAction != null && centerActionIcon != null && items.size == 4
+    val hasAction = onCenterAction != null && centerActionIcon != null
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -513,38 +513,44 @@ fun FloatingIslandBottomBar(
     ) {
         val barShadow = if (glass.isDark) Color.Black.copy(alpha = 0.42f) else Color(0xFF1F1611).copy(alpha = 0.10f)
         val barBorder = if (glass.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF1F1611).copy(alpha = 0.08f)
-        Box(
+        Row(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth(),
-            contentAlignment = Alignment.Center
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
+                    .height(60.dp)
                     .shadow(
                         elevation = 14.dp,
-                        shape = RoundedCornerShape(32.dp),
+                        shape = RoundedCornerShape(30.dp),
                         ambientColor = barShadow,
                         spotColor = barShadow
                     )
-                    .border(0.7.dp, barBorder, RoundedCornerShape(32.dp)),
-                shape = RoundedCornerShape(32.dp),
+                    .border(0.7.dp, barBorder, RoundedCornerShape(30.dp)),
+                shape = RoundedCornerShape(30.dp),
                 color = glass.navIslandSurface
             ) {
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                        .fillMaxSize()
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val leftItems = if (hasCenter) items.take(2) else items
-                    val rightItems = if (hasCenter) items.drop(2) else emptyList()
-
-                    @Composable
-                    fun RowScope.RenderTab(item: NavIslandItem) {
+                    items.forEach { item ->
                         val isSelected = item.id == selectedId
+                        val tabWeight by animateFloatAsState(
+                            targetValue = if (isSelected) 1.38f else 0.87f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "nav_weight"
+                        )
                         val pillColor by animateColorAsState(
                             targetValue = when {
                                 isSelected && glass.isDark -> MonkOrangeVibrant.copy(alpha = 0.22f)
@@ -570,8 +576,8 @@ fun FloatingIslandBottomBar(
 
                         Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
+                                .weight(tabWeight)
+                                .fillMaxHeight()
                                 .graphicsLayer {
                                     scaleX = bounceScale
                                     scaleY = bounceScale
@@ -596,10 +602,15 @@ fun FloatingIslandBottomBar(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(if (hasCenter) 4.dp else 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 modifier = Modifier
-                                    .animateContentSize(animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow))
-                                    .padding(horizontal = if (hasCenter) 6.dp else 10.dp)
+                                    .animateContentSize(
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    )
+                                    .padding(horizontal = 8.dp)
                             ) {
                                 Icon(
                                     imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
@@ -614,7 +625,7 @@ fun FloatingIslandBottomBar(
                                 ) {
                                     Text(
                                         text = item.label,
-                                        style = if (hasCenter) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = contentColor,
                                         maxLines = 1,
@@ -624,30 +635,26 @@ fun FloatingIslandBottomBar(
                             }
                         }
                     }
-
-                    leftItems.forEach { RenderTab(it) }
-                    if (hasCenter) {
-                        Spacer(modifier = Modifier.width(66.dp))
-                    }
-                    rightItems.forEach { RenderTab(it) }
                 }
             }
 
-            if (hasCenter && centerActionIcon != null && onCenterAction != null) {
-                val centerInteraction = remember { MutableInteractionSource() }
-                val centerPressed by centerInteraction.collectIsPressedAsState()
-                val centerScale by animateFloatAsState(
-                    targetValue = if (centerPressed) 0.90f else 1f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-                    label = "center_scan_scale"
+            if (hasAction && centerActionIcon != null && onCenterAction != null) {
+                val actionInteraction = remember { MutableInteractionSource() }
+                val actionPressed by actionInteraction.collectIsPressedAsState()
+                val actionScale by animateFloatAsState(
+                    targetValue = if (actionPressed) 0.90f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "side_scan_scale"
                 )
                 Box(
                     modifier = Modifier
-                        .size(62.dp)
+                        .size(56.dp)
                         .graphicsLayer {
-                            translationY = -10.dp.toPx()
-                            scaleX = centerScale
-                            scaleY = centerScale
+                            scaleX = actionScale
+                            scaleY = actionScale
                         }
                         .shadow(
                             elevation = 14.dp,
@@ -661,10 +668,14 @@ fun FloatingIslandBottomBar(
                                 listOf(MonkOrangeVibrant, MonkOrangePrimary)
                             )
                         )
-                        .border(2.5.dp, if (glass.isDark) Color(0xFF1A1614) else Color.White, CircleShape)
+                        .border(
+                            1.5.dp,
+                            if (glass.isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.85f),
+                            CircleShape
+                        )
                         .testTag("nav_center_scan")
                         .clickable(
-                            interactionSource = centerInteraction,
+                            interactionSource = actionInteraction,
                             indication = androidx.compose.material3.ripple(color = Color.White),
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -673,17 +684,12 @@ fun FloatingIslandBottomBar(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = centerActionIcon,
-                            contentDescription = centerActionLabel,
-                            tint = Color.White,
-                            modifier = Modifier.size(25.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = centerActionIcon,
+                        contentDescription = centerActionLabel,
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             }
         }
