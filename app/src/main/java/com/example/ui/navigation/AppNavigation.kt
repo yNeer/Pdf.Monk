@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
@@ -262,7 +263,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
     val navItems = remember {
         listOf(
             NavIslandItem("home", "Home", MonkUiIcons.TempleHome, MonkUiIcons.TempleHome),
-            NavIslandItem("tools", "Tools", MonkUiIcons.LotusTools, MonkUiIcons.LotusTools),
+            NavIslandItem("tools", "Tools", Icons.Rounded.GridView, Icons.Rounded.GridView),
             NavIslandItem("vault", "Files", MonkUiIcons.ScrollVault, MonkUiIcons.ScrollVault),
             NavIslandItem("packs", "Profile", Icons.Rounded.Person, Icons.Rounded.Person)
         )
@@ -352,7 +353,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                     NavigationDrawerItem(
                         label = { Text("Tools", fontWeight = FontWeight.Medium) },
                         selected = currentTabId == "tools",
-                        icon = { Icon(MonkUiIcons.LotusTools, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                        icon = { Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(20.dp)) },
                         colors = drawerItemColors,
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab("tools") }
                     )
