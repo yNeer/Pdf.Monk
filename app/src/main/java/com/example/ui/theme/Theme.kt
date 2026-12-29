@@ -129,12 +129,12 @@ fun PdfMonkTheme(
     val colorScheme = if (isDark) DarkColors else LightColors
     val glassPalette = if (isDark) {
         MonkGlassPalette(
-            glassSurface = Color(0xFF221A15).copy(alpha = 0.88f),
-            glassSurfaceElevated = Color(0xFF2E231D).copy(alpha = 0.94f),
-            glassBorder = Color(0xFFFFC29E).copy(alpha = 0.20f),
-            glassHighlight = Color(0xFFFF9655).copy(alpha = 0.14f),
-            warmGlow = MonkOrangePrimary.copy(alpha = 0.18f),
-            navIslandSurface = Color(0xFF1E1612).copy(alpha = 0.96f),
+            glassSurface = Color(0xFF1E1712).copy(alpha = 0.90f),
+            glassSurfaceElevated = Color(0xFF271E18).copy(alpha = 0.96f),
+            glassBorder = Color(0xFFFFC9A8).copy(alpha = 0.16f),
+            glassHighlight = Color(0xFFFF9655).copy(alpha = 0.12f),
+            warmGlow = MonkOrangePrimary.copy(alpha = 0.16f),
+            navIslandSurface = Color(0xFF1A130F).copy(alpha = 0.96f),
             successText = SuccessEmeraldDark,
             warningText = WarningAmberDark,
             errorText = ErrorCrimsonDark,
@@ -143,12 +143,12 @@ fun PdfMonkTheme(
         )
     } else {
         MonkGlassPalette(
-            glassSurface = Color.White.copy(alpha = 0.88f),
-            glassSurfaceElevated = Color.White.copy(alpha = 0.97f),
-            glassBorder = Color(0xFFEBD7C9).copy(alpha = 0.58f),
-            glassHighlight = Color(0xFFFFEDE2).copy(alpha = 0.50f),
-            warmGlow = MonkOrangePrimary.copy(alpha = 0.10f),
-            navIslandSurface = Color(0xFFFFFFFF).copy(alpha = 0.96f),
+            glassSurface = Color.White.copy(alpha = 0.92f),
+            glassSurfaceElevated = Color.White.copy(alpha = 0.98f),
+            glassBorder = Color(0xFFE7D8CC).copy(alpha = 0.62f),
+            glassHighlight = Color(0xFFFFEFE6).copy(alpha = 0.45f),
+            warmGlow = MonkOrangePrimary.copy(alpha = 0.08f),
+            navIslandSurface = Color(0xFFFFFFFF).copy(alpha = 0.97f),
             successText = SuccessEmerald,
             warningText = WarningAmber,
             errorText = ErrorCrimson,

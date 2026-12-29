@@ -349,9 +349,11 @@ fun PdfReaderScreen(
     val pageTextRuns = remember(activeDoc.id, renderRevision) { mutableStateMapOf<Int, List<NormalizedTextRun>>() }
     var selectedTextRun by remember { mutableStateOf<Pair<Int, NormalizedTextRun>?>(null) }
     var selectedTextRange by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
+    var isDraggingSelectionHandle by remember { mutableStateOf(false) }
     fun clearTextSelection() {
         selectedTextRun = null
         selectedTextRange = null
+        isDraggingSelectionHandle = false
     }
     fun updateTextSelectionRange(pageIdx: Int, startIdx: Int, endIdx: Int) {
         val runs = pageTextRuns[pageIdx].orEmpty()
@@ -831,7 +833,7 @@ fun PdfReaderScreen(
             }
 
             else -> {
-                val canScrollAndZoom = !doodleMode || doodleTool == DriveDoodleTool.PAN
+                val canScrollAndZoom = (!doodleMode || doodleTool == DriveDoodleTool.PAN) && !isDraggingSelectionHandle
                 val topReserve = when {
                     searchActive -> 124.dp
                     showChrome || doodleMode || fillSignMode -> 104.dp
@@ -1069,6 +1071,7 @@ fun PdfReaderScreen(
                                             }
                                         }
                                     } else null,
+                                    onSelectionDragActiveChange = { isDraggingSelectionHandle = it },
                                     modifier = Modifier.fillMaxSize()
                                 )
 

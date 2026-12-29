@@ -97,7 +97,10 @@ fun StudioElementInspector(
     onEditTableRequest: (StudioElement.TableElement) -> Unit = {},
     onBringToFront: () -> Unit,
     onDuplicate: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    hasCopiedImage: Boolean = false,
+    onCopyImage: ((StudioElement.ImageElement) -> Unit)? = null,
+    onPasteImage: (() -> Unit)? = null
 ) {
     val glass = LocalMonkGlass.current
 
@@ -346,6 +349,32 @@ fun StudioElementInspector(
                             checked = element.framedBorder,
                             onCheckedChange = { onUpdate(element.copy(framedBorder = it)) }
                         )
+                    }
+                    if (onCopyImage != null || onPasteImage != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (onCopyImage != null) {
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = { onCopyImage(element) },
+                                    modifier = Modifier.weight(1f).testTag("studio_copy_image")
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Copy Image")
+                                }
+                            }
+                            if (onPasteImage != null) {
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = onPasteImage,
+                                    enabled = hasCopiedImage,
+                                    modifier = Modifier.weight(1f).testTag("studio_paste_image")
+                                ) {
+                                    Text("Paste Image")
+                                }
+                            }
+                        }
                     }
                 }
 

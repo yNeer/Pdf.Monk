@@ -227,6 +227,7 @@ fun PageAnnotationsOverlay(
     onLongPressSelectText: ((normX: Float, normY: Float) -> Unit)? = null,
     selectedRange: IntRange? = null,
     onUpdateSelectedRange: ((startIdx: Int, endIdx: Int) -> Unit)? = null,
+    onSelectionDragActiveChange: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -301,23 +302,28 @@ fun PageAnnotationsOverlay(
                                     findHitTextRunIndex(textRuns, nx, ny)
                                 } else null
                                 var lastTargetIdx = anchorIdx
-                                do {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
-                                    if (change != null && change.pressed) {
-                                        if (anchorIdx != null && onUpdateSelectedRange != null) {
-                                            val curX = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                            val curY = (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                            val targetIdx = findNearestTextRunIndex(textRuns, curX, curY)
-                                            if (targetIdx != null && targetIdx != lastTargetIdx) {
-                                                lastTargetIdx = targetIdx
-                                                onUpdateSelectedRange(minOf(anchorIdx, targetIdx), maxOf(anchorIdx, targetIdx))
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectionDragActiveChange?.invoke(true)
+                                try {
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                                        if (change != null && change.pressed) {
+                                            if (anchorIdx != null && onUpdateSelectedRange != null) {
+                                                val curX = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                                val curY = (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                                val targetIdx = findNearestTextRunIndex(textRuns, curX, curY)
+                                                if (targetIdx != null && targetIdx != lastTargetIdx) {
+                                                    lastTargetIdx = targetIdx
+                                                    onUpdateSelectedRange(minOf(anchorIdx, targetIdx), maxOf(anchorIdx, targetIdx))
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
                                             }
+                                            change.consume()
                                         }
-                                        change.consume()
-                                    }
-                                } while (event.changes.any { it.pressed })
+                                    } while (event.changes.any { it.pressed })
+                                } finally {
+                                    onSelectionDragActiveChange?.invoke(false)
+                                }
                             }
                         }
                     }
@@ -405,22 +411,29 @@ fun PageAnnotationsOverlay(
             val halfHit = (hitBoxPx / 2f).roundToInt()
 
             // Start handle (bottom-left of first selected word)
+            val currentRange by androidx.compose.runtime.rememberUpdatedState(validRange)
+            val currentOnDragActive by androidx.compose.runtime.rememberUpdatedState(onSelectionDragActiveChange)
             val startX = (startRun.left * wPx - handleRadiusPx * 0.6f).roundToInt() - halfHit
             val startY = (startRun.bottom * hPx + handleRadiusPx * 0.7f).roundToInt() - halfHit
             Box(
                 modifier = Modifier
                     .offset { IntOffset(startX, startY) }
                     .size(44.dp)
-                    .pointerInput(pageIndex, textRuns, validRange.last) {
-                        var dragX = startRun.left * wPx
-                        var dragY = (startRun.top + startRun.bottom) * 0.5f * hPx
-                        var lastStart = validRange.first
+                    .pointerInput(pageIndex, textRuns) {
+                        var dragX = 0f
+                        var dragY = 0f
+                        var lastStart = -1
                         detectDragGestures(
                             onDragStart = {
-                                dragX = startRun.left * wPx
-                                dragY = (startRun.top + startRun.bottom) * 0.5f * hPx
-                                lastStart = validRange.first
+                                val r = currentRange
+                                val sRun = textRuns[r.first]
+                                dragX = sRun.left * wPx
+                                dragY = (sRun.top + sRun.bottom) * 0.5f * hPx
+                                lastStart = r.first
+                                currentOnDragActive?.invoke(true)
                             },
+                            onDragEnd = { currentOnDragActive?.invoke(false) },
+                            onDragCancel = { currentOnDragActive?.invoke(false) },
                             onDrag = { change, dragAmount ->
                                 change.consume()
                                 dragX += dragAmount.x
@@ -430,7 +443,8 @@ fun PageAnnotationsOverlay(
                                 val target = findNearestTextRunIndex(textRuns, nx, ny)
                                 if (target != null && target != lastStart) {
                                     lastStart = target
-                                    onUpdateSelectedRange(minOf(target, validRange.last), maxOf(target, validRange.last))
+                                    val anchor = currentRange.last
+                                    onUpdateSelectedRange(minOf(target, anchor), maxOf(target, anchor))
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             }
@@ -456,16 +470,21 @@ fun PageAnnotationsOverlay(
                 modifier = Modifier
                     .offset { IntOffset(endX, endY) }
                     .size(44.dp)
-                    .pointerInput(pageIndex, textRuns, validRange.first) {
-                        var dragX = endRun.right * wPx
-                        var dragY = (endRun.top + endRun.bottom) * 0.5f * hPx
-                        var lastEnd = validRange.last
+                    .pointerInput(pageIndex, textRuns) {
+                        var dragX = 0f
+                        var dragY = 0f
+                        var lastEnd = -1
                         detectDragGestures(
                             onDragStart = {
-                                dragX = endRun.right * wPx
-                                dragY = (endRun.top + endRun.bottom) * 0.5f * hPx
-                                lastEnd = validRange.last
+                                val r = currentRange
+                                val eRun = textRuns[r.last]
+                                dragX = eRun.right * wPx
+                                dragY = (eRun.top + eRun.bottom) * 0.5f * hPx
+                                lastEnd = r.last
+                                currentOnDragActive?.invoke(true)
                             },
+                            onDragEnd = { currentOnDragActive?.invoke(false) },
+                            onDragCancel = { currentOnDragActive?.invoke(false) },
                             onDrag = { change, dragAmount ->
                                 change.consume()
                                 dragX += dragAmount.x
@@ -475,7 +494,8 @@ fun PageAnnotationsOverlay(
                                 val target = findNearestTextRunIndex(textRuns, nx, ny)
                                 if (target != null && target != lastEnd) {
                                     lastEnd = target
-                                    onUpdateSelectedRange(minOf(validRange.first, target), maxOf(validRange.first, target))
+                                    val anchor = currentRange.first
+                                    onUpdateSelectedRange(minOf(anchor, target), maxOf(anchor, target))
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             }

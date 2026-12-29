@@ -138,6 +138,7 @@ fun DocumentStudioScreen(
     var editingTextElement by remember { mutableStateOf<StudioElement.TextElement?>(null) }
     var editingTableElement by remember { mutableStateOf<StudioElement.TableElement?>(null) }
     var signatureDialogOpen by remember { mutableStateOf(false) }
+    var copiedImageElement by remember { mutableStateOf<StudioElement.ImageElement?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.resetToolFeedback()
@@ -253,12 +254,12 @@ fun DocumentStudioScreen(
                         .widthIn(max = 920.dp)
                         .fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = 14.dp,
-                        end = 14.dp,
-                        top = innerPadding.calculateTopPadding() + 8.dp,
-                        bottom = innerPadding.calculateBottomPadding() + 36.dp
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = innerPadding.calculateTopPadding() + 14.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 48.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                 // 1. Starter Templates & Paper Presets
                 item {
@@ -596,6 +597,28 @@ fun DocumentStudioScreen(
                                     modifier = Modifier.weight(1f),
                                     testTag = "studio_add_divider"
                                 )
+                                if (copiedImageElement != null) {
+                                    MonkQuickActionTile(
+                                        icon = Icons.Rounded.AddPhotoAlternate,
+                                        label = "Paste",
+                                        accent = MonkOrangePrimary,
+                                        onClick = {
+                                            copiedImageElement?.let { img ->
+                                                val copyId = allocateId()
+                                                elements.add(
+                                                    img.copy(
+                                                        id = copyId,
+                                                        xFraction = (img.xFraction + 0.04f).coerceAtMost(0.8f),
+                                                        yFraction = (img.yFraction + 0.04f).coerceAtMost(0.85f)
+                                                    )
+                                                )
+                                                selectedElementId = copyId
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        testTag = "studio_paste_image_dock"
+                                    )
+                                }
                             }
                         }
                     }
@@ -646,6 +669,23 @@ fun DocumentStudioScreen(
                                 onDelete = {
                                     elements.removeAll { it.id == el.id }
                                     selectedElementId = elements.lastOrNull()?.id
+                                },
+                                hasCopiedImage = copiedImageElement != null,
+                                onCopyImage = { img ->
+                                    copiedImageElement = img
+                                },
+                                onPasteImage = {
+                                    copiedImageElement?.let { img ->
+                                        val copyId = allocateId()
+                                        elements.add(
+                                            img.copy(
+                                                id = copyId,
+                                                xFraction = (img.xFraction + 0.04f).coerceAtMost(0.8f),
+                                                yFraction = (img.yFraction + 0.04f).coerceAtMost(0.85f)
+                                            )
+                                        )
+                                        selectedElementId = copyId
+                                    }
                                 }
                             )
                         }

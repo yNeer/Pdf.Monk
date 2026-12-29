@@ -446,12 +446,12 @@ fun OpenSourceCreditsScreen(
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.navigationBars),
                     contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = innerPadding.calculateTopPadding() + 14.dp,
-                        bottom = innerPadding.calculateBottomPadding() + 40.dp
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = innerPadding.calculateTopPadding() + 18.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 48.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     item {
                         GlassBentoCard(elevated = true, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {

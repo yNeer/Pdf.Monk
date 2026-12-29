@@ -365,12 +365,12 @@ fun ToolStudioScreen(
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 10.dp,
-                                bottom = innerPadding.calculateBottomPadding() + 28.dp
+                                start = 20.dp,
+                                end = 20.dp,
+                                top = 14.dp,
+                                bottom = innerPadding.calculateBottomPadding() + 40.dp
                             ),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
                             if (showingResultPage) {
                                 if (hasResult) {

@@ -7,9 +7,15 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
+enum class UserPresetScope(val label: String) {
+    PERSONAL("Personal"),
+    ORGANIZATION("Organization")
+}
+
 enum class UserPresetCategory(val label: String) {
-    SIGNER("Signer"),
-    HEADER("Header / Footer"),
+    SIGNER("Signature"),
+    HEADER("Header"),
+    FOOTER("Footer"),
     WATERMARK("Watermark"),
     ADDRESS("Address"),
     CUSTOM("Custom")
@@ -19,8 +25,16 @@ data class UserPreset(
     val id: String = UUID.randomUUID().toString(),
     val label: String,
     val value: String,
-    val category: UserPresetCategory = UserPresetCategory.CUSTOM
-)
+    val category: UserPresetCategory = UserPresetCategory.CUSTOM,
+    val scope: UserPresetScope = UserPresetScope.PERSONAL,
+    val ownerName: String = ""
+) {
+    val groupTitle: String
+        get() {
+            val cleanOwner = ownerName.trim()
+            return if (cleanOwner.isNotEmpty()) "${scope.label} + $cleanOwner" else scope.label
+        }
+}
 
 data class UserProfileData(
     val displayName: String = "",
@@ -59,12 +73,17 @@ class UserProfileStore(private val file: File) {
                     val catName = obj.optString("category", UserPresetCategory.CUSTOM.name)
                     val category = runCatching { UserPresetCategory.valueOf(catName) }
                         .getOrDefault(UserPresetCategory.CUSTOM)
+                    val scopeName = obj.optString("scope", UserPresetScope.PERSONAL.name)
+                    val scope = runCatching { UserPresetScope.valueOf(scopeName) }
+                        .getOrDefault(UserPresetScope.PERSONAL)
                     add(
                         UserPreset(
                             id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
                             label = label,
                             value = value,
-                            category = category
+                            category = category,
+                            scope = scope,
+                            ownerName = obj.optString("ownerName").trim()
                         )
                     )
                 }
@@ -89,6 +108,8 @@ class UserProfileStore(private val file: File) {
                     put("label", preset.label.trim())
                     put("value", preset.value.trim())
                     put("category", preset.category.name)
+                    put("scope", preset.scope.name)
+                    put("ownerName", preset.ownerName.trim())
                 }
             )
         }

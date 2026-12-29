@@ -95,6 +95,7 @@ import com.example.data.local.PagePreset
 import com.example.data.local.UserPreferences
 import com.example.data.local.UserPreset
 import com.example.data.local.UserPresetCategory
+import com.example.data.local.UserPresetScope
 import com.example.data.local.UserProfileData
 import com.example.data.local.UserProfileStore
 import com.example.data.storage.MonkExternalStorageManager
@@ -178,6 +179,7 @@ fun ProfileSettingsScreen(
     var editingPreset by remember { mutableStateOf<UserPreset?>(null) }
     var presetSheetOpen by remember { mutableStateOf(false) }
     var selectedPresetCategory by remember { mutableStateOf<UserPresetCategory?>(null) }
+    var selectedPresetScope by remember { mutableStateOf<UserPresetScope?>(null) }
     var qualitySlider by remember(prefs.compressionQuality) {
         mutableFloatStateOf(prefs.compressionQuality.toFloat())
     }
@@ -487,19 +489,45 @@ fun ProfileSettingsScreen(
                 }
 
                 SettingsSubPage.PRESETS -> {
-                    val filtered = if (selectedPresetCategory == null) profile.presets
-                    else profile.presets.filter { it.category == selectedPresetCategory }
+                    val scoped = if (selectedPresetScope == null) profile.presets
+                    else profile.presets.filter { it.scope == selectedPresetScope }
+                    val filtered = if (selectedPresetCategory == null) scoped
+                    else scoped.filter { it.category == selectedPresetCategory }
+                    val grouped = filtered.groupBy { preset ->
+                        val cleanOwner = preset.ownerName.trim()
+                        if (cleanOwner.isNotEmpty()) "${preset.scope.label} + $cleanOwner"
+                        else preset.scope.label
+                    }
+                    val scopeOptions = listOf("All", "Personal", "Organization")
+                    val scopeIndex = when (selectedPresetScope) {
+                        null -> 0
+                        UserPresetScope.PERSONAL -> 1
+                        UserPresetScope.ORGANIZATION -> 2
+                    }
 
                     LazyColumn(
                         modifier = Modifier.widthIn(max = 860.dp).fillMaxSize(),
                         contentPadding = listPadding,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         item {
                             SettingsSubPageHeader(
                                 title = "My Presets",
-                                subtitle = "Tap any preset to edit, or copy straight into a PDF.",
+                                subtitle = "Multiple signatures, headers, footers & watermarks organized by Personal or Organization.",
                                 onBack = { currentPage = SettingsSubPage.MAIN }
+                            )
+                        }
+                        item {
+                            MonkSegmentedSwitch(
+                                options = scopeOptions,
+                                selectedIndex = scopeIndex,
+                                onSelect = { idx ->
+                                    selectedPresetScope = when (idx) {
+                                        1 -> UserPresetScope.PERSONAL
+                                        2 -> UserPresetScope.ORGANIZATION
+                                        else -> null
+                                    }
+                                }
                             )
                         }
                         item {
@@ -508,13 +536,14 @@ fun ProfileSettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 MonkPillChip(
-                                    label = "All (${profile.presets.size})",
+                                    label = "All (${scoped.size})",
                                     selected = selectedPresetCategory == null,
                                     onClick = { selectedPresetCategory = null }
                                 )
                                 UserPresetCategory.entries.forEach { cat ->
+                                    val count = scoped.count { it.category == cat }
                                     MonkPillChip(
-                                        label = cat.label,
+                                        label = if (count > 0) "${cat.label} ($count)" else cat.label,
                                         selected = selectedPresetCategory == cat,
                                         onClick = { selectedPresetCategory = cat }
                                     )
@@ -534,60 +563,75 @@ fun ProfileSettingsScreen(
                                 Text("Add New Preset")
                             }
                         }
-                        item {
-                            GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                                if (filtered.isEmpty()) {
+                        if (grouped.isEmpty()) {
+                            item {
+                                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                                     Column(
-                                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(28.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(Icons.Rounded.Badge, contentDescription = null, tint = MonkOrangePrimary, modifier = Modifier.size(30.dp))
                                         Text("No presets yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                         Text(
-                                            "Save your name, office header, watermark text, or address locally.",
+                                            "Save multiple signatures, headers, footers, or watermarks under Personal + Name or Organization + Name.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                } else {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        filtered.forEachIndexed { idx, preset ->
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable {
-                                                        editingPreset = preset
-                                                        presetSheetOpen = true
+                                }
+                            }
+                        } else {
+                            grouped.entries.forEach { (groupHeader, groupItems) ->
+                                item(key = "preset_group_$groupHeader") {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        SettingsSectionLabel("${groupHeader.uppercase()} (${groupItems.size})")
+                                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                groupItems.forEachIndexed { idx, preset ->
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable {
+                                                                editingPreset = preset
+                                                                presetSheetOpen = true
+                                                            }
+                                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                Text(preset.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                                MonkTagBadge(
+                                                                    text = preset.category.label.uppercase(),
+                                                                    accent = if (preset.scope == UserPresetScope.ORGANIZATION) InfoCobalt else MonkOrangePrimary
+                                                                )
+                                                            }
+                                                            Text(preset.value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                        }
+                                                        IconButton(onClick = {
+                                                            clipboard.setText(AnnotatedString(preset.value))
+                                                            onNotify("Copied \"${preset.label}\"")
+                                                        }) {
+                                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy preset", modifier = Modifier.size(18.dp))
+                                                        }
+                                                        IconButton(onClick = {
+                                                            val updated = profile.copy(presets = profile.presets.filterNot { it.id == preset.id })
+                                                            profile = updated
+                                                            scope.launch { profileStore.save(updated) }
+                                                            onNotify("Deleted preset \"${preset.label}\"")
+                                                        }) {
+                                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete preset", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                                        }
                                                     }
-                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        Text(preset.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                        MonkTagBadge(text = preset.category.label.uppercase(), accent = InfoCobalt)
+                                                    if (idx < groupItems.lastIndex) {
+                                                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = glass.glassBorder)
                                                     }
-                                                    Text(preset.value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                 }
-                                                IconButton(onClick = {
-                                                    clipboard.setText(AnnotatedString(preset.value))
-                                                    onNotify("Copied \"${preset.label}\"")
-                                                }) {
-                                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy preset", modifier = Modifier.size(18.dp))
-                                                }
-                                                IconButton(onClick = {
-                                                    val updated = profile.copy(presets = profile.presets.filterNot { it.id == preset.id })
-                                                    profile = updated
-                                                    scope.launch { profileStore.save(updated) }
-                                                    onNotify("Deleted preset \"${preset.label}\"")
-                                                }) {
-                                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete preset", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
-                                                }
-                                            }
-                                            if (idx < filtered.lastIndex) {
-                                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = glass.glassBorder)
                                             }
                                         }
                                     }
@@ -772,6 +816,8 @@ fun ProfileSettingsScreen(
     if (presetSheetOpen) {
         EditPresetSheet(
             initial = editingPreset,
+            defaultPersonalName = profile.displayName,
+            defaultOrgName = profile.organization,
             onSave = { saved ->
                 val list = profile.presets.toMutableList()
                 val idx = list.indexOfFirst { it.id == saved.id }
@@ -907,13 +953,23 @@ private fun EditProfileSheet(
 @Composable
 private fun EditPresetSheet(
     initial: UserPreset?,
+    defaultPersonalName: String,
+    defaultOrgName: String,
     onSave: (UserPreset) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var label by remember { mutableStateOf(initial?.label.orEmpty()) }
-    var value by remember { mutableStateOf(initial?.value.orEmpty()) }
-    var category by remember { mutableStateOf(initial?.category ?: UserPresetCategory.CUSTOM) }
+    var label by remember(initial?.id) { mutableStateOf(initial?.label.orEmpty()) }
+    var value by remember(initial?.id) { mutableStateOf(initial?.value.orEmpty()) }
+    var category by remember(initial?.id) { mutableStateOf(initial?.category ?: UserPresetCategory.CUSTOM) }
+    var scope by remember(initial?.id) { mutableStateOf(initial?.scope ?: UserPresetScope.PERSONAL) }
+    var ownerName by remember(initial?.id) {
+        mutableStateOf(
+            initial?.ownerName.orEmpty().ifBlank {
+                if (scope == UserPresetScope.ORGANIZATION) defaultOrgName else defaultPersonalName
+            }
+        )
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -921,6 +977,32 @@ private fun EditPresetSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(if (initial == null) "New Preset" else "Edit Preset", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            MonkSegmentedSwitch(
+                options = listOf("Personal", "Organization"),
+                selectedIndex = if (scope == UserPresetScope.ORGANIZATION) 1 else 0,
+                onSelect = { idx ->
+                    val nextScope = if (idx == 1) UserPresetScope.ORGANIZATION else UserPresetScope.PERSONAL
+                    if (nextScope != scope) {
+                        val prevDefault = if (scope == UserPresetScope.ORGANIZATION) defaultOrgName else defaultPersonalName
+                        scope = nextScope
+                        if (ownerName.isBlank() || ownerName == prevDefault) {
+                            ownerName = if (nextScope == UserPresetScope.ORGANIZATION) defaultOrgName else defaultPersonalName
+                        }
+                    }
+                }
+            )
+            OutlinedTextField(
+                value = ownerName,
+                onValueChange = { ownerName = it },
+                label = {
+                    Text(
+                        if (scope == UserPresetScope.ORGANIZATION) "Organization Name"
+                        else "Personal Name"
+                    )
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -938,7 +1020,9 @@ private fun EditPresetSheet(
                             id = initial?.id ?: UUID.randomUUID().toString(),
                             label = label.trim(),
                             value = value.trim(),
-                            category = category
+                            category = category,
+                            scope = scope,
+                            ownerName = ownerName.trim()
                         )
                     )
                 },

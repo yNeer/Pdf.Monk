@@ -307,8 +307,7 @@ def handle_help(chat_id: int, msg_id: int | None) -> None:
         "• <code>/tools</code> — Full list of all 30 offline PDF tools\n"
         "• <code>/about</code> — Mission, creator &amp; open-source overview\n"
         "• <code>/privacy</code> — Offline privacy &amp; zero-tracking promise\n"
-        "• <code>/source</code> — GitHub repository, releases &amp; issues\n\n"
-        "<i>In groups: add @Pdfmonkbot as Admin (or disable Privacy Mode in @BotFather) so it can read replied screenshots and videos.</i>",
+        "• <code>/source</code> — GitHub repository, releases &amp; issues",
         home_keyboard(),
     )
 
@@ -641,7 +640,17 @@ def handle_callback(cb: dict[str, Any]) -> None:
     if not chat_id:
         return
 
-    if data == "cmd_latest":
+    if data == "cmd_start":
+        handle_start(chat_id, None, sender)
+    elif data == "cmd_help":
+        handle_help(chat_id, None)
+    elif data == "cmd_about":
+        handle_about(chat_id, None)
+    elif data == "cmd_privacy":
+        handle_privacy(chat_id, None)
+    elif data == "cmd_source":
+        handle_source(chat_id, None)
+    elif data == "cmd_latest":
         handle_latest(chat_id, None)
     elif data == "cmd_versions":
         handle_versions(chat_id, None)
@@ -745,7 +754,7 @@ def process_update(update: dict[str, Any]) -> None:
                             {"text": "Report Bug", "callback_data": "cmd_bug_prompt"},
                             {"text": "Suggest Feature", "callback_data": "cmd_suggest_prompt"},
                         ],
-                        [{"text": "Full Menu (/start)", "callback_data": "cmd_info"}],
+                        [{"text": "Full Menu (/start)", "callback_data": "cmd_start"}],
                     ]
                 },
             )

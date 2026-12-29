@@ -414,26 +414,41 @@ jobs:
             fi
           fi
 
-          # Upload the recommended arm64-v8a APK directly if within Telegram's 50 MB limit
-          ARM64_PATH="release-assets/${ARM64_NAME}"
+          # Upload both arm64-v8a and universal APKs directly if within Telegram's 50 MB limit
           MAX_TG_BYTES=52428800
-          if [ -f "$ARM64_PATH" ]; then
-            FILE_SIZE=$(wc -c < "$ARM64_PATH")
-            if [ "$FILE_SIZE" -le "$MAX_TG_BYTES" ]; then
-              APK_CAPTION=$(printf '%s\n%s' \
-                "<b>PDF Monk v${VER}</b> — <code>arm64-v8a</code> APK" \
-                "Recommended for modern Android phones · Offline-first")
-              RESP=$(curl -sS --retry 3 --retry-delay 2 --retry-all-errors --max-time 120 -X POST \
-                "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
-                --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
-                -F "document=@${ARM64_PATH}" \
-                --form-string "caption=${APK_CAPTION}" \
-                --form-string "parse_mode=HTML" || echo '{"ok":false,"description":"curl_failed"}')
-              OK=$(echo "$RESP" | jq -r '.ok // false')
-              if [ "$OK" = "true" ]; then
-                echo "Telegram sendDocument succeeded for ${ARM64_NAME}"
-              else
-                echo "::warning::Telegram sendDocument failed: $(echo "$RESP" | jq -c '{error_code, description}')"
-              fi
+          upload_tg_apk() {
+            local APK_PATH="$1"
+            local APK_LABEL="$2"
+            local APK_NOTE="$3"
+            local APK_FILE="$(basename "$APK_PATH")"
+            if [ ! -f "$APK_PATH" ]; then
+              echo "Skipping missing APK: ${APK_PATH}"
+              return
             fi
-          fi
+            local FILE_SIZE
+            FILE_SIZE=$(wc -c < "$APK_PATH")
+            if [ "$FILE_SIZE" -gt "$MAX_TG_BYTES" ]; then
+              echo "::notice::Skipping Telegram upload for ${APK_FILE} (${FILE_SIZE} bytes > 50 MB limit)"
+              return
+            fi
+            local APK_CAPTION
+            APK_CAPTION=$(printf '%s\n%s' \
+              "<b>PDF Monk v${VER}</b> — <code>${APK_LABEL}</code> APK" \
+              "${APK_NOTE}")
+            local RESP OK
+            RESP=$(curl -sS --retry 3 --retry-delay 2 --retry-all-errors --max-time 180 -X POST \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
+              --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
+              -F "document=@${APK_PATH}" \
+              --form-string "caption=${APK_CAPTION}" \
+              --form-string "parse_mode=HTML" || echo '{"ok":false,"description":"curl_failed"}')
+            OK=$(echo "$RESP" | jq -r '.ok // false')
+            if [ "$OK" = "true" ]; then
+              echo "Telegram sendDocument succeeded for ${APK_FILE}"
+            else
+              echo "::warning::Telegram sendDocument failed for ${APK_FILE}: $(echo "$RESP" | jq -c '{error_code, description}')"
+            fi
+          }
+
+          upload_tg_apk "release-assets/${ARM64_NAME}" "arm64-v8a" "Recommended for modern Android phones · Smallest download"
+          upload_tg_apk "release-assets/${UNIV_NAME}" "universal" "Works on all Android devices (arm64-v8a, armeabi-v7a, x86_64)"
