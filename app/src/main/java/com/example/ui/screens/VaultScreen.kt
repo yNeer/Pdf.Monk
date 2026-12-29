@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.rounded.RestorePage
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -123,6 +126,7 @@ fun VaultScreen(
     val unlockedFolders by viewModel.unlockedFolders.collectAsStateWithLifecycle()
     val batchProgress by viewModel.batchProgress.collectAsStateWithLifecycle()
     val documentsLoaded by viewModel.documentsLoaded.collectAsStateWithLifecycle()
+    val ocrProcessingDocIds by viewModel.ocrProcessingDocIds.collectAsStateWithLifecycle()
 
     var search by remember { mutableStateOf("") }
     var selectedFolder by remember { mutableStateOf("All") }
@@ -577,12 +581,32 @@ fun VaultScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            MonkIconBadge(
-                                icon = if (doc.isEncrypted) MonkUiIcons.TempleLock else MonkUiIcons.PdfScroll,
-                                contentDescription = null,
-                                size = if (vaultViewMode == 1) 38.dp else 46.dp,
-                                iconSize = if (vaultViewMode == 1) 18.dp else 22.dp
-                            )
+                            val isOcrRunning = doc.id in ocrProcessingDocIds
+                            Box {
+                                MonkIconBadge(
+                                    icon = if (doc.isEncrypted) MonkUiIcons.TempleLock else MonkUiIcons.PdfScroll,
+                                    contentDescription = null,
+                                    size = if (vaultViewMode == 1) 38.dp else 46.dp,
+                                    iconSize = if (vaultViewMode == 1) 18.dp else 22.dp
+                                )
+                                if (isOcrRunning) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surface)
+                                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(12.dp),
+                                            strokeWidth = 1.8.dp,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(doc.fileName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(2.dp))
@@ -598,6 +622,9 @@ fun VaultScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         MonkTagBadge(text = doc.folderName)
                                         MonkTagBadge(text = doc.actionTag)
+                                        if (isOcrRunning) {
+                                            MonkTagBadge(text = "OCR…", accent = MaterialTheme.colorScheme.primary)
+                                        }
                                     }
                                 }
                             }

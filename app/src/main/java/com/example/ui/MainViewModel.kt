@@ -182,6 +182,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _toolFeedback = MutableStateFlow(ToolUiFeedback())
     val toolFeedback: StateFlow<ToolUiFeedback> = _toolFeedback.asStateFlow()
 
+    private val _ocrProcessingDocIds = MutableStateFlow<Set<Long>>(emptySet())
+    val ocrProcessingDocIds: StateFlow<Set<Long>> = _ocrProcessingDocIds.asStateFlow()
+
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
@@ -834,25 +837,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // 2. Run OCR AFTER the PDF is saved & opened
             if (autoOcr) {
                 viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                    val ocrTmpFile = File(rawOutFile.parentFile, "${rawOutFile.nameWithoutExtension}_ocr_tmp.pdf")
-                    val ocrResult = runCatching {
-                        engine.createSearchableOcrPdf(rawOutFile, ocrTmpFile) { }
-                    }
-                    if (ocrResult.isSuccess && ocrTmpFile.exists() && ocrTmpFile.length() > 0L) {
-                        if (!ocrTmpFile.renameTo(rawOutFile)) {
-                            ocrTmpFile.copyTo(rawOutFile, overwrite = true)
-                            ocrTmpFile.delete()
+                    _ocrProcessingDocIds.value = _ocrProcessingDocIds.value + saved.id
+                    try {
+                        val ocrTmpFile = File(rawOutFile.parentFile, "${rawOutFile.nameWithoutExtension}_ocr_tmp.pdf")
+                        val ocrResult = runCatching {
+                            engine.createSearchableOcrPdf(rawOutFile, ocrTmpFile) { }
                         }
-                        val charCount = ocrResult.getOrNull()?.trim()?.length ?: 0
-                        val msg = if (charCount > 0) {
-                            "OCR complete · $charCount searchable chars added"
+                        if (ocrResult.isSuccess && ocrTmpFile.exists() && ocrTmpFile.length() > 0L) {
+                            if (!ocrTmpFile.renameTo(rawOutFile)) {
+                                ocrTmpFile.copyTo(rawOutFile, overwrite = true)
+                                ocrTmpFile.delete()
+                            }
+                            val charCount = ocrResult.getOrNull()?.trim()?.length ?: 0
+                            val msg = if (charCount > 0) {
+                                "OCR complete · $charCount searchable chars added"
+                            } else {
+                                "OCR complete for ${saved.fileName}"
+                            }
+                            postMessage(msg)
                         } else {
-                            "OCR complete for ${saved.fileName}"
+                            ocrTmpFile.delete()
+                            postMessage("PDF saved · Install OCR language in Settings → OCR Languages")
                         }
-                        postMessage(msg)
-                    } else {
-                        ocrTmpFile.delete()
-                        postMessage("PDF saved · Install OCR language in Settings → OCR Languages")
+                    } finally {
+                        _ocrProcessingDocIds.value = _ocrProcessingDocIds.value - saved.id
                     }
                 }
             }
