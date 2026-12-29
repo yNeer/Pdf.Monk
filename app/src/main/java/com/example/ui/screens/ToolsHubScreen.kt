@@ -112,24 +112,28 @@ fun ToolsHubScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Tools Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        val engineNote = if (PdfMonkCoreBridge.isNativeRustAvailable) "Rust Native" else "Offline"
-                        MonkTagBadge(text = "${filteredTools.size} · $engineNote", accent = SuccessEmerald)
-                        androidx.compose.material3.IconButton(
-                            onClick = { viewModeIndex = if (viewModeIndex == 0) 1 else 0 },
-                            modifier = Modifier.testTag("tools_view_mode_toggle")
-                        ) {
-                            Icon(
-                                imageVector = if (viewModeIndex == 0) androidx.compose.material.icons.Icons.Rounded.ViewAgenda
-                                else androidx.compose.material.icons.Icons.Rounded.GridView,
-                                contentDescription = if (viewModeIndex == 0) "Switch to list view" else "Switch to grid view",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text("Tools", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "${filteredTools.size}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
+                    androidx.compose.material3.IconButton(
+                        onClick = { viewModeIndex = if (viewModeIndex == 0) 1 else 0 },
+                        modifier = Modifier.testTag("tools_view_mode_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (viewModeIndex == 0) androidx.compose.material.icons.Icons.Rounded.ViewAgenda
+                            else androidx.compose.material.icons.Icons.Rounded.GridView,
+                            contentDescription = if (viewModeIndex == 0) "Switch to list view" else "Switch to grid view",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -209,8 +213,7 @@ fun ToolsHubScreen(
                                             animate = false
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(tool.shortTitle, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(tool.badge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                            Text(tool.shortTitle, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
@@ -237,26 +240,23 @@ fun ToolsHubScreen(
 
             val grouped = filteredTools.groupBy { it.category }
             grouped.forEach { (category, toolsInCat) ->
-                val catAccent = when (category) {
-                    ToolCategory.ORGANIZE_PAGES -> MonkOrangePrimary
-                    ToolCategory.EDIT_REDACT -> MonkOrangeDeep
-                    ToolCategory.SIGN_FORMS -> MonkAmberAccent
-                    ToolCategory.CONVERT -> InfoCobalt
-                    ToolCategory.CREATE_DESIGN -> WarningAmber
-                    ToolCategory.OCR_OPTIMIZE -> SuccessEmerald
-                    ToolCategory.SECURITY_COMPARE -> MonkOrangeDeep
-                }
                 item(key = "header_${category.name}") {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 6.dp)
+                        modifier = Modifier.padding(top = 8.dp)
                     ) {
                         Text(
                             text = category.title,
-                            style = MaterialTheme.typography.titleLarge
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        MonkTagBadge(text = "${toolsInCat.size}", accent = catAccent)
+                        Text(
+                            text = "${toolsInCat.size}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 1.dp)
+                        )
                     }
                 }
                 if (viewModeIndex == 1) {
@@ -265,7 +265,7 @@ fun ToolsHubScreen(
                             onClick = { onOpenTool(tool) },
                             modifier = Modifier.fillMaxWidth(),
                             cornerRadius = 18.dp,
-                            elevated = true,
+                            elevated = false,
                             testTag = "tool_card_${tool.name.lowercase()}"
                         ) {
                             Row(
@@ -277,15 +277,14 @@ fun ToolsHubScreen(
                             ) {
                                 PlayfulBabyMonkVector(
                                     role = tool.monkRole,
-                                    size = 48.dp,
+                                    size = 44.dp,
                                     animate = false
                                 )
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(tool.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(tool.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(tool.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                MonkTagBadge(text = tool.badge, accent = catAccent)
-                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -305,32 +304,25 @@ fun ToolsHubScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight(),
-                                    cornerRadius = 20.dp,
-                                    elevated = true,
+                                    cornerRadius = 18.dp,
+                                    elevated = false,
                                     testTag = "tool_card_${tool.name.lowercase()}"
                                 ) {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(14.dp)
+                                            .padding(16.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.Top
-                                        ) {
-                                            PlayfulBabyMonkVector(
-                                                role = tool.monkRole,
-                                                size = 54.dp,
-                                                animate = false
-                                            )
-                                            MonkTagBadge(text = tool.badge, accent = catAccent)
-                                        }
-                                        Spacer(Modifier.height(10.dp))
+                                        PlayfulBabyMonkVector(
+                                            role = tool.monkRole,
+                                            size = 48.dp,
+                                            animate = false
+                                        )
+                                        Spacer(Modifier.height(12.dp))
                                         Text(
                                             text = tool.title,
                                             style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )

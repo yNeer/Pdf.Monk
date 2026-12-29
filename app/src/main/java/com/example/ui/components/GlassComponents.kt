@@ -147,14 +147,19 @@ fun GlassBentoCard(
 
     val shape = RoundedCornerShape(cornerRadius)
     val hairlineColor = if (isHovered && onClick != null) {
-        MonkOrangeVibrant.copy(alpha = 0.55f)
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     } else {
-        glass.glassBorder
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (glass.isDark) 0.36f else 0.55f)
     }
-    val hairlineBorder = Brush.linearGradient(colors = listOf(hairlineColor, hairlineColor))
     val cardFill = if (elevated || isHovered) glass.glassSurfaceElevated else glass.glassSurface
-    val cardSheen = Brush.verticalGradient(colors = listOf(cardFill, cardFill))
-    val neutralShadow = MonkOrangePrimary.copy(alpha = if (elevated || isHovered) 0.16f else 0.08f)
+    val neutralShadow = Color.Black.copy(
+        alpha = when {
+            glass.isDark && (elevated || isHovered) -> 0.30f
+            glass.isDark -> 0.16f
+            elevated || isHovered -> 0.055f
+            else -> 0.025f
+        }
+    )
 
     val baseModifier = modifier
         .graphicsLayer {
@@ -172,8 +177,8 @@ fun GlassBentoCard(
                 spotColor = neutralShadow
             )
             .clip(shape)
-            .background(cardSheen)
-            .border(width = 0.7.dp, brush = hairlineBorder, shape = shape)
+            .background(cardFill)
+            .border(width = 0.5.dp, color = hairlineColor, shape = shape)
             .then(
                 if (onClick != null) {
                     Modifier
@@ -204,14 +209,14 @@ fun MonkSearchPill(
 ) {
     val glass = LocalMonkGlass.current
     val shape = RoundedCornerShape(16.dp)
-    val fill = if (glass.isDark) Color.White.copy(alpha = 0.07f) else Color(0xFF1F1611).copy(alpha = 0.05f)
+    val fill = if (glass.isDark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.04f)
     Box(
         modifier = modifier
             .clip(shape)
             .background(fill)
             .border(
-                width = 0.6.dp,
-                color = if (glass.isDark) Color.White.copy(alpha = 0.10f) else Color(0xFF1F1611).copy(alpha = 0.06f),
+                width = 0.5.dp,
+                color = if (glass.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.05f),
                 shape = shape
             )
     ) {
@@ -253,7 +258,7 @@ fun MonkSearchPill(
                 focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 cursorColor = MaterialTheme.colorScheme.primary,
-                focusedBorderColor = MonkOrangePrimary.copy(alpha = 0.45f),
+                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
                 unfocusedBorderColor = Color.Transparent
             ),
             modifier = Modifier

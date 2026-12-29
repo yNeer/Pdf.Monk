@@ -239,26 +239,24 @@ fun HomeScreen(
             } else {
                 // 2. Serene Hero Card — spacious, crisp white pill CTA, transparent baby monk
                 item {
+                    val heroRadius = glass.cardCornerRadius + 4.dp
+                    val heroShape = RoundedCornerShape(heroRadius)
+                    val heroAccent = MaterialTheme.colorScheme.primary
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(172.dp)
+                            .height(168.dp)
                             .shadow(
-                                elevation = 14.dp,
-                                shape = RoundedCornerShape(30.dp),
-                                ambientColor = MonkOrangePrimary.copy(alpha = 0.24f),
-                                spotColor = MonkOrangePrimary.copy(alpha = 0.28f)
+                                elevation = if (glass.isDark) 6.dp else 8.dp,
+                                shape = heroShape,
+                                ambientColor = Color.Black.copy(alpha = if (glass.isDark) 0.35f else 0.08f),
+                                spotColor = Color.Black.copy(alpha = if (glass.isDark) 0.35f else 0.10f)
                             )
-                            .clip(RoundedCornerShape(30.dp))
+                            .clip(heroShape)
                             .border(
-                                width = 1.dp,
-                                brush = Brush.linearGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.55f),
-                                        Color.White.copy(alpha = 0.14f)
-                                    )
-                                ),
-                                shape = RoundedCornerShape(30.dp)
+                                width = 0.5.dp,
+                                color = Color.White.copy(alpha = 0.20f),
+                                shape = heroShape
                             )
                     ) {
                         Image(
@@ -273,9 +271,9 @@ fun HomeScreen(
                                 .background(
                                     Brush.linearGradient(
                                         colors = listOf(
-                                            MonkOrangeDeep.copy(alpha = 0.90f),
-                                            MonkOrangePrimary.copy(alpha = 0.72f),
-                                            Color.Black.copy(alpha = 0.16f)
+                                            heroAccent.copy(alpha = 0.92f),
+                                            heroAccent.copy(alpha = 0.72f),
+                                            Color.Black.copy(alpha = 0.22f)
                                         )
                                     )
                                 )
@@ -288,13 +286,13 @@ fun HomeScreen(
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    text = "$toolCount OFFLINE TOOLS",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.88f),
-                                    fontWeight = FontWeight.SemiBold
+                                    text = "Offline · Private · Fast",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = "Calm PDF tools,\nall on your device.",
@@ -304,11 +302,11 @@ fun HomeScreen(
                                 )
                                 Row(
                                     modifier = Modifier
-                                        .defaultMinSize(minHeight = 42.dp)
+                                        .defaultMinSize(minHeight = 40.dp)
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(Color.White)
                                         .clickable(onClick = onImportPdf)
-                                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                                        .padding(horizontal = 18.dp, vertical = 9.dp)
                                         .testTag("home_import_pdf_button"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -316,42 +314,31 @@ fun HomeScreen(
                                     Icon(
                                         imageVector = MonkUiIcons.PdfScroll,
                                         contentDescription = "Open PDF",
-                                        tint = MonkOrangeDeep,
+                                        tint = heroAccent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         "Open PDF",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = MonkOrangeDeep,
-                                        fontWeight = FontWeight.Bold
+                                        color = heroAccent,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }
-                            Box(contentAlignment = Alignment.Center) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(96.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.radialGradient(
-                                                listOf(Color.White.copy(alpha = 0.28f), Color.Transparent)
-                                            )
-                                        )
-                                )
-                                PlayfulBabyMonkVector(
-                                    role = MonkRole.MEDITATE_READER,
-                                    size = 102.dp
-                                )
-                            }
+                            PlayfulBabyMonkVector(
+                                role = MonkRole.MEDITATE_READER,
+                                size = 98.dp
+                            )
                         }
                     }
                 }
 
                 // 3. Calm Grouped Action Card (matches App Folders & Vault design grammar)
                 item {
+                    val primaryAccent = MaterialTheme.colorScheme.primary
                     MonkGroupedActionCard(
                         title = "Quick Studio",
-                        subtitle = "$toolCount offline tools • ${documents.size} PDFs on-device",
+                        subtitle = "$toolCount offline tools · ${documents.size} PDFs",
                         primaryCtaLabel = "All $toolCount",
                         primaryCtaIcon = Icons.AutoMirrored.Rounded.ArrowForward,
                         primaryCtaTestTag = "home_all_tools_quick",
@@ -361,7 +348,7 @@ fun HomeScreen(
                                 icon = MonkUiIcons.CameraLens,
                                 label = "Scan",
                                 subtitle = "Camera",
-                                accent = MonkOrangePrimary,
+                                accent = primaryAccent,
                                 testTag = "home_dock_scan",
                                 onClick = { onOpenTool(PdfToolType.CAMERA_SCAN) }
                             ),
@@ -369,7 +356,7 @@ fun HomeScreen(
                                 icon = MonkUiIcons.PurePage,
                                 label = "Create",
                                 subtitle = "Studio",
-                                accent = InfoCobalt,
+                                accent = primaryAccent,
                                 testTag = "home_dock_create",
                                 onClick = { onOpenTool(PdfToolType.LETTER_STUDIO) }
                             ),
@@ -377,7 +364,7 @@ fun HomeScreen(
                                 icon = MonkUiIcons.MergeScrolls,
                                 label = "Merge",
                                 subtitle = "Combine",
-                                accent = SuccessEmerald,
+                                accent = primaryAccent,
                                 testTag = "home_dock_merge",
                                 onClick = { onOpenTool(PdfToolType.MERGE) }
                             ),
@@ -385,7 +372,7 @@ fun HomeScreen(
                                 icon = MonkUiIcons.PdfScroll,
                                 label = "Pick File",
                                 subtitle = "PDF / ZIP",
-                                accent = MaterialTheme.colorScheme.primary,
+                                accent = primaryAccent,
                                 testTag = "home_smart_pick_card",
                                 onClick = onSmartPickAnyFile
                             )
