@@ -1237,6 +1237,9 @@ private fun PdfToDocsPanel(
     var format by remember { mutableStateOf("docx") }
     val formats = listOf(
         Triple("docx", "Word (.docx)", "Editable document paragraphs"),
+        Triple("rtf", "Rich Text (.rtf)", "Universal formatted text file"),
+        Triple("xlsx", "Excel (.xlsx)", "Spreadsheet rows & tables"),
+        Triple("pptx", "PowerPoint (.pptx)", "Slide deck from document sections"),
         Triple("md", "Markdown (.md)", "Headings, lists & clean plain markup"),
         Triple("html", "Web (.html)", "Self-contained styled web page"),
         Triple("txt", "Plain Text (.txt)", "Raw universal UTF-8 text"),
@@ -1248,7 +1251,7 @@ private fun PdfToDocsPanel(
         VaultPdfPickerCard("Source PDF", selectedDoc, documents, onSelectDoc, onImportExternal)
         GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Target Export Format (6)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Target Export Format (9)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     formats.forEach { (ext, label, _) ->
                         FilterChip(

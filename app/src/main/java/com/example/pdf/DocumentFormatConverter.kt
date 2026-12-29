@@ -281,6 +281,180 @@ $body
 </html>"""
     }
 
+    /** Export plain text / extracted PDF text to Rich Text Format (.rtf) completely offline. */
+    fun exportTextToRtf(text: String, title: String, outputRtf: File) {
+        fun escRtf(s: String): String = buildString {
+            for (ch in s) {
+                when (ch) {
+                    '\\' -> append("\\\\")
+                    '{' -> append("\\{")
+                    '}' -> append("\\}")
+                    '\t' -> append("\\tab ")
+                    '\n', '\r' -> {}
+                    else -> if (ch.code < 128) append(ch) else append("\\u${ch.code}?")
+                }
+            }
+        }
+        val sb = StringBuilder()
+        sb.append("{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\fs24\n")
+        if (title.isNotBlank()) {
+            sb.append("{\\b\\fs32 ").append(escRtf(title)).append("\\par}\\par\n")
+        }
+        text.lines().forEach { line ->
+            sb.append(escRtf(line)).append("\\par\n")
+        }
+        sb.append("}")
+        outputRtf.writeText(sb.toString(), Charsets.UTF_8)
+    }
+
+    /** Export extracted PDF text/rows to an Excel workbook (.xlsx) using pure-Kotlin OpenXML. */
+    fun exportTextToXlsx(text: String, title: String, outputXlsx: File) {
+        fun xmlEsc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+        val rows = buildString {
+            val allLines = listOf(title.ifBlank { "Export" }) + text.lines()
+            allLines.forEachIndexed { rowIdx, rawLine ->
+                val r = rowIdx + 1
+                val cells = if (rawLine.contains('\t')) rawLine.split('\t')
+                else if (rawLine.contains(',') && rawLine.count { it == ',' } >= 2) rawLine.split(',')
+                else listOf(rawLine)
+                append("""<row r="$r">""")
+                cells.forEachIndexed { colIdx, cell ->
+                    val colLetter = ('A'.code + (colIdx % 26)).toChar()
+                    append("""<c r="$colLetter$r" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(cell.trim())}</t></is></c>""")
+                }
+                append("</row>\n")
+            }
+        }
+
+        val contentTypes = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>"""
+
+        val rels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>"""
+
+        val workbookRels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+</Relationships>"""
+
+        val workbookXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>
+</workbook>"""
+
+        val sheetXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>
+    $rows
+  </sheetData>
+</worksheet>"""
+
+        ZipOutputStream(FileOutputStream(outputXlsx)).use { zos ->
+            fun add(name: String, content: String) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(content.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+            add("[Content_Types].xml", contentTypes)
+            add("_rels/.rels", rels)
+            add("xl/workbook.xml", workbookXml)
+            add("xl/_rels/workbook.xml.rels", workbookRels)
+            add("xl/worksheets/sheet1.xml", sheetXml)
+        }
+    }
+
+    /** Export extracted PDF text/pages to a PowerPoint presentation (.pptx) using pure-Kotlin OpenXML. */
+    fun exportTextToPptx(text: String, title: String, outputPptx: File) {
+        fun xmlEsc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val chunks = text.split(Regex("\n{2,}"))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .chunked(4)
+            .map { it.joinToString("\n\n") }
+            .ifEmpty { listOf(title) }
+
+        val slideCount = chunks.size
+        val contentTypes = buildString {
+            append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+            append("""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""")
+            append("""<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""")
+            append("""<Default Extension="xml" ContentType="application/xml"/>""")
+            append("""<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>""")
+            for (i in 1..slideCount) {
+                append("""<Override PartName="/ppt/slides/slide$i.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>""")
+            }
+            append("""</Types>""")
+        }
+
+        val rels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>
+</Relationships>"""
+
+        val presRels = buildString {
+            append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+            append("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
+            for (i in 1..slideCount) {
+                append("""<Relationship Id="rId$i" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide$i.xml"/>""")
+            }
+            append("""</Relationships>""")
+        }
+
+        val sldIds = (1..slideCount).joinToString("") { i ->
+            """<p:sldId id="${255 + i}" r:id="rId$i"/>"""
+        }
+        val presentationXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:sldIdLst>$sldIds</p:sldIdLst>
+  <p:sldSz cx="9144000" cy="6858000" type="screen4x3"/>
+  <p:notesSz cx="6858000" cy="9144000"/>
+</p:presentation>"""
+
+        ZipOutputStream(FileOutputStream(outputPptx)).use { zos ->
+            fun add(name: String, content: String) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(content.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+            add("[Content_Types].xml", contentTypes)
+            add("_rels/.rels", rels)
+            add("ppt/presentation.xml", presentationXml)
+            add("ppt/_rels/presentation.xml.rels", presRels)
+            chunks.forEachIndexed { idx, body ->
+                val i = idx + 1
+                val paragraphs = body.lines().joinToString("") { line ->
+                    """<a:p><a:r><a:rPr lang="en-US" sz="1800"/><a:t>${xmlEsc(line)}</a:t></a:r></a:p>"""
+                }
+                val slideTitle = if (idx == 0) title else "$title ($i/$slideCount)"
+                val slideXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:cSld><p:spTree>
+    <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+    <p:grpSpPr/>
+    <p:sp>
+      <p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+      <p:spPr><a:xfrm><a:off x="457200" y="274638"/><a:ext cx="8229600" cy="700000"/></a:xfrm></p:spPr>
+      <p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2800" b="1"/><a:t>${xmlEsc(slideTitle)}</a:t></a:r></a:p></p:txBody>
+    </p:sp>
+    <p:sp>
+      <p:nvSpPr><p:cNvPr id="3" name="Content"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+      <p:spPr><a:xfrm><a:off x="457200" y="1100000"/><a:ext cx="8229600" cy="5200000"/></a:xfrm></p:spPr>
+      <p:txBody><a:bodyPr wrap="square"/><a:lstStyle/>$paragraphs</p:txBody>
+    </p:sp>
+  </p:spTree></p:cSld>
+</p:sld>"""
+                add("ppt/slides/slide$i.xml", slideXml)
+            }
+        }
+    }
+
     private fun parseDocx(stream: InputStream): List<DocBlock> {
         val blocks = mutableListOf<DocBlock>()
         ZipInputStream(stream).use { zis ->

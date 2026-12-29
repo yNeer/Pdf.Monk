@@ -47,6 +47,7 @@ import com.example.ui.theme.SuccessEmerald
 data class ReaderViewOptions(
     val horizontalScroll: Boolean = false,
     val twoPageLayout: Boolean = false,
+    val twoPageCoverPage: Boolean = true,
     val alignment: Int = 1, // 0=Left, 1=Center, 2=Right
     val snapToPage: Boolean = false,
     val autoHideToolbar: Boolean = false
@@ -123,6 +124,21 @@ fun PdfReaderViewOptionsSheet(
                     accent = InfoCobalt,
                     modifier = Modifier.weight(1f)
                 ) { onUpdate(options.copy(twoPageLayout = true)) }
+            }
+            if (options.twoPageLayout) {
+                GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Show Cover Page Alone", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Display page 1 solo, then pages 2–3, 4–5…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = options.twoPageCoverPage, onCheckedChange = { onUpdate(options.copy(twoPageCoverPage = it)) })
+                    }
+                }
             }
 
             // Page Alignment

@@ -997,6 +997,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     DocumentFormatConverter.exportTextToDocx(text, base, outFile)
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 }
+                "rtf" -> {
+                    DocumentFormatConverter.exportTextToRtf(text, base, outFile)
+                    "application/rtf"
+                }
+                "xlsx" -> {
+                    DocumentFormatConverter.exportTextToXlsx(text, base, outFile)
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                }
+                "pptx" -> {
+                    DocumentFormatConverter.exportTextToPptx(text, base, outFile)
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                }
                 "html" -> {
                     outFile.writeText(DocumentFormatConverter.exportTextToHtml(text, base))
                     "text/html"
