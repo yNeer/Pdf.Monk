@@ -252,21 +252,21 @@ fun ProfileSettingsScreen(
                                     icon = Icons.Rounded.Badge,
                                     label = "Presets",
                                     subtitle = "${profile.presets.size} saved",
-                                    accent = MonkOrangePrimary,
+                                    accent = MaterialTheme.colorScheme.primary,
                                     onClick = { currentPage = SettingsSubPage.PRESETS }
                                 ),
                                 MonkGroupedActionItem(
                                     icon = Icons.Rounded.Palette,
                                     label = "Theme",
                                     subtitle = prefs.themeMode.name.lowercase().replaceFirstChar { it.uppercase() },
-                                    accent = InfoCobalt,
+                                    accent = MaterialTheme.colorScheme.primary,
                                     onClick = { currentPage = SettingsSubPage.PREFERENCES }
                                 ),
                                 MonkGroupedActionItem(
                                     icon = Icons.Rounded.Download,
                                     label = "Assets",
                                     subtitle = "$installedCount/${packs.size} packs",
-                                    accent = SuccessEmerald,
+                                    accent = MaterialTheme.colorScheme.primary,
                                     onClick = { currentPage = SettingsSubPage.OFFLINE_ASSETS }
                                 ),
                                 MonkGroupedActionItem(
@@ -282,27 +282,27 @@ fun ProfileSettingsScreen(
 
                     item {
                         SettingsSectionLabel("INTERNAL STORAGE FOLDERS")
-                        GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .size(36.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(MonkOrangePrimary.copy(alpha = 0.14f)),
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             Icons.Rounded.Folder,
                                             contentDescription = null,
-                                            tint = MonkOrangePrimary,
+                                            tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -326,11 +326,8 @@ fun ProfileSettingsScreen(
                                     )
                                 }
 
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    folderStatus.folders.forEach { folder ->
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    folderStatus.folders.forEachIndexed { idx, folder ->
                                         val folderIcon = when (folder.name) {
                                             MonkExternalStorageManager.FOLDER_IMPORTANT -> Icons.Rounded.Star
                                             MonkExternalStorageManager.FOLDER_RECENT_30_DAYS -> Icons.Rounded.Schedule
@@ -342,25 +339,29 @@ fun ProfileSettingsScreen(
                                             MonkExternalStorageManager.FOLDER_RECENT_30_DAYS -> "Moves to TRASH after 30 days"
                                             else -> null
                                         }
+                                        if (idx > 0) {
+                                            HorizontalDivider(
+                                                thickness = 0.5.dp,
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                            )
+                                        }
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                                .padding(vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             Icon(
                                                 folderIcon,
                                                 contentDescription = null,
-                                                tint = if (folder.exists) SuccessEmerald else MonkOrangePrimary,
-                                                modifier = Modifier.size(16.dp)
+                                                tint = if (folder.exists) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = "/${folder.name}",
-                                                    style = MaterialTheme.typography.bodySmall,
+                                                    style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.Medium,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -444,7 +445,7 @@ fun ProfileSettingsScreen(
                                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = glass.glassBorder)
                                 SettingsLinkRow(
                                     icon = Icons.Rounded.Info,
-                                    tint = MonkOrangePrimary,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     title = "About PDF Monk",
                                     subtitle = "100% offline · Rust core · Version & links",
                                     onClick = onOpenAbout
@@ -545,7 +546,7 @@ fun ProfileSettingsScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Icon(Icons.Rounded.Badge, contentDescription = null, tint = MonkOrangePrimary, modifier = Modifier.size(30.dp))
+                                        Icon(Icons.Rounded.Badge, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
                                         Text("No presets yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                         Text(
                                             "Save multiple signatures, headers, footers, or watermarks under Personal + Name or Organization + Name.",
@@ -582,7 +583,7 @@ fun ProfileSettingsScreen(
                                                                 Text(preset.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                                 MonkTagBadge(
                                                                     text = preset.category.label.uppercase(),
-                                                                    accent = if (preset.scope == UserPresetScope.ORGANIZATION) InfoCobalt else MonkOrangePrimary
+                                                                    accent = if (preset.scope == UserPresetScope.ORGANIZATION) InfoCobalt else MaterialTheme.colorScheme.primary
                                                                 )
                                                             }
                                                             Text(preset.value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -735,14 +736,14 @@ fun ProfileSettingsScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Text("Default PDF Compression Quality", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                        Text("${qualitySlider.roundToInt()}%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MonkOrangePrimary)
+                                        Text("${qualitySlider.roundToInt()}%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     }
                                     Slider(
                                         value = qualitySlider,
                                         onValueChange = { qualitySlider = it },
                                         onValueChangeFinished = { onSetCompressionQuality(qualitySlider.roundToInt()) },
                                         valueRange = 20f..100f,
-                                        colors = SliderDefaults.colors(thumbColor = MonkOrangePrimary, activeTrackColor = MonkOrangePrimary)
+                                        colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary)
                                     )
                                 }
                             }
@@ -754,7 +755,7 @@ fun ProfileSettingsScreen(
                             Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = MonkOrangePrimary, modifier = Modifier.size(20.dp))
+                                        Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                         Column {
                                             Text("Biometric Vault Unlock", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                             Text("Use fingerprint / face for locked folders", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -776,7 +777,7 @@ fun ProfileSettingsScreen(
                                 HorizontalDivider(thickness = 0.6.dp, color = glass.glassBorder)
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Icon(Icons.Rounded.Verified, contentDescription = null, tint = MonkOrangePrimary, modifier = Modifier.size(20.dp))
+                                        Icon(Icons.Rounded.Verified, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                         Column {
                                             Text("PDF Monk Footer Watermark", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                             Text("Clickable Play Store & GitHub strip below the last page. Opt out anytime.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -809,7 +810,7 @@ fun ProfileSettingsScreen(
                                             }
                                             PackInstallState.DOWNLOADING -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                                             else -> TextButton(onClick = { onInstallPack(pack.id) }) {
-                                                Text("Download", fontWeight = FontWeight.Bold, color = MonkOrangePrimary)
+                                                Text("Download", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                             }
                                         }
                                     }
@@ -968,7 +969,7 @@ private fun SettingsHeaderRow(icon: ImageVector, label: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = MonkOrangePrimary, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
 }

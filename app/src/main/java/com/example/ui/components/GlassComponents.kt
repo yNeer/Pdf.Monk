@@ -289,11 +289,11 @@ fun MonkPrimaryButton(
 
     val shape = CircleShape
     val fill = if (enabled) {
-        MonkOrangePrimary
+        MaterialTheme.colorScheme.primary
     } else {
         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
     }
-    val fgColor = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
+    val fgColor = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
 
     Box(
         modifier = modifier
@@ -335,7 +335,6 @@ fun MonkGlassButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 11.dp),
     content: @Composable RowScope.() -> Unit
 ) {
-    val glass = LocalMonkGlass.current
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -348,7 +347,7 @@ fun MonkGlassButton(
         label = "glass_btn_bounce"
     )
     val shape = CircleShape
-    val accent = if (glass.isDark) MonkOrangeVibrant else MonkOrangePrimary
+    val accent = MaterialTheme.colorScheme.primary
     val fill = Color.Transparent
     val borderColor = if (enabled) accent else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
     val fgColor = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
@@ -397,21 +396,13 @@ fun MonkIconBadge(
     accent: Color = MaterialTheme.colorScheme.primary
 ) {
     val glass = LocalMonkGlass.current
-    val readableAccent = if (glass.isDark) lerp(accent, Color.White, 0.36f) else accent
-    val shape = RoundedCornerShape(size * 0.32f)
+    val readableAccent = if (glass.isDark) lerp(accent, Color.White, 0.32f) else accent
+    val shape = RoundedCornerShape(size * 0.28f)
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        accent.copy(alpha = if (glass.isDark) 0.32f else 0.18f),
-                        MonkAmberAccent.copy(alpha = if (glass.isDark) 0.16f else 0.08f)
-                    )
-                )
-            )
-            .border(1.dp, readableAccent.copy(alpha = if (glass.isDark) 0.42f else 0.28f), shape),
+            .background(accent.copy(alpha = if (glass.isDark) 0.18f else 0.10f)),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -711,7 +702,7 @@ fun MonkProgressBar(
             .fillMaxWidth()
             .height(8.dp)
             .clip(CircleShape),
-        color = MonkOrangePrimary,
+        color = MaterialTheme.colorScheme.primary,
         trackColor = MaterialTheme.colorScheme.surfaceVariant,
         strokeCap = StrokeCap.Round
     )
@@ -1534,16 +1525,16 @@ fun MonkPillChip(
     val glass = LocalMonkGlass.current
     val haptic = LocalHapticFeedback.current
     val bgColor by animateColorAsState(
-        targetValue = if (selected) MonkOrangePrimary else if (glass.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFF1F1611).copy(alpha = 0.05f),
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else if (glass.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.045f),
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "pill_bg"
     )
     val fgColor by animateColorAsState(
-        targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
         label = "pill_fg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) Color.White.copy(alpha = 0.25f) else if (glass.isDark) Color.White.copy(alpha = 0.12f) else Color(0xFF1F1611).copy(alpha = 0.08f),
+        targetValue = if (selected) Color.Transparent else if (glass.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
         label = "pill_border"
     )
     val scale by animateFloatAsState(
@@ -1558,7 +1549,7 @@ fun MonkPillChip(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
             .background(bgColor)
-            .border(0.7.dp, borderColor, shape)
+            .border(0.5.dp, borderColor, shape)
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -1571,14 +1562,14 @@ fun MonkPillChip(
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
-                tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(15.dp)
             )
         }
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = fgColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -1602,7 +1593,7 @@ fun MonkTextField(
 ) {
     val glass = LocalMonkGlass.current
     val shape = RoundedCornerShape(16.dp)
-    val fill = if (glass.isDark) Color.White.copy(alpha = 0.06f) else Color(0xFF1F1611).copy(alpha = 0.04f)
+    val fill = if (glass.isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -1615,16 +1606,16 @@ fun MonkTextField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = fill,
             unfocusedContainerColor = fill,
-            focusedBorderColor = MonkOrangePrimary.copy(alpha = 0.72f),
+            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
             unfocusedBorderColor = Color.Transparent,
-            cursorColor = MonkOrangePrimary
+            cursorColor = MaterialTheme.colorScheme.primary
         ),
         modifier = modifier.fillMaxWidth()
     )
 }
 
 /**
- * Sleek saffron-accented slider wrapper for calm studio controls.
+ * Sleek theme-accented slider wrapper for calm studio controls.
  */
 @Composable
 fun MonkSlider(
@@ -1639,9 +1630,9 @@ fun MonkSlider(
         onValueChange = onValueChange,
         valueRange = valueRange,
         colors = SliderDefaults.colors(
-            thumbColor = MonkOrangePrimary,
-            activeTrackColor = MonkOrangePrimary,
-            inactiveTrackColor = if (glass.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF1F1611).copy(alpha = 0.10f)
+            thumbColor = MaterialTheme.colorScheme.primary,
+            activeTrackColor = MaterialTheme.colorScheme.primary,
+            inactiveTrackColor = if (glass.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
         ),
         modifier = modifier
     )

@@ -286,7 +286,7 @@ fun VaultScreen(
                             icon = Icons.Rounded.Lock,
                             label = "Vault",
                             subtitle = ".monkvault",
-                            accent = MonkOrangePrimary,
+                            accent = MaterialTheme.colorScheme.primary,
                             testTag = "vault_export_archive_btn",
                             onClick = { archiveDialogMode = true }
                         ),
@@ -378,7 +378,7 @@ fun VaultScreen(
                                 label = { Text("All (${documents.count { isFolderUnlocked(it.folderName) }})") },
                                 shape = RoundedCornerShape(16.dp),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MonkOrangePrimary,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
                                     selectedLabelColor = Color.White,
                                     selectedLeadingIconColor = Color.White
                                 ),
@@ -415,7 +415,7 @@ fun VaultScreen(
                                 label = { Text(if (isLocked) "$folder (Locked)" else "$folder ($count)") },
                                 shape = RoundedCornerShape(16.dp),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MonkOrangePrimary,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
                                     selectedLabelColor = Color.White,
                                     selectedLeadingIconColor = Color.White
                                 ),
@@ -474,7 +474,7 @@ fun VaultScreen(
                             label = { Text(tag) },
                             shape = RoundedCornerShape(16.dp),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MonkOrangePrimary,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = Color.White
                             ),
                             modifier = Modifier.testTag("vault_filter_${tag.lowercase()}")
