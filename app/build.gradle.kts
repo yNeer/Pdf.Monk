@@ -37,6 +37,18 @@ android {
     localeFilters += setOf("en")
   }
 
+  packaging {
+    resources {
+      excludes += setOf(
+        "/META-INF/{AL2.0,LGPL2.1}",
+        "/META-INF/DEPENDENCIES",
+        "/META-INF/LICENSE*",
+        "/META-INF/NOTICE*",
+        "/META-INF/*.kotlin_module"
+      )
+    }
+  }
+
   // Do not remove or modify these signingConfigs. They are required for building and signing APKs.
   signingConfigs {
     create("release") {

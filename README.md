@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/pdf_monk_feature_banner.jpg" alt="PDF Monk Feature Banner" width="100%" />
+<img src="docs/images/pdf_monk_showcase.gif" alt="PDF Monk Animated Showcase" width="100%" />
 
 <br /><br />
 
@@ -12,19 +12,24 @@
 
 <p>
   <a href="https://github.com/yNeer/Pdf.Monk/releases/latest">
-    <img src="https://img.shields.io/badge/Download-Signed%20APK%20Release-FF6A1A?style=for-the-badge&logo=android&logoColor=white" alt="Download Signed APK" />
+    <img src="https://img.shields.io/badge/Download-Signed%20APK%20Release-FF5E14?style=for-the-badge&logo=android&logoColor=white" alt="Download Signed APK" />
+  </a>
+  <a href="https://t.me/PDFmonk">
+    <img src="https://img.shields.io/badge/Telegram-Updates%20%40PDFmonk-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Updates" />
+  </a>
+  <a href="https://t.me/Pdfmonkbot">
+    <img src="https://img.shields.io/badge/Bot-%40Pdfmonkbot-FFA94D?style=for-the-badge&logo=telegram&logoColor=black" alt="PDF Monk Bot" />
   </a>
   <img src="https://img.shields.io/badge/Open%20Source-100%25%20Free-1E9E63?style=for-the-badge&logo=github&logoColor=white" alt="Open Source & Free" />
   <img src="https://img.shields.io/badge/100%25%20Offline-Zero%20Tracking-281D18?style=for-the-badge" alt="100% Offline" />
   <img src="https://img.shields.io/badge/Rust%20Core-pdf__monk__core-DEA584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust Core" />
-  <img src="https://img.shields.io/badge/Jetpack%20Compose-Liquid%20Glass%20M3-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Liquid Glass" />
 </p>
 
 <p align="center">
-  <strong>28 Offline PDF Tools</strong> &bull;
+  <strong>30 Offline PDF Tools</strong> &bull;
   <strong>Zero Cloud Uploads</strong> &bull;
   <strong>Zero Ads or Paywalls</strong> &bull;
-  <strong>Long-Press Text Selection</strong> &bull;
+  <strong>Locked Text Selection</strong> &bull;
   <strong>Signed Per-ABI APKs (~17–20 MB)</strong>
 </p>
 

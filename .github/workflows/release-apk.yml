@@ -379,9 +379,30 @@ jobs:
             --arg issues "$ISSUES_URL" \
             '{inline_keyboard: [[{text:"Get on Google Play",url:$play}],[{text:"Release Page",url:$rel},{text:"arm64-v8a APK",url:$arm64}],[{text:"Universal APK",url:$univ},{text:"SHA-256",url:$sha}],[{text:"Report Bug / Issues",url:$issues}]]}')
 
+          VIDEO_PATH="docs/images/pdf_monk_showcase.mp4"
           BANNER_PATH="docs/images/pdf_monk_update_banner.jpg"
-          PHOTO_SENT="false"
-          if [ -f "$BANNER_PATH" ]; then
+          ANNOUNCED="false"
+          if [ -f "$VIDEO_PATH" ]; then
+            RESP=$(curl -sS --retry 3 --retry-delay 2 --retry-all-errors --max-time 90 -X POST \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo" \
+              --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
+              -F "video=@${VIDEO_PATH};type=video/mp4" \
+              --form-string "width=960" \
+              --form-string "height=540" \
+              --form-string "supports_streaming=true" \
+              --form-string "caption=${PHOTO_CAPTION}" \
+              --form-string "parse_mode=HTML" \
+              --form-string "reply_markup=${REPLY_MARKUP}" || echo '{"ok":false,"description":"curl_failed"}')
+            OK=$(echo "$RESP" | jq -r '.ok // false')
+            if [ "$OK" = "true" ]; then
+              echo "Telegram sendVideo succeeded for ${VIDEO_PATH}"
+              ANNOUNCED="true"
+            else
+              echo "::warning::Telegram sendVideo failed: $(echo "$RESP" | jq -c '{error_code, description}')"
+            fi
+          fi
+
+          if [ "$ANNOUNCED" != "true" ] && [ -f "$BANNER_PATH" ]; then
             RESP=$(curl -sS --retry 3 --retry-delay 2 --retry-all-errors --max-time 60 -X POST \
               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto" \
               --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
@@ -392,13 +413,13 @@ jobs:
             OK=$(echo "$RESP" | jq -r '.ok // false')
             if [ "$OK" = "true" ]; then
               echo "Telegram sendPhoto succeeded for ${BANNER_PATH}"
-              PHOTO_SENT="true"
+              ANNOUNCED="true"
             else
               echo "::warning::Telegram sendPhoto failed: $(echo "$RESP" | jq -c '{error_code, description}')"
             fi
           fi
 
-          if [ "$PHOTO_SENT" != "true" ]; then
+          if [ "$ANNOUNCED" != "true" ]; then
             RESP=$(curl -sS --retry 3 --retry-delay 2 --retry-all-errors --max-time 30 -X POST \
               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               -d "chat_id=${TELEGRAM_CHAT_ID}" \
@@ -411,6 +432,41 @@ jobs:
               echo "Telegram sendMessage succeeded"
             else
               echo "::warning::Telegram sendMessage failed: $(echo "$RESP" | jq -c '{error_code, description}')"
+            fi
+          fi
+
+          # Share Play Store phone screenshots album in Telegram
+          SHOT_DIR="fastlane/metadata/android/en-US/images/phoneScreenshots"
+          if [ -d "$SHOT_DIR" ]; then
+            MEDIA_JSON=$(jq -cn '
+              [
+                {type:"photo", media:"attach://shot1", caption:"PDF Monk v'"${VER}"' — Store Screenshots"},
+                {type:"photo", media:"attach://shot2"},
+                {type:"photo", media:"attach://shot3"},
+                {type:"photo", media:"attach://shot4"},
+                {type:"photo", media:"attach://shot5"},
+                {type:"photo", media:"attach://shot6"},
+                {type:"photo", media:"attach://shot7"},
+                {type:"photo", media:"attach://shot8"}
+              ]')
+            SHOT_RESP=$(curl -sS --retry 3 --retry-delay 2 --retry-all-errors --max-time 90 -X POST \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMediaGroup" \
+              --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
+              --form-string "media=${MEDIA_JSON}" \
+              -F "shot1=@${SHOT_DIR}/01_home_light.jpg;type=image/jpeg" \
+              -F "shot2=@${SHOT_DIR}/02_tools_hub.jpg;type=image/jpeg" \
+              -F "shot3=@${SHOT_DIR}/03_reader_doodle.jpg;type=image/jpeg" \
+              -F "shot4=@${SHOT_DIR}/04_vault_dark.jpg;type=image/jpeg" \
+              -F "shot5=@${SHOT_DIR}/05_crop_rotate.jpg;type=image/jpeg" \
+              -F "shot6=@${SHOT_DIR}/06_camera_scanner.jpg;type=image/jpeg" \
+              -F "shot7=@${SHOT_DIR}/07_sign_pdf.jpg;type=image/jpeg" \
+              -F "shot8=@${SHOT_DIR}/08_open_source_offline.jpg;type=image/jpeg" \
+              || echo '{"ok":false,"description":"curl_failed"}')
+            SHOT_OK=$(echo "$SHOT_RESP" | jq -r '.ok // false')
+            if [ "$SHOT_OK" = "true" ]; then
+              echo "Telegram sendMediaGroup succeeded for store screenshots"
+            else
+              echo "::warning::Telegram sendMediaGroup failed: $(echo "$SHOT_RESP" | jq -c '{error_code, description}')"
             fi
           fi
 

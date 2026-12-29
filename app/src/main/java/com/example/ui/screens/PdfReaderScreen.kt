@@ -436,6 +436,14 @@ fun PdfReaderScreen(
         pageBitmaps.clear()
     }
 
+    LaunchedEffect(currentVisiblePage, pageCount) {
+        if (pageBitmaps.size > 9) {
+            val keepRange = (currentVisiblePage - 4)..(currentVisiblePage + 4)
+            val staleKeys = pageBitmaps.keys.filter { it !in keepRange }
+            staleKeys.forEach { pageBitmaps.remove(it) }
+        }
+    }
+
     DisposableEffect(activeDoc.id) {
         onDispose { pageBitmaps.clear() }
     }

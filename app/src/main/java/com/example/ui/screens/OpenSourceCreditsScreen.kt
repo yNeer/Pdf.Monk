@@ -164,12 +164,12 @@ object OpenSourceCatalog {
             url = "https://github.com/J-F-Liu/lopdf"
         ),
         OpenSourceProjectItem(
-            name = "pdf-writer",
-            version = "0.12",
+            name = "jni (optional)",
+            version = "0.21",
             license = "MIT / Apache-2.0",
             category = OpenSourceCategory.RUST_CORE,
-            purpose = "Low-level pure-Rust PDF object and page writer for future native export pipelines.",
-            url = "https://github.com/typst/pdf-writer"
+            purpose = "Direct Android JNI bridge for zero-overhead Kotlin ↔ Rust calls.",
+            url = "https://github.com/jni-rs/jni-rs"
         ),
         OpenSourceProjectItem(
             name = "image",
@@ -188,11 +188,19 @@ object OpenSourceCatalog {
             url = "https://github.com/image-rs/imageproc"
         ),
         OpenSourceProjectItem(
-            name = "flate2 & zip",
-            version = "1.0 / 2.2",
+            name = "serde & serde_json",
+            version = "1.0",
             license = "MIT / Apache-2.0",
             category = OpenSourceCategory.RUST_CORE,
-            purpose = "Deflate stream compression and archive packaging in the Rust core.",
+            purpose = "Fast serialization for Vault catalog, bookmarks, forms, and reading state.",
+            url = "https://github.com/serde-rs/serde"
+        ),
+        OpenSourceProjectItem(
+            name = "flate2",
+            version = "1.0",
+            license = "MIT / Apache-2.0",
+            category = OpenSourceCategory.RUST_CORE,
+            purpose = "Deflate stream compression and decompression in the Rust core.",
             url = "https://github.com/rust-lang/flate2-rs"
         ),
         OpenSourceProjectItem(
