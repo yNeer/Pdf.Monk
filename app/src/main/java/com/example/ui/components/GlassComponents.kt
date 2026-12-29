@@ -503,7 +503,6 @@ fun FloatingIslandBottomBar(
 ) {
     val glass = LocalMonkGlass.current
     val haptic = LocalHapticFeedback.current
-    val hasAction = onCenterAction != null && centerActionIcon != null
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -553,8 +552,8 @@ fun FloatingIslandBottomBar(
                         )
                         val pillColor by animateColorAsState(
                             targetValue = when {
-                                isSelected && glass.isDark -> MonkOrangeVibrant.copy(alpha = 0.22f)
-                                isSelected -> MonkOrangePrimary.copy(alpha = 0.13f)
+                                isSelected && glass.isDark -> glass.accentVibrant.copy(alpha = 0.22f)
+                                isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
                                 else -> Color.Transparent
                             },
                             animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -562,8 +561,8 @@ fun FloatingIslandBottomBar(
                         )
                         val contentColor by animateColorAsState(
                             targetValue = when {
-                                isSelected && glass.isDark -> MonkOrangeVibrant
-                                isSelected -> MonkOrangePrimary
+                                isSelected && glass.isDark -> glass.accentVibrant
+                                isSelected -> MaterialTheme.colorScheme.primary
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             label = "nav_fg"
@@ -638,7 +637,7 @@ fun FloatingIslandBottomBar(
                 }
             }
 
-            if (hasAction && centerActionIcon != null && onCenterAction != null) {
+            if (centerActionIcon != null && onCenterAction != null) {
                 val actionInteraction = remember { MutableInteractionSource() }
                 val actionPressed by actionInteraction.collectIsPressedAsState()
                 val actionScale by animateFloatAsState(
@@ -659,13 +658,13 @@ fun FloatingIslandBottomBar(
                         .shadow(
                             elevation = 14.dp,
                             shape = CircleShape,
-                            ambientColor = MonkOrangePrimary.copy(alpha = 0.42f),
-                            spotColor = MonkOrangePrimary.copy(alpha = 0.48f)
+                            ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+                            spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
                         )
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
-                                listOf(MonkOrangeVibrant, MonkOrangePrimary)
+                                listOf(glass.accentVibrant, MaterialTheme.colorScheme.primary)
                             )
                         )
                         .border(

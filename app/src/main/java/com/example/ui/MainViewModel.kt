@@ -222,6 +222,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefs.setThemeMode(mode) }
+    fun setThemeSkin(skin: com.example.ui.theme.ThemeSkin) = viewModelScope.launch { prefs.setThemeSkin(skin) }
     fun setPagePreset(preset: PagePreset) = viewModelScope.launch { prefs.setDefaultPagePreset(preset) }
     fun setCompressionQuality(q: Int) = viewModelScope.launch { prefs.setCompressionQuality(q) }
     fun setReaderNightInvert(enabled: Boolean) = viewModelScope.launch { prefs.setReaderNightInvert(enabled) }

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.pdf.ReaderColorMode
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.ThemeSkin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -22,6 +23,7 @@ enum class PagePreset(val label: String) {
 
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeSkin: ThemeSkin = ThemeSkin.CALM_SAFFRON,
     val defaultPagePreset: PagePreset = PagePreset.A4,
     val compressionQuality: Int = 78,
     val keepOriginalOnEdit: Boolean = true,
@@ -38,6 +40,7 @@ data class UserPreferences(
 class MonkPreferences(private val context: Context) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val THEME_SKIN = stringPreferencesKey("theme_skin")
         val PAGE_PRESET = stringPreferencesKey("page_preset")
         val COMPRESSION_QUALITY = intPreferencesKey("compression_quality")
         val KEEP_ORIGINAL = booleanPreferencesKey("keep_original")
@@ -55,6 +58,9 @@ class MonkPreferences(private val context: Context) {
         val theme = runCatching {
             ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name)
         }.getOrDefault(ThemeMode.SYSTEM)
+        val skin = runCatching {
+            ThemeSkin.valueOf(prefs[Keys.THEME_SKIN] ?: ThemeSkin.CALM_SAFFRON.name)
+        }.getOrDefault(ThemeSkin.CALM_SAFFRON)
         val preset = runCatching {
             PagePreset.valueOf(prefs[Keys.PAGE_PRESET] ?: PagePreset.A4.name)
         }.getOrDefault(PagePreset.A4)
@@ -67,6 +73,7 @@ class MonkPreferences(private val context: Context) {
 
         UserPreferences(
             themeMode = theme,
+            themeSkin = skin,
             defaultPagePreset = preset,
             compressionQuality = prefs[Keys.COMPRESSION_QUALITY] ?: 78,
             keepOriginalOnEdit = prefs[Keys.KEEP_ORIGINAL] ?: true,
@@ -83,6 +90,10 @@ class MonkPreferences(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.monkDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setThemeSkin(skin: ThemeSkin) {
+        context.monkDataStore.edit { it[Keys.THEME_SKIN] = skin.name }
     }
 
     suspend fun setDefaultPagePreset(preset: PagePreset) {

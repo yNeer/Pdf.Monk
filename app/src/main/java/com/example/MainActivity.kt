@@ -52,7 +52,7 @@ class MainActivity : FragmentActivity() {
                 )
             }
 
-            PdfMonkTheme(themeMode = prefs.themeMode) {
+            PdfMonkTheme(themeMode = prefs.themeMode, themeSkin = prefs.themeSkin) {
                 PdfMonkAppRoot(viewModel = viewModel)
             }
         }

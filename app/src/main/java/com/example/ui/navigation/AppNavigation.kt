@@ -772,6 +772,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                 documentCount = documents.size,
                                 totalBytes = documents.sumOf { it.sizeBytes },
                                 onSetThemeMode = { viewModel.setThemeMode(it) },
+                                onSetThemeSkin = { viewModel.setThemeSkin(it) },
                                 onSetReaderColorMode = { viewModel.setReaderColorMode(it) },
                                 onSetPagePreset = { viewModel.setPagePreset(it) },
                                 onSetCompressionQuality = { viewModel.setCompressionQuality(it) },

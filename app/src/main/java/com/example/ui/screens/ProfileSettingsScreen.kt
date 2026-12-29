@@ -34,7 +34,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -120,6 +122,7 @@ import com.example.ui.theme.MonkOrangePrimary
 import com.example.ui.theme.MonkOrangeVibrant
 import com.example.ui.theme.SuccessEmerald
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.ThemeSkin
 import com.example.ui.theme.WarningAmber
 import kotlinx.coroutines.launch
 import java.io.File
@@ -150,6 +153,7 @@ fun ProfileSettingsScreen(
     documentCount: Int,
     totalBytes: Long,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSetThemeSkin: (ThemeSkin) -> Unit = {},
     onSetReaderColorMode: (ReaderColorMode) -> Unit,
     onSetPagePreset: (PagePreset) -> Unit,
     onSetCompressionQuality: (Int) -> Unit,
@@ -634,6 +638,78 @@ fun ProfileSettingsScreen(
                                         selectedIndex = themeModes.indexOf(prefs.themeMode).coerceAtLeast(0),
                                         onSelect = { onSetThemeMode(themeModes[it]) }
                                     )
+                                }
+                                HorizontalDivider(thickness = 0.6.dp, color = glass.glassBorder)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SettingsHeaderRow(Icons.Rounded.AutoAwesome, "Theme Skin")
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        ThemeSkin.entries.forEach { skin ->
+                                            val isSelected = prefs.themeSkin == skin
+                                            val swatchColor = when (skin) {
+                                                ThemeSkin.CALM_SAFFRON -> Color(0xFFFF5E14)
+                                                ThemeSkin.ONE_UI -> Color(0xFF0381FE)
+                                                ThemeSkin.IOS_HIG -> Color(0xFF007AFF)
+                                                ThemeSkin.MATERIAL_3E -> Color(0xFF6750A4)
+                                            }
+                                            val previewBg = when (skin) {
+                                                ThemeSkin.CALM_SAFFRON -> if (glass.isDark) Color(0xFF19130F) else Color(0xFFFCFAF8)
+                                                ThemeSkin.ONE_UI -> if (glass.isDark) Color(0xFF171717) else Color(0xFFF6F6F6)
+                                                ThemeSkin.IOS_HIG -> if (glass.isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
+                                                ThemeSkin.MATERIAL_3E -> if (glass.isDark) Color(0xFF1D1B20) else Color(0xFFFEF7FF)
+                                            }
+                                            val corner = when (skin) {
+                                                ThemeSkin.CALM_SAFFRON -> 14.dp
+                                                ThemeSkin.ONE_UI -> 18.dp
+                                                ThemeSkin.IOS_HIG -> 10.dp
+                                                ThemeSkin.MATERIAL_3E -> 16.dp
+                                            }
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(corner))
+                                                    .background(
+                                                        if (isSelected) swatchColor.copy(alpha = if (glass.isDark) 0.18f else 0.10f)
+                                                        else previewBg
+                                                    )
+                                                    .border(
+                                                        width = if (isSelected) 1.5.dp else 0.7.dp,
+                                                        color = if (isSelected) swatchColor else glass.glassBorder,
+                                                        shape = RoundedCornerShape(corner)
+                                                    )
+                                                    .clickable { onSetThemeSkin(skin) }
+                                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(22.dp)
+                                                        .clip(CircleShape)
+                                                        .background(swatchColor),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (isSelected) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Check,
+                                                            contentDescription = null,
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = skin.label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (isSelected) swatchColor else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                                 HorizontalDivider(thickness = 0.6.dp, color = glass.glassBorder)
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
