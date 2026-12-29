@@ -34,7 +34,14 @@ data class UserPreferences(
     val protectedFolders: Set<String> = emptySet(),
     val folderPinHash: String = "",
     val biometricUnlockEnabled: Boolean = true,
-    val includeBrandFooter: Boolean = true
+    val includeBrandFooter: Boolean = true,
+    // PdfCraft Extra Features
+    val showStatusBarInReader: Boolean = false,
+    val showSearchResultCount: Boolean = true,
+    val allowTwoPagesOnPhones: Boolean = false,
+    val showDocumentPropertiesInMenu: Boolean = true,
+    val showZoomButtons: Boolean = false,
+    val customQuickTools: String = ""
 )
 
 class MonkPreferences(private val context: Context) {
@@ -52,6 +59,12 @@ class MonkPreferences(private val context: Context) {
         val FOLDER_PIN_HASH = stringPreferencesKey("folder_pin_hash")
         val BIOMETRIC_UNLOCK = booleanPreferencesKey("biometric_unlock")
         val INCLUDE_BRAND_FOOTER = booleanPreferencesKey("include_brand_footer")
+        val SHOW_STATUS_BAR_IN_READER = booleanPreferencesKey("show_status_bar_in_reader")
+        val SHOW_SEARCH_RESULT_COUNT = booleanPreferencesKey("show_search_result_count")
+        val ALLOW_TWO_PAGES_ON_PHONES = booleanPreferencesKey("allow_two_pages_on_phones")
+        val SHOW_DOC_PROPERTIES_IN_MENU = booleanPreferencesKey("show_doc_properties_in_menu")
+        val SHOW_ZOOM_BUTTONS = booleanPreferencesKey("show_zoom_buttons")
+        val CUSTOM_QUICK_TOOLS = stringPreferencesKey("custom_quick_tools")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.monkDataStore.data.map { prefs ->
@@ -84,7 +97,13 @@ class MonkPreferences(private val context: Context) {
             protectedFolders = prefs[Keys.PROTECTED_FOLDERS] ?: emptySet(),
             folderPinHash = prefs[Keys.FOLDER_PIN_HASH] ?: "",
             biometricUnlockEnabled = prefs[Keys.BIOMETRIC_UNLOCK] ?: true,
-            includeBrandFooter = prefs[Keys.INCLUDE_BRAND_FOOTER] ?: true
+            includeBrandFooter = prefs[Keys.INCLUDE_BRAND_FOOTER] ?: true,
+            showStatusBarInReader = prefs[Keys.SHOW_STATUS_BAR_IN_READER] ?: false,
+            showSearchResultCount = prefs[Keys.SHOW_SEARCH_RESULT_COUNT] ?: true,
+            allowTwoPagesOnPhones = prefs[Keys.ALLOW_TWO_PAGES_ON_PHONES] ?: false,
+            showDocumentPropertiesInMenu = prefs[Keys.SHOW_DOC_PROPERTIES_IN_MENU] ?: true,
+            showZoomButtons = prefs[Keys.SHOW_ZOOM_BUTTONS] ?: false,
+            customQuickTools = prefs[Keys.CUSTOM_QUICK_TOOLS] ?: ""
         )
     }
 
@@ -151,5 +170,29 @@ class MonkPreferences(private val context: Context) {
 
     suspend fun setIncludeBrandFooter(enabled: Boolean) {
         context.monkDataStore.edit { it[Keys.INCLUDE_BRAND_FOOTER] = enabled }
+    }
+
+    suspend fun setShowStatusBarInReader(enabled: Boolean) {
+        context.monkDataStore.edit { it[Keys.SHOW_STATUS_BAR_IN_READER] = enabled }
+    }
+
+    suspend fun setShowSearchResultCount(enabled: Boolean) {
+        context.monkDataStore.edit { it[Keys.SHOW_SEARCH_RESULT_COUNT] = enabled }
+    }
+
+    suspend fun setAllowTwoPagesOnPhones(enabled: Boolean) {
+        context.monkDataStore.edit { it[Keys.ALLOW_TWO_PAGES_ON_PHONES] = enabled }
+    }
+
+    suspend fun setShowDocumentPropertiesInMenu(enabled: Boolean) {
+        context.monkDataStore.edit { it[Keys.SHOW_DOC_PROPERTIES_IN_MENU] = enabled }
+    }
+
+    suspend fun setShowZoomButtons(enabled: Boolean) {
+        context.monkDataStore.edit { it[Keys.SHOW_ZOOM_BUTTONS] = enabled }
+    }
+
+    suspend fun setCustomQuickTools(serialized: String) {
+        context.monkDataStore.edit { it[Keys.CUSTOM_QUICK_TOOLS] = serialized }
     }
 }

@@ -799,8 +799,8 @@ fun ProfileSettingsScreen(
                                     SettingsHeaderRow(Icons.Rounded.Style, "Default Reader Mode")
                                     val modes = ReaderColorMode.entries
                                     MonkSegmentedSwitch(
-                                        options = listOf("Light", "Sepia", "Dark"),
-                                        selectedIndex = modes.indexOf(prefs.readerColorMode).coerceAtLeast(0),
+                                        options = listOf("Light", "Sepia", "Dark", "E-Ink"),
+                                        selectedIndex = modes.indexOf(prefs.readerColorMode).coerceIn(0, modes.lastIndex),
                                         onSelect = { onSetReaderColorMode(modes[it]) }
                                     )
                                 }

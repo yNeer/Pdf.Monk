@@ -53,7 +53,8 @@ enum class ScanFilterMode(val label: String) {
 enum class ReaderColorMode(val label: String) {
     LIGHT("Light"),
     SEPIA("Sepia"),
-    SMART_DARK("Smart Dark")
+    SMART_DARK("Smart Dark"),
+    E_INK("E-Ink")
 }
 
 enum class PdfColorTransformMode(val label: String, val subtitle: String) {
@@ -201,6 +202,7 @@ class PdfMonkEngine(private val context: Context) {
                                 ReaderColorMode.LIGHT -> bmp
                                 ReaderColorMode.SEPIA -> applySepiaFilter(bmp)
                                 ReaderColorMode.SMART_DARK -> invertBitmap(bmp)
+                                ReaderColorMode.E_INK -> applyEInkFilter(bmp)
                             }
                             MonkBitmapCache.put(cacheKey, styled)
                             styled
@@ -1188,6 +1190,28 @@ class PdfMonkEngine(private val context: Context) {
             )
         )
         paint.colorFilter = ColorMatrixColorFilter(invert)
+        canvas.drawBitmap(src, 0f, 0f, paint)
+        src.recycle()
+        return out
+    }
+
+    private fun applyEInkFilter(src: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint()
+        val gray = ColorMatrix().apply { setSaturation(0f) }
+        val contrast = 1.65f
+        val translate = (-0.5f * contrast + 0.5f) * 255f
+        val highContrast = ColorMatrix(
+            floatArrayOf(
+                contrast, 0f, 0f, 0f, translate,
+                0f, contrast, 0f, 0f, translate,
+                0f, 0f, contrast, 0f, translate,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        gray.postConcat(highContrast)
+        paint.colorFilter = ColorMatrixColorFilter(gray)
         canvas.drawBitmap(src, 0f, 0f, paint)
         src.recycle()
         return out

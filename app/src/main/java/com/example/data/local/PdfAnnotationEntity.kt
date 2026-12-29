@@ -12,6 +12,22 @@ import kotlinx.coroutines.flow.Flow
 object AnnotationKind {
     const val HIGHLIGHT = "HIGHLIGHT"
     const val NOTE = "NOTE"
+    const val UNDERLINE = "UNDERLINE"
+    const val STRIKETHROUGH = "STRIKETHROUGH"
+    const val VOICE = "VOICE"
+    const val REPLY = "REPLY"
+
+    /** Format a threaded reply payload stored inside [PdfAnnotationEntity.selectedText]. */
+    fun encodeReplyParent(parentId: Long): String = "parent:$parentId"
+
+    /** Extract the parent annotation ID from a reply row, or null if not a reply. */
+    fun parseReplyParent(selectedText: String): Long? {
+        return if (selectedText.startsWith("parent:")) {
+            selectedText.removePrefix("parent:").trim().toLongOrNull()
+        } else {
+            null
+        }
+    }
 }
 
 @Entity(

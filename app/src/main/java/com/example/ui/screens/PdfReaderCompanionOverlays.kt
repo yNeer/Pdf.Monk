@@ -41,17 +41,26 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.VolumeUp
+import android.speech.tts.Voice
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -329,6 +338,7 @@ fun OutlineBookmarksDialog(
  * Offline Android Text-to-Speech mini player bar inspired by pdfcraft-android's Read Aloud feature.
  * Automatically reads each page aloud and advances page-by-page with speed control.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReadAloudMiniPlayer(
     file: File,
@@ -341,7 +351,7 @@ fun ReadAloudMiniPlayer(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val glass = LocalMonkGlass.current
-    val speeds = remember { listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f) }
+    val speeds = remember { listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f) }
 
     var activePage by remember(file.absolutePath) { mutableIntStateOf(startPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -349,6 +359,57 @@ fun ReadAloudMiniPlayer(
     var statusText by remember { mutableStateOf("Ready to read aloud") }
     var ttsReady by remember { mutableStateOf(false) }
     var ttsInstance by remember { mutableStateOf<TextToSpeech?>(null) }
+    var currentPageText by remember { mutableStateOf("") }
+    var charOffset by remember { mutableIntStateOf(0) }
+    var baseOffset by remember { mutableIntStateOf(0) }
+    var spokenSnippet by remember { mutableStateOf("") }
+    var fullPlayerOpen by remember { mutableStateOf(false) }
+    var voicePickerOpen by remember { mutableStateOf(false) }
+    var availableVoices by remember { mutableStateOf<List<Voice>>(emptyList()) }
+    var selectedVoiceName by remember { mutableStateOf("") }
+
+    fun speakFromOffset(targetPage: Int, text: String, startChar: Int, autoContinue: Boolean) {
+        val safePage = targetPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        val safeStart = startChar.coerceIn(0, text.length)
+        val tts = ttsInstance
+        if (tts == null || !ttsReady) {
+            statusText = "Speech engine unavailable on device"
+            isPlaying = false
+            return
+        }
+        val slice = text.substring(safeStart)
+        if (slice.isBlank()) {
+            if (autoContinue && safePage + 1 < pageCount) {
+                activePage = safePage + 1
+                onPageChanged(activePage)
+                scope.launch {
+                    val nextText = PdfTextOverlayExtractor.extractPagePlainText(file, activePage)
+                    currentPageText = nextText
+                    charOffset = 0
+                    baseOffset = 0
+                    speakFromOffset(activePage, nextText, 0, autoContinue = true)
+                }
+            } else {
+                statusText = "Finished reading"
+                isPlaying = false
+            }
+            return
+        }
+        baseOffset = safeStart
+        charOffset = safeStart
+        spokenSnippet = slice.take(120).replace('\n', ' ').trim()
+        scope.launch(Dispatchers.Main) {
+            tts.setSpeechRate(speed)
+            val chunks = slice.chunked(3200)
+            statusText = "Reading page ${safePage + 1} of $pageCount"
+            isPlaying = true
+            chunks.forEachIndexed { idx, chunk ->
+                val mode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                val id = if (idx == chunks.lastIndex) "page_end_${safePage}_${safeStart}" else "page_part_${safePage}_${idx}_${safeStart}"
+                tts.speak(chunk, mode, null, id)
+            }
+        }
+    }
 
     fun speakPage(targetPage: Int, autoContinue: Boolean) {
         val safePage = targetPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
@@ -357,12 +418,9 @@ fun ReadAloudMiniPlayer(
         statusText = "Loading page ${safePage + 1}..."
         scope.launch {
             val text = PdfTextOverlayExtractor.extractPagePlainText(file, safePage)
-            val tts = ttsInstance
-            if (tts == null || !ttsReady) {
-                statusText = "Speech engine unavailable on device"
-                isPlaying = false
-                return@launch
-            }
+            currentPageText = text
+            charOffset = 0
+            baseOffset = 0
             if (text.isBlank()) {
                 if (autoContinue && safePage + 1 < pageCount) {
                     speakPage(safePage + 1, autoContinue = true)
@@ -372,19 +430,22 @@ fun ReadAloudMiniPlayer(
                 }
                 return@launch
             }
-            withContext(Dispatchers.Main) {
-                tts.setSpeechRate(speed)
-                // Android TTS max single utterance length is ~4000 chars; chunk safely
-                val chunks = text.chunked(3200)
-                statusText = "Reading page ${safePage + 1} of $pageCount"
-                isPlaying = true
-                chunks.forEachIndexed { idx, chunk ->
-                    val mode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                    val id = if (idx == chunks.lastIndex) "page_end_$safePage" else "page_part_${safePage}_$idx"
-                    tts.speak(chunk, mode, null, id)
-                }
-            }
+            speakFromOffset(safePage, text, 0, autoContinue)
         }
+    }
+
+    fun skipByChars(delta: Int) {
+        if (currentPageText.isEmpty()) return
+        val target = (charOffset + delta).coerceIn(0, (currentPageText.length - 1).coerceAtLeast(0))
+        // Snap back to word boundary for cleaner speech
+        val snapped = if (delta < 0 && target > 0) {
+            val space = currentPageText.lastIndexOf(' ', target)
+            if (space >= 0) space + 1 else target
+        } else {
+            val space = currentPageText.indexOf(' ', target)
+            if (space >= 0) space + 1 else target
+        }
+        speakFromOffset(activePage, currentPageText, snapped, autoContinue = true)
     }
 
     DisposableEffect(context) {
@@ -392,8 +453,29 @@ fun ReadAloudMiniPlayer(
         instance = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 instance?.language = Locale.getDefault()
+                val voices = runCatching {
+                    instance?.voices
+                        ?.filter { !it.isNetworkConnectionRequired }
+                        ?.sortedWith(compareBy({ it.locale.displayName }, { it.name }))
+                        .orEmpty()
+                }.getOrDefault(emptyList())
+                availableVoices = voices
+                selectedVoiceName = instance?.voice?.name.orEmpty()
                 instance?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
+                    override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                        scope.launch(Dispatchers.Main) {
+                            val globalPos = (baseOffset + start).coerceIn(0, currentPageText.length)
+                            charOffset = globalPos
+                            if (currentPageText.isNotEmpty() && start >= 0 && end > start) {
+                                val snippetStart = (globalPos - 24).coerceAtLeast(0)
+                                val snippetEnd = (globalPos + 96).coerceAtMost(currentPageText.length)
+                                spokenSnippet = currentPageText.substring(snippetStart, snippetEnd)
+                                    .replace('\n', ' ')
+                                    .trim()
+                            }
+                        }
+                    }
                     override fun onError(utteranceId: String?) {
                         scope.launch(Dispatchers.Main) {
                             statusText = "Speech paused"
@@ -432,6 +514,12 @@ fun ReadAloudMiniPlayer(
         }
     }
 
+    val pageProgress = if (currentPageText.isNotEmpty()) {
+        (charOffset.toFloat() / currentPageText.length.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val docProgress = ((activePage + pageProgress) / pageCount.coerceAtLeast(1)).coerceIn(0f, 1f)
+
+    // Compact floating mini player
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = glass.navIslandSurface.copy(alpha = 0.98f),
@@ -441,88 +529,318 @@ fun ReadAloudMiniPlayer(
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .border(1.dp, glass.glassBorder, RoundedCornerShape(20.dp))
+            .clickable { fullPlayerOpen = true }
             .testTag("read_aloud_mini_player")
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(
+        Column(modifier = Modifier.fillMaxWidth()) {
+            LinearProgressIndicator(
+                progress = { docProgress },
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Read Aloud",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            IconButton(
-                onClick = { speakPage((activePage - 1).coerceAtLeast(0), autoContinue = true) },
-                enabled = activePage > 0,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous page")
-            }
-            IconButton(
-                onClick = {
-                    val tts = ttsInstance
-                    if (isPlaying) {
-                        tts?.stop()
-                        isPlaying = false
-                        statusText = "Paused on page ${activePage + 1}"
-                    } else {
-                        speakPage(activePage, autoContinue = true)
-                    }
-                },
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-            ) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = Color.White
-                )
-            }
-            IconButton(
-                onClick = { speakPage((activePage + 1).coerceAtMost(pageCount - 1), autoContinue = true) },
-                enabled = activePage < pageCount - 1,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = "Next page")
-            }
-            FilterChip(
-                selected = false,
-                onClick = {
-                    val nextIdx = (speeds.indexOf(speed) + 1) % speeds.size
-                    speed = speeds[nextIdx]
-                    ttsInstance?.setSpeechRate(speed)
-                    if (isPlaying) speakPage(activePage, autoContinue = true)
-                },
-                label = { Text("${speed}x", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) },
-                colors = FilterChipDefaults.filterChipColors(containerColor = glass.glassSurfaceElevated)
+                    .fillMaxWidth()
+                    .height(2.5.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
             )
-            IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Rounded.Close, contentDescription = "Close Read Aloud", modifier = Modifier.size(18.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Read Aloud · p.${activePage + 1}/$pageCount",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = spokenSnippet.ifBlank { statusText },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(
+                    onClick = { skipByChars(-220) },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(Icons.Rounded.Replay10, contentDescription = "Back 15 seconds", modifier = Modifier.size(19.dp))
+                }
+                IconButton(
+                    onClick = {
+                        val tts = ttsInstance
+                        if (isPlaying) {
+                            tts?.stop()
+                            isPlaying = false
+                            statusText = "Paused on page ${activePage + 1}"
+                        } else if (currentPageText.isNotBlank()) {
+                            speakFromOffset(activePage, currentPageText, charOffset, autoContinue = true)
+                        } else {
+                            speakPage(activePage, autoContinue = true)
+                        }
+                    },
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        tint = Color.White
+                    )
+                }
+                IconButton(
+                    onClick = { skipByChars(220) },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(Icons.Rounded.Forward10, contentDescription = "Forward 15 seconds", modifier = Modifier.size(19.dp))
+                }
+                IconButton(onClick = { fullPlayerOpen = true }, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Rounded.OpenInFull, contentDescription = "Expand player", modifier = Modifier.size(16.dp))
+                }
+                IconButton(onClick = onClose, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close Read Aloud", modifier = Modifier.size(18.dp))
+                }
             }
         }
+    }
+
+    // Full PdfCraft-style Read Aloud Player Sheet
+    if (fullPlayerOpen) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { fullPlayerOpen = false },
+            sheetState = sheetState,
+            containerColor = glass.navIslandSurface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = file.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Page ${activePage + 1} of $pageCount · $statusText",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // Live spoken phrase highlight box
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = spokenSnippet.ifBlank { "Press play to start reading aloud offline using your device voice." },
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(14.dp),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Progress bar + estimated remaining
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LinearProgressIndicator(
+                        progress = { docProgress },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                    )
+                    val remainingChars = (currentPageText.length - charOffset).coerceAtLeast(0)
+                    val estSecondsLeft = ((remainingChars / 15.0) / speed).toInt()
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Page ${(pageProgress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("~${estSecondsLeft / 60}:${(estSecondsLeft % 60).toString().padStart(2, '0')} left on page", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+
+                // Transport controls
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { speakPage((activePage - 1).coerceAtLeast(0), autoContinue = true) },
+                        enabled = activePage > 0
+                    ) {
+                        Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous page", modifier = Modifier.size(28.dp))
+                    }
+                    IconButton(onClick = { skipByChars(-220) }) {
+                        Icon(Icons.Rounded.Replay10, contentDescription = "Back 15s", modifier = Modifier.size(28.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            val tts = ttsInstance
+                            if (isPlaying) {
+                                tts?.stop()
+                                isPlaying = false
+                                statusText = "Paused"
+                            } else if (currentPageText.isNotBlank()) {
+                                speakFromOffset(activePage, currentPageText, charOffset, autoContinue = true)
+                            } else {
+                                speakPage(activePage, autoContinue = true)
+                            }
+                        },
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                    IconButton(onClick = { skipByChars(220) }) {
+                        Icon(Icons.Rounded.Forward10, contentDescription = "Forward 15s", modifier = Modifier.size(28.dp))
+                    }
+                    IconButton(
+                        onClick = { speakPage((activePage + 1).coerceAtMost(pageCount - 1), autoContinue = true) },
+                        enabled = activePage < pageCount - 1
+                    ) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = "Next page", modifier = Modifier.size(28.dp))
+                    }
+                }
+
+                // Speed selector row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Speed", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        speeds.forEach { s ->
+                            FilterChip(
+                                selected = speed == s,
+                                onClick = {
+                                    speed = s
+                                    ttsInstance?.setSpeechRate(s)
+                                    if (isPlaying && currentPageText.isNotBlank()) {
+                                        speakFromOffset(activePage, currentPageText, charOffset, autoContinue = true)
+                                    }
+                                },
+                                label = { Text("${s}x", style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+
+                // Voice picker button
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(glass.glassSurface)
+                        .border(1.dp, glass.glassBorder, RoundedCornerShape(14.dp))
+                        .clickable { voicePickerOpen = true }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Voice", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = selectedVoiceName.ifBlank { "Device default offline voice" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text("${availableVoices.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+    }
+
+    if (voicePickerOpen) {
+        AlertDialog(
+            onDismissRequest = { voicePickerOpen = false },
+            title = { Text("Choose Offline Voice") },
+            text = {
+                if (availableVoices.isEmpty()) {
+                    Text("No extra offline voices found. Using device default TTS voice.")
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                        items(availableVoices) { voice ->
+                            val selected = voice.name == selectedVoiceName
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        ttsInstance?.voice = voice
+                                        selectedVoiceName = voice.name
+                                        voicePickerOpen = false
+                                        if (isPlaying && currentPageText.isNotBlank()) {
+                                            speakFromOffset(activePage, currentPageText, charOffset, autoContinue = true)
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        voice.locale.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        voice.name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { voicePickerOpen = false }) { Text("Done") } }
+        )
     }
 }

@@ -106,6 +106,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
@@ -131,9 +132,11 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import com.example.data.local.AnnotationKind
 import com.example.data.local.PdfAnnotationEntity
 import com.example.data.local.VaultEntity
 import com.example.pdf.DoodleStroke
@@ -275,6 +278,10 @@ fun PdfReaderScreen(
     var readAloudActive by remember(activeDoc.id) { mutableStateOf(false) }
     var discardDoodlePrompt by remember { mutableStateOf(false) }
     var saveToFolderOpen by remember { mutableStateOf(false) }
+    var commentListSheetOpen by remember { mutableStateOf(false) }
+    var customizeToolbarSheetOpen by remember { mutableStateOf(false) }
+    var zoomButtonsVisible by remember { mutableStateOf(false) }
+    var enabledQuickTools by remember { mutableStateOf(QuickToolbarTool.defaultOrder) }
 
     LaunchedEffect(viewOptions.autoHideToolbar, showChrome) {
         if (viewOptions.autoHideToolbar && showChrome) {
@@ -710,6 +717,49 @@ fun PdfReaderScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(canvasBackdrop)
+            .onPreviewKeyEvent { keyEvent ->
+                handlePdfReaderKeyEvent(
+                    event = keyEvent,
+                    onFind = { if (!activeDoc.isEncrypted) searchActive = true },
+                    onPrint = {
+                        val pm = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                        pm?.print(
+                            activeDoc.fileName,
+                            MonkPdfPrintAdapter(file, activeDoc.fileName),
+                            PrintAttributes.Builder().build()
+                        )
+                    },
+                    onNextPage = {
+                        val next = (currentVisiblePage + 1).coerceAtMost((pageCount - 1).coerceAtLeast(0))
+                        scope.launch { listState.animateScrollToItem(next) }
+                    },
+                    onPrevPage = {
+                        val prev = (currentVisiblePage - 1).coerceAtLeast(0)
+                        scope.launch { listState.animateScrollToItem(prev) }
+                    },
+                    onZoomIn = { zoomScale = (zoomScale + 0.25f).coerceIn(1f, 3.6f) },
+                    onZoomOut = {
+                        zoomScale = (zoomScale - 0.25f).coerceIn(1f, 3.6f)
+                        if (zoomScale <= 1.01f) panOffset = Offset.Zero
+                    },
+                    onResetZoom = {
+                        zoomScale = 1f
+                        panOffset = Offset.Zero
+                    },
+                    onEscape = {
+                        when {
+                            searchActive -> searchActive = false
+                            commentListSheetOpen -> commentListSheetOpen = false
+                            customizeToolbarSheetOpen -> customizeToolbarSheetOpen = false
+                            pagesGridOpen -> pagesGridOpen = false
+                            moreToolsSheetOpen -> moreToolsSheetOpen = false
+                            readAloudActive -> readAloudActive = false
+                            doodleMode -> if (hasAnyDoodles) discardDoodlePrompt = true else doodleMode = false
+                            fillSignMode -> fillSignMode = false
+                        }
+                    }
+                )
+            }
     ) {
         val isWideTablet = maxWidth >= 720.dp
         Row(modifier = Modifier.fillMaxSize()) {
@@ -749,11 +799,13 @@ fun PdfReaderScreen(
                     ReaderColorMode.LIGHT -> Color(0xFFFAF9F7)
                     ReaderColorMode.SEPIA -> Color(0xFFF3E6CE)
                     ReaderColorMode.SMART_DARK -> Color(0xFF151619)
+                    ReaderColorMode.E_INK -> Color.White
                 }
                 val reflowFg = when (colorMode) {
                     ReaderColorMode.LIGHT -> Color(0xFF1E1B18)
                     ReaderColorMode.SEPIA -> Color(0xFF3E2D1E)
                     ReaderColorMode.SMART_DARK -> Color(0xFFECE7DF)
+                    ReaderColorMode.E_INK -> Color.Black
                 }
                 val rawReflow = reflowText?.ifBlank { "No embedded text found on this PDF. Try Tesseract OCR from Tools." }
                     ?: "Extracting clean reading text..."
@@ -979,6 +1031,7 @@ fun PdfReaderScreen(
                                             ReaderColorMode.LIGHT -> Color.White
                                             ReaderColorMode.SEPIA -> Color(0xFFF3E6CE)
                                             ReaderColorMode.SMART_DARK -> Color(0xFF1A1A1D)
+                                            ReaderColorMode.E_INK -> Color.White
                                         }
                                     )
                             ) {
@@ -1420,6 +1473,21 @@ fun PdfReaderScreen(
                                         onClick = { overflowOpen = false; sideNotesOpen = !sideNotesOpen }
                                     )
                                     DropdownMenuItem(
+                                        text = { Text("Comment List (${annotations.count { it.kind != AnnotationKind.REPLY }})") },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.StickyNote2, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = { overflowOpen = false; commentListSheetOpen = true }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Customize Toolbar") },
+                                        leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = { overflowOpen = false; customizeToolbarSheetOpen = true }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (zoomButtonsVisible) "Hide Zoom Controls" else "Show Zoom Controls") },
+                                        leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = { overflowOpen = false; zoomButtonsVisible = !zoomButtonsVisible }
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("View Options") },
                                         leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                         onClick = { overflowOpen = false; viewOptionsSheetOpen = true }
@@ -1432,7 +1500,8 @@ fun PdfReaderScreen(
                                             val nextMode = when (colorMode) {
                                                 ReaderColorMode.LIGHT -> ReaderColorMode.SEPIA
                                                 ReaderColorMode.SEPIA -> ReaderColorMode.SMART_DARK
-                                                ReaderColorMode.SMART_DARK -> ReaderColorMode.LIGHT
+                                                ReaderColorMode.SMART_DARK -> ReaderColorMode.E_INK
+                                                ReaderColorMode.E_INK -> ReaderColorMode.LIGHT
                                             }
                                             onChangeColorMode(nextMode)
                                         }
@@ -1565,7 +1634,8 @@ fun PdfReaderScreen(
                         val nextMode = when (colorMode) {
                             ReaderColorMode.LIGHT -> ReaderColorMode.SEPIA
                             ReaderColorMode.SEPIA -> ReaderColorMode.SMART_DARK
-                            ReaderColorMode.SMART_DARK -> ReaderColorMode.LIGHT
+                            ReaderColorMode.SMART_DARK -> ReaderColorMode.E_INK
+                            ReaderColorMode.E_INK -> ReaderColorMode.LIGHT
                         }
                         onChangeColorMode(nextMode)
                     },
@@ -1744,10 +1814,30 @@ fun PdfReaderScreen(
                 pageCount = pageCount,
                 startPage = currentVisiblePage,
                 onPageChanged = { target ->
-                    scope.launch { listState.animateScrollToItem(target) }
+                    scope.launch { listState.animateScrollToItem(target.coerceIn(0, (pageCount - 1).coerceAtLeast(0))) }
                 },
                 onClose = { readAloudActive = false },
                 modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+
+        // PdfCraft Floating Zoom Controls (for Tablets, DeX, Chromebooks)
+        if (zoomButtonsVisible && !activeDoc.isEncrypted && !reflowMode) {
+            PdfReaderZoomButtons(
+                zoomScale = zoomScale,
+                onZoomIn = { zoomScale = (zoomScale + 0.25f).coerceIn(1f, 3.6f) },
+                onZoomOut = {
+                    zoomScale = (zoomScale - 0.25f).coerceIn(1f, 3.6f)
+                    if (zoomScale <= 1.01f) panOffset = Offset.Zero
+                },
+                onResetZoom = {
+                    zoomScale = 1f
+                    panOffset = Offset.Zero
+                },
+                onDismiss = { zoomButtonsVisible = false },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 14.dp, bottom = if (showChrome || readAloudActive) 118.dp else 28.dp)
             )
         }
             }
@@ -2073,11 +2163,40 @@ fun PdfReaderScreen(
                 val nextMode = when (colorMode) {
                     ReaderColorMode.LIGHT -> ReaderColorMode.SEPIA
                     ReaderColorMode.SEPIA -> ReaderColorMode.SMART_DARK
-                    ReaderColorMode.SMART_DARK -> ReaderColorMode.LIGHT
+                    ReaderColorMode.SMART_DARK -> ReaderColorMode.E_INK
+                    ReaderColorMode.E_INK -> ReaderColorMode.LIGHT
                 }
                 onChangeColorMode(nextMode)
             },
             onDismiss = { moreToolsSheetOpen = false }
+        )
+    }
+
+    if (commentListSheetOpen) {
+        PdfCommentListSheet(
+            annotations = annotations,
+            onJumpToPage = { p ->
+                scope.launch { listState.animateScrollToItem(p.coerceIn(0, (pageCount - 1).coerceAtLeast(0))) }
+            },
+            onAddReply = { parent, replyText ->
+                onAddStickyNote(
+                    parent.pageIndex,
+                    parent.normLeft,
+                    parent.normTop,
+                    "Reply to p.${parent.pageIndex + 1}: $replyText",
+                    parent.colorArgb
+                )
+            },
+            onDeleteAnnotation = onDeleteAnnotation,
+            onDismiss = { commentListSheetOpen = false }
+        )
+    }
+
+    if (customizeToolbarSheetOpen) {
+        CustomizeToolbarSheet(
+            enabledTools = enabledQuickTools,
+            onSave = { updated -> enabledQuickTools = updated },
+            onDismiss = { customizeToolbarSheetOpen = false }
         )
     }
 
