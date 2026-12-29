@@ -1474,20 +1474,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         uris: List<Uri>,
         targetFormat: ImageTargetFormat,
         quality: Int,
-        baseName: String
+        baseName: String,
+        cropRect: com.example.pdf.NormalizedCropRect? = null,
+        maxDimensionPx: Int = 0,
+        targetSizeKb: Int? = null
     ) = viewModelScope.launch {
-        runToolJob("Converting ${uris.size} image(s) to ${targetFormat.label}...") {
+        runToolJob("Processing ${uris.size} image(s)...") {
             val (outFile, mime) = advancedEngine.convertImagesBatch(
                 imageUris = uris,
                 targetFormat = targetFormat,
                 qualityPercent = quality,
                 exportsDir = repository.exportsDir,
-                baseName = baseName
+                baseName = baseName,
+                cropRect = cropRect,
+                maxDimensionPx = maxDimensionPx,
+                targetSizeKb = targetSizeKb
             ) { p -> updateProgress(p) }
+            val kbNote = if (targetSizeKb != null && targetSizeKb > 0) " (target ≤ ${targetSizeKb} KB)" else ""
             _toolFeedback.value = ToolUiFeedback(
                 resultFile = outFile,
                 resultMimeType = mime,
-                summaryText = "Converted ${uris.size} image(s) into ${outFile.name} (${formatBytes(outFile.length())})."
+                summaryText = "Saved ${outFile.name} (${formatBytes(outFile.length())})$kbNote."
             )
         }
     }

@@ -510,6 +510,9 @@ class PdfMonkAdvancedEngine(
         qualityPercent: Int,
         exportsDir: File,
         baseName: String,
+        cropRect: NormalizedCropRect? = null,
+        maxDimensionPx: Int = 0,
+        targetSizeKb: Int? = null,
         onProgress: (Float) -> Unit = {}
     ): Pair<File, String> = withContext(Dispatchers.IO) {
         require(imageUris.isNotEmpty()) { "Select at least one image to convert." }
@@ -525,14 +528,78 @@ class PdfMonkAdvancedEngine(
         }
         val cleanBase = baseName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "converted" }
 
+        fun processBitmap(src: Bitmap, applyCrop: Boolean): Bitmap {
+            var current = src
+            val hasCrop = cropRect != null && (
+                cropRect.left > 0.005f || cropRect.top > 0.005f ||
+                    cropRect.right < 0.995f || cropRect.bottom < 0.995f
+                )
+            if (applyCrop && hasCrop && cropRect != null) {
+                val cropped = DocumentEdgeDetector.cropBitmap(current, cropRect)
+                if (cropped !== current) {
+                    current.recycle()
+                    current = cropped
+                }
+            }
+            if (maxDimensionPx > 0) {
+                val maxSide = maxOf(current.width, current.height)
+                if (maxSide > maxDimensionPx) {
+                    val scale = maxDimensionPx.toFloat() / maxSide.toFloat()
+                    val nw = (current.width * scale).toInt().coerceAtLeast(1)
+                    val nh = (current.height * scale).toInt().coerceAtLeast(1)
+                    val scaled = Bitmap.createScaledBitmap(current, nw, nh, true)
+                    if (scaled !== current) {
+                        current.recycle()
+                        current = scaled
+                    }
+                }
+            }
+            return current
+        }
+
+        fun encodeToBytes(bmp: Bitmap): ByteArray {
+            if (targetSizeKb == null || targetSizeKb <= 0 || targetFormat == ImageTargetFormat.PNG) {
+                val baos = ByteArrayOutputStream()
+                bmp.compress(compressFmt, qualityPercent.coerceIn(15, 100), baos)
+                return baos.toByteArray()
+            }
+            val limitBytes = targetSizeKb * 1024
+            var working = bmp
+            var best = ByteArray(0)
+            for (scaleAttempt in 0 until 4) {
+                var q = qualityPercent.coerceIn(20, 95)
+                while (q >= 12) {
+                    val baos = ByteArrayOutputStream()
+                    working.compress(compressFmt, q, baos)
+                    val bytes = baos.toByteArray()
+                    best = bytes
+                    if (bytes.size <= limitBytes) {
+                        if (working !== bmp) working.recycle()
+                        return bytes
+                    }
+                    q -= 8
+                }
+                if (scaleAttempt < 3) {
+                    val nw = (working.width * 0.78f).toInt().coerceAtLeast(160)
+                    val nh = (working.height * 0.78f).toInt().coerceAtLeast(160)
+                    if (nw == working.width && nh == working.height) break
+                    val smaller = Bitmap.createScaledBitmap(working, nw, nh, true)
+                    if (working !== bmp) working.recycle()
+                    working = smaller
+                }
+            }
+            if (working !== bmp) working.recycle()
+            return best
+        }
+
         if (imageUris.size == 1) {
             val raw = context.contentResolver.openInputStream(imageUris.first())?.use { BitmapFactory.decodeStream(it) }
                 ?: throw IllegalStateException("Could not decode selected image.")
+            val processed = processBitmap(raw, applyCrop = true)
+            val bytes = encodeToBytes(processed)
             val outFile = File(exportsDir, "${cleanBase}.${targetFormat.ext}")
-            FileOutputStream(outFile).use { fos ->
-                raw.compress(compressFmt, qualityPercent.coerceIn(25, 100), fos)
-            }
-            raw.recycle()
+            outFile.writeBytes(bytes)
+            processed.recycle()
             onProgress(1f)
             return@withContext outFile to targetFormat.mime
         }
@@ -542,11 +609,11 @@ class PdfMonkAdvancedEngine(
             imageUris.forEachIndexed { idx, uri ->
                 val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
                     ?: throw IllegalStateException("Could not decode image #${idx + 1}")
-                val baos = ByteArrayOutputStream()
-                raw.compress(compressFmt, qualityPercent.coerceIn(25, 100), baos)
-                raw.recycle()
+                val processed = processBitmap(raw, applyCrop = false)
+                val bytes = encodeToBytes(processed)
+                processed.recycle()
                 zos.putNextEntry(ZipEntry("image_${idx + 1}.${targetFormat.ext}"))
-                zos.write(baos.toByteArray())
+                zos.write(bytes)
                 zos.closeEntry()
                 onProgress((idx + 1).toFloat() / imageUris.size)
             }

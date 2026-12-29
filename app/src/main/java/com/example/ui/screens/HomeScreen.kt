@@ -408,10 +408,10 @@ fun HomeScreen(
                         }
 
                         val featured = listOf(
+                            PdfToolType.IMAGE_CONVERTER,
                             PdfToolType.CROP_PDF,
                             PdfToolType.VERIFY_SIGNATURE,
-                            PdfToolType.COMPRESS,
-                            PdfToolType.OCR_SCAN
+                            PdfToolType.COMPRESS
                         )
                         val cols = if (isWide) 4 else 2
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

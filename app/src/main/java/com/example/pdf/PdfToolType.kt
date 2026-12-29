@@ -189,12 +189,12 @@ enum class PdfToolType(
         badge = "6 Formats"
     ),
     IMAGE_CONVERTER(
-        title = "Image Format Converter",
-        shortTitle = "Img Convert",
-        subtitle = "Batch convert JPG, PNG, and WebP images offline with quality slider",
+        title = "Image Studio",
+        shortTitle = "Image",
+        subtitle = "Crop, compress to exact KB, resize & convert JPG, PNG, WebP offline",
         category = ToolCategory.CONVERT,
         monkRole = MonkRole.IMG_CONVERTER,
-        badge = "PNG/WebP"
+        badge = "Crop & KB"
     ),
 
     // 5. Create & Design
