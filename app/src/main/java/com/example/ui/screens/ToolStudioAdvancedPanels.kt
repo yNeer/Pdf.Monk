@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +24,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Draw
@@ -126,10 +129,71 @@ fun AdvancedToolPanels(
             var quality by remember { mutableFloatStateOf(68f) }
             var dpiWidth by remember { mutableFloatStateOf(1100f) }
             var presetTier by remember { mutableIntStateOf(1) } // 0=Compact, 1=Balanced, 2=Print Crisp
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val estRatio = when {
+                quality <= 48f -> 0.34f
+                quality <= 72f -> 0.56f
+                else -> 0.80f
+            }
+            val savedPct = ((1f - estRatio) * 100f).roundToInt().coerceIn(5, 85)
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 VaultPdfPickerCard("PDF to Compress", selectedDoc, documents, onSelectDoc, onImportExternal)
+
+                // Live File Size Savings Card (Orion Store-inspired)
+                selectedDoc?.let { doc ->
+                    val estBytes = (doc.sizeBytes * estRatio).toLong().coerceAtLeast(1024L)
+                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Estimated Output", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                MonkTagBadge(text = "−$savedPct% SMALLER", accent = SuccessEmerald)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                Column {
+                                    Text("Original", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(formatBytes(doc.sizeBytes), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("Compressed", style = MaterialTheme.typography.labelSmall, color = SuccessEmerald)
+                                    Text(
+                                        "≈ ${formatBytes(estBytes)}",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SuccessEmerald
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(estRatio.coerceIn(0.12f, 0.96f))
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(SuccessEmerald)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Compression Preset", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         MonkSelectableTile(
                             selected = presetTier == 0,
@@ -177,35 +241,6 @@ fun AdvancedToolPanels(
                         }
                         Text("Target Resolution Width: ${dpiWidth.roundToInt()} px", style = MaterialTheme.typography.labelLarge)
                         Slider(value = dpiWidth, onValueChange = { dpiWidth = it; presetTier = -1 }, valueRange = 650f..1650f)
-                        selectedDoc?.let { doc ->
-                            val estRatio = when {
-                                quality <= 48f -> 0.34f
-                                quality <= 72f -> 0.56f
-                                else -> 0.80f
-                            }
-                            val estBytes = (doc.sizeBytes * estRatio).toLong().coerceAtLeast(1024L)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(SuccessEmerald.copy(alpha = 0.10f))
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "Original: ${formatBytes(doc.sizeBytes)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    "Est. ≈ ${formatBytes(estBytes)}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SuccessEmerald
-                                )
-                            }
-                        }
                     }
                 }
                 MonkPrimaryButton(
@@ -612,7 +647,7 @@ fun AdvancedToolPanels(
                     }
                 }
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Quick Presets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             presets.forEach { p ->
@@ -632,23 +667,49 @@ fun AdvancedToolPanels(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Text("Color", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Color", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                colorSwatches[selectedSwatchIdx].first,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = activeColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             colorSwatches.forEachIndexed { idx, (label, rgb) ->
                                 val c = Color(rgb.first, rgb.second, rgb.third)
-                                FilterChip(
-                                    selected = selectedSwatchIdx == idx,
-                                    onClick = { selectedSwatchIdx = idx },
-                                    leadingIcon = {
-                                        Box(
-                                            Modifier
-                                                .size(12.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(c)
+                                val selected = selectedSwatchIdx == idx
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .then(
+                                            if (selected) Modifier.border(2.5.dp, c, CircleShape).padding(3.dp)
+                                            else Modifier.padding(2.dp)
                                         )
-                                    },
-                                    label = { Text(label) }
-                                )
+                                        .clip(CircleShape)
+                                        .background(c)
+                                        .clickable { selectedSwatchIdx = idx },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            Icons.Rounded.Check,
+                                            contentDescription = label,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                         Text("Angle Presets", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)

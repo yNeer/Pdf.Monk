@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,10 +22,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -104,14 +107,141 @@ fun UtilityToolPanels(
             var targetSize by remember { mutableStateOf(PdfTargetSize.A4) }
             var nUp by remember { mutableIntStateOf(2) }
             var landscape by remember { mutableStateOf(true) }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 VaultPdfPickerCard("PDF to Resize / Impose", selectedDoc, documents, onSelectDoc, onImportExternal)
+
+                // Live Proportional Sheet Preview Card (Adobe Scan-inspired)
                 GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Sheet Layout Preview", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            MonkTagBadge(
+                                text = "${targetSize.label} · ${if (landscape) "LANDSCAPE" else "PORTRAIT"} · $nUp-UP",
+                                accent = MonkOrangePrimary
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(168.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val sheetRatio = if (landscape) 1.414f else 0.707f
+                            Box(
+                                modifier = Modifier
+                                    .height(142.dp)
+                                    .aspectRatio(sheetRatio)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White)
+                                    .border(1.5.dp, MonkOrangePrimary.copy(alpha = 0.75f), RoundedCornerShape(6.dp))
+                                    .padding(10.dp)
+                            ) {
+                                when (nUp) {
+                                    1 -> Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(MonkOrangePrimary.copy(alpha = 0.10f))
+                                            .border(1.dp, MonkOrangePrimary.copy(alpha = 0.45f), RoundedCornerShape(4.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("1", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MonkOrangePrimary)
+                                    }
+                                    2 -> Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf("1", "2").forEach { num ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxSize()
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(MonkOrangePrimary.copy(alpha = 0.10f))
+                                                    .border(1.dp, MonkOrangePrimary.copy(alpha = 0.45f), RoundedCornerShape(4.dp)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(num, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MonkOrangePrimary)
+                                            }
+                                        }
+                                    }
+                                    else -> Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf(listOf("1", "2"), listOf("3", "4")).forEach { pair ->
+                                            Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                pair.forEach { num ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .fillMaxSize()
+                                                            .clip(RoundedCornerShape(4.dp))
+                                                            .background(MonkOrangePrimary.copy(alpha = 0.10f))
+                                                            .border(1.dp, MonkOrangePrimary.copy(alpha = 0.45f), RoundedCornerShape(4.dp)),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(num, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MonkOrangePrimary)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Visual Horizontal Paper Size Preset Strip (Adobe Scan-inspired)
+                GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Target Sheet Paper Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             PdfTargetSize.entries.forEach { sz ->
-                                FilterChip(selected = targetSize == sz, onClick = { targetSize = sz }, label = { Text(sz.label) })
+                                val selected = targetSize == sz
+                                Column(
+                                    modifier = Modifier
+                                        .width(78.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (selected) MonkOrangePrimary.copy(alpha = 0.12f)
+                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                        )
+                                        .border(
+                                            width = if (selected) 1.6.dp else 0.8.dp,
+                                            color = if (selected) MonkOrangePrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable { targetSize = sz }
+                                        .padding(vertical = 10.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(
+                                                width = if (landscape) 28.dp else 20.dp,
+                                                height = if (landscape) 20.dp else 28.dp
+                                            )
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(if (selected) MonkOrangePrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+                                    )
+                                    Text(
+                                        text = sz.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MonkOrangePrimary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                         Text("Pages per Sheet (N-Up)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

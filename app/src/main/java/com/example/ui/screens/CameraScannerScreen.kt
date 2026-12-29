@@ -149,10 +149,11 @@ import kotlin.math.roundToInt
 
 private enum class AdobeScanMode(val label: String, val defaultFilter: ScanFilterMode) {
     WHITEBOARD("Whiteboard", ScanFilterMode.WHITEBOARD),
-    RECEIPT("Receipt", ScanFilterMode.RECEIPT),
+    BOOK("Book", ScanFilterMode.MAGIC_CONTRAST),
     DOCUMENT("Document", ScanFilterMode.MAGIC_CONTRAST),
     ID_CARD("ID Card", ScanFilterMode.MAGIC_CONTRAST),
-    FORM("Form", ScanFilterMode.GRAYSCALE)
+    BUSINESS_CARD("Business Card", ScanFilterMode.MAGIC_CONTRAST),
+    RECEIPT("Receipt", ScanFilterMode.RECEIPT)
 }
 
 private enum class ScannerStage {
@@ -1014,6 +1015,40 @@ fun CameraScannerScreen(
                         drawLine(accent, Offset(0f, h), Offset(0f, h - corner), strokeWidth = 6f)
                         drawLine(accent, Offset(w, h), Offset(w - corner, h), strokeWidth = 6f)
                         drawLine(accent, Offset(w, h), Offset(w, h - corner), strokeWidth = 6f)
+                        if (scanMode == AdobeScanMode.BOOK) {
+                            drawLine(
+                                color = accent.copy(alpha = 0.90f),
+                                start = Offset(0f, h / 2f),
+                                end = Offset(w, h / 2f),
+                                strokeWidth = 5f,
+                                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(22f, 16f), 0f)
+                            )
+                        }
+                    }
+
+                    // Contextual mode guidance pill (inspired by Adobe Scan Book / ID / Business Card overlays)
+                    val modeHint = when (scanMode) {
+                        AdobeScanMode.BOOK -> "Align book spine with dotted line · 1 / 2"
+                        AdobeScanMode.ID_CARD -> "Scan front then back — combine on 1 page"
+                        AdobeScanMode.BUSINESS_CARD -> "Frame business card inside corners"
+                        else -> null
+                    }
+                    if (modeHint != null) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.Black.copy(alpha = 0.66f),
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .border(0.8.dp, MonkOrangeVibrant.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                        ) {
+                            Text(
+                                text = modeHint,
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
                     }
 
                     // Top Translucent Controls Bar
@@ -1121,7 +1156,7 @@ fun CameraScannerScreen(
                                 ) {
                                     Text(
                                         text = mode.label,
-                                        color = if (active) Color.White else Color.White.copy(alpha = 0.58f),
+                                        color = if (active) MonkOrangeVibrant else Color.White.copy(alpha = 0.62f),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                                     )
