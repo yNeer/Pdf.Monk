@@ -36,18 +36,21 @@ import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RestorePage
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -263,6 +266,8 @@ fun VaultScreen(
 
     @Composable
     fun VaultListPane(isTwoPane: Boolean, modifier: Modifier = Modifier) {
+        var overflowMenuOpen by remember { mutableStateOf(false) }
+
         LazyColumn(
             modifier = modifier.fillMaxHeight(),
             contentPadding = PaddingValues(
@@ -271,69 +276,135 @@ fun VaultScreen(
                 top = contentPadding.calculateTopPadding() + 12.dp,
                 bottom = contentPadding.calculateBottomPadding() + 112.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // 1. Flagship Header — Files + muted count + clean icon actions
             item {
-                MonkGroupedActionCard(
-                    title = "App Folders & Vault",
-                    subtitle = "${documents.size} PDFs  •  ${folders.size} Folders  •  ${formatBytes(documents.sumOf { it.sizeBytes })}",
-                    primaryCtaLabel = "Save File",
-                    primaryCtaIcon = Icons.Rounded.FileUpload,
-                    primaryCtaTestTag = "vault_import_button",
-                    onPrimaryCta = { pickFolderForImport = true },
-                    actions = listOf(
-                        MonkGroupedActionItem(
-                            icon = Icons.Rounded.Lock,
-                            label = "Vault",
-                            subtitle = ".monkvault",
-                            accent = MaterialTheme.colorScheme.primary,
-                            testTag = "vault_export_archive_btn",
-                            onClick = { archiveDialogMode = true }
-                        ),
-                        MonkGroupedActionItem(
-                            icon = Icons.Rounded.RestorePage,
-                            label = "Restore",
-                            subtitle = ".monkvault",
-                            accent = InfoCobalt,
-                            testTag = "vault_import_archive_btn",
-                            onClick = { archiveDialogMode = false }
-                        ),
-                        MonkGroupedActionItem(
-                            icon = Icons.Rounded.Backup,
-                            label = "Export ZIP",
-                            subtitle = "Unencrypted",
-                            accent = SuccessEmerald,
-                            testTag = "vault_export_zip_btn",
-                            onClick = { exportPlainZipLauncher.launch("PDFMonk_Vault_${System.currentTimeMillis() / 1000}.zip") }
-                        ),
-                        MonkGroupedActionItem(
-                            icon = Icons.Rounded.Folder,
-                            label = "Open ZIP",
-                            subtitle = "Import",
-                            accent = MaterialTheme.colorScheme.primary,
-                            testTag = "vault_import_zip_btn",
-                            onClick = { importPlainZipLauncher.launch(arrayOf("application/zip", "*/*")) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Files",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.SemiBold
                         )
-                    ),
-                    footer = if (unlockedFolders.isNotEmpty() && prefs.protectedFolders.isNotEmpty()) {
-                        {
-                            MonkGlassButton(
-                                onClick = { viewModel.lockAllSanctuaryFolders() },
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                modifier = Modifier.fillMaxWidth().testTag("vault_relock_folders_btn")
+                        Text(
+                            text = "${documents.size}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { pickFolderForImport = true },
+                            modifier = Modifier.testTag("vault_import_button")
+                        ) {
+                            Icon(
+                                Icons.Rounded.FileUpload,
+                                contentDescription = "Import PDF",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        IconButton(
+                            onClick = { createFolderOpen = true },
+                            modifier = Modifier.testTag("vault_new_folder_chip")
+                        ) {
+                            Icon(
+                                Icons.Rounded.CreateNewFolder,
+                                contentDescription = "New Folder",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = { vaultViewMode = if (vaultViewMode == 0) 1 else 0 },
+                            modifier = Modifier.testTag("vault_view_mode_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (vaultViewMode == 0) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                                contentDescription = if (vaultViewMode == 0) "Compact list view" else "Comfortable card view",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Box {
+                            IconButton(
+                                onClick = { overflowMenuOpen = true },
+                                modifier = Modifier.testTag("vault_backup_menu_btn")
                             ) {
-                                Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Re-Lock Protected Sanctuary Folders")
+                                Icon(
+                                    Icons.Rounded.MoreVert,
+                                    contentDescription = "Backup & archive options",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = overflowMenuOpen,
+                                onDismissRequest = { overflowMenuOpen = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Export Encrypted Backup (.monkvault)") },
+                                    leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                                    onClick = {
+                                        overflowMenuOpen = false
+                                        archiveDialogMode = true
+                                    },
+                                    modifier = Modifier.testTag("vault_export_archive_btn")
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Restore Backup (.monkvault)") },
+                                    leadingIcon = { Icon(Icons.Rounded.RestorePage, contentDescription = null) },
+                                    onClick = {
+                                        overflowMenuOpen = false
+                                        archiveDialogMode = false
+                                    },
+                                    modifier = Modifier.testTag("vault_import_archive_btn")
+                                )
+                                HorizontalDivider(thickness = 0.5.dp)
+                                DropdownMenuItem(
+                                    text = { Text("Export ZIP") },
+                                    leadingIcon = { Icon(Icons.Rounded.Backup, contentDescription = null) },
+                                    onClick = {
+                                        overflowMenuOpen = false
+                                        exportPlainZipLauncher.launch("PDFMonk_Files_${System.currentTimeMillis() / 1000}.zip")
+                                    },
+                                    modifier = Modifier.testTag("vault_export_zip_btn")
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Import ZIP") },
+                                    leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null) },
+                                    onClick = {
+                                        overflowMenuOpen = false
+                                        importPlainZipLauncher.launch(arrayOf("application/zip", "*/*"))
+                                    },
+                                    modifier = Modifier.testTag("vault_import_zip_btn")
+                                )
+                                if (unlockedFolders.isNotEmpty() && prefs.protectedFolders.isNotEmpty()) {
+                                    HorizontalDivider(thickness = 0.5.dp)
+                                    DropdownMenuItem(
+                                        text = { Text("Re-Lock Protected Folders") },
+                                        leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                                        onClick = {
+                                            overflowMenuOpen = false
+                                            viewModel.lockAllSanctuaryFolders()
+                                        },
+                                        modifier = Modifier.testTag("vault_relock_folders_btn")
+                                    )
+                                }
                             }
                         }
-                    } else null
-                )
+                    }
+                }
             }
 
             if (batchProgress.busy) {
                 item {
-                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(batchProgress.label, style = MaterialTheme.typography.labelLarge)
                             val frac = if (batchProgress.total > 0) batchProgress.current.toFloat() / batchProgress.total else 0.3f
@@ -343,99 +414,68 @@ fun VaultScreen(
                 }
             }
 
+            // 2. Quiet Spotlight Search Pill
             item {
                 MonkSearchPill(
                     value = search,
                     onValueChange = { search = it },
-                    placeholder = "Search file name, folder, or tool...",
+                    placeholder = "Search files, folders, or text...",
                     modifier = Modifier.fillMaxWidth(),
                     testTag = "vault_search_input"
                 )
             }
 
+            // 3. Clean Folder Pill Strip
             item {
-                val visiblePages = visibleDocs.sumOf { it.pageCount }
-                val favCount = documents.count { it.isFavorite }
-                val lockedCount = prefs.protectedFolders.count { !isFolderUnlocked(it) }
-                val lockText = if (lockedCount > 0) " · $lockedCount locked" else ""
-                MonkOneLineStat(
-                    text = "Showing ${visibleDocs.size}/${documents.size} PDFs · ${visiblePages}p · $favCount starred$lockText",
-                    icon = Icons.Rounded.VerifiedUser,
-                    accent = SuccessEmerald,
-                    testTag = "vault_live_stat"
-                )
-            }
-
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("App Folders & Biometric Sanctuary", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            FilterChip(
-                                selected = selectedFolder == "All",
-                                onClick = { selectedFolder = "All" },
-                                leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("All (${documents.count { isFolderUnlocked(it.folderName) }})") },
-                                shape = RoundedCornerShape(16.dp),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = Color.White,
-                                    selectedLeadingIconColor = Color.White
-                                ),
-                                modifier = Modifier.testTag("vault_folder_all")
-                            )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = selectedFolder == "All",
+                            onClick = { selectedFolder = "All" },
+                            label = { Text("All (${documents.count { isFolderUnlocked(it.folderName) }})") },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier.testTag("vault_folder_all")
+                        )
+                    }
+                    items(folders) { folder ->
+                        val isQuick = folder.equals("Quick Access", ignoreCase = true)
+                        val isProtected = isFolderProtected(folder)
+                        val isLocked = isProtected && !isFolderUnlocked(folder)
+                        val count = if (isQuick) {
+                            documents.count { isFolderUnlocked(it.folderName) && (it.isFavorite || it.folderName.equals("Quick Access", ignoreCase = true)) }
+                        } else {
+                            documents.count { it.folderName.equals(folder, ignoreCase = true) }
                         }
-                        items(folders) { folder ->
-                            val isQuick = folder.equals("Quick Access", ignoreCase = true)
-                            val isProtected = isFolderProtected(folder)
-                            val isLocked = isProtected && !isFolderUnlocked(folder)
-                            val count = if (isQuick) {
-                                documents.count { isFolderUnlocked(it.folderName) && (it.isFavorite || it.folderName.equals("Quick Access", ignoreCase = true)) }
-                            } else {
-                                documents.count { it.folderName.equals(folder, ignoreCase = true) }
-                            }
-                            FilterChip(
-                                selected = selectedFolder.equals(folder, ignoreCase = true),
-                                onClick = {
-                                    selectedFolder = folder
-                                    if (isLocked) requestUnlockFolder(folder)
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = when {
-                                            isLocked -> Icons.Rounded.Lock
-                                            isProtected -> Icons.Rounded.LockOpen
-                                            isQuick -> Icons.Rounded.Star
-                                            else -> Icons.Rounded.Folder
-                                        },
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                label = { Text(if (isLocked) "$folder (Locked)" else "$folder ($count)") },
-                                shape = RoundedCornerShape(16.dp),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = Color.White,
-                                    selectedLeadingIconColor = Color.White
-                                ),
-                                modifier = Modifier.testTag("vault_folder_${folder.lowercase().replace(' ', '_')}")
-                            )
-                        }
-                        item {
-                            FilterChip(
-                                selected = false,
-                                onClick = { createFolderOpen = true },
-                                leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("New Folder") },
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.testTag("vault_new_folder_chip")
-                            )
-                        }
+                        FilterChip(
+                            selected = selectedFolder.equals(folder, ignoreCase = true),
+                            onClick = {
+                                selectedFolder = folder
+                                if (isLocked) requestUnlockFolder(folder)
+                            },
+                            leadingIcon = when {
+                                isLocked -> { { Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(15.dp)) } }
+                                isProtected -> { { Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(15.dp)) } }
+                                isQuick -> { { Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(15.dp)) } }
+                                else -> null
+                            },
+                            label = { Text(if (isLocked) folder else "$folder ($count)") },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier.testTag("vault_folder_${folder.lowercase().replace(' ', '_')}")
+                        )
                     }
                 }
             }
 
+            // Contextual folder actions — shown only when inside a specific unlocked folder
             if (selectedFolder != "All" && !selectedFolderLocked) {
                 item {
                     val isProtected = isFolderProtected(selectedFolder)
@@ -451,60 +491,57 @@ fun VaultScreen(
                                 }
                             },
                             leadingIcon = { Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text(if (isProtected) "Sanctuary Protected (Tap to Unprotect)" else "Protect with Biometric & PIN") },
+                            label = { Text(if (isProtected) "Protected (Remove Lock)" else "Lock Folder") },
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.testTag("vault_protect_folder_btn")
                         )
                         FilterChip(
                             selected = false,
                             onClick = { batchDialogFolder = selectedFolder },
                             leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("Batch Folder ($unlockedInFolder)") },
+                            label = { Text("Batch ($unlockedInFolder)") },
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.testTag("vault_batch_folder_btn")
                         )
                     }
                 }
             }
 
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(tags) { tag ->
-                        FilterChip(
-                            selected = filterTag == tag,
-                            onClick = { filterTag = tag },
-                            label = { Text(tag) },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = Color.White
-                            ),
-                            modifier = Modifier.testTag("vault_filter_${tag.lowercase()}")
-                        )
+            // Quiet tag filter chips (compact)
+            if (documents.isNotEmpty()) {
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(tags) { tag ->
+                            FilterChip(
+                                selected = filterTag == tag,
+                                onClick = { filterTag = tag },
+                                label = { Text(tag, style = MaterialTheme.typography.labelMedium) },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                    selectedLabelColor = MaterialTheme.colorScheme.primary
+                                ),
+                                border = null,
+                                modifier = Modifier.testTag("vault_filter_${tag.lowercase()}")
+                            )
+                        }
                     }
                 }
             }
 
-            item {
-                MonkSegmentedSwitch(
-                    options = listOf("Bento Cards (${visibleDocs.size})", "Compact List"),
-                    selectedIndex = vaultViewMode,
-                    onSelect = { vaultViewMode = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    testTagPrefix = "vault_view_mode"
-                )
-            }
-
+            // File list — clean, calm, document-first
             if (selectedFolderLocked) {
                 item {
-                    GlassBentoCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(22.dp),
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            PlayfulBabyMonkVector(role = MonkRole.LOCK_GUARDIAN, size = 78.dp)
-                            Text("Biometric Folder Sanctuary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            PlayfulBabyMonkVector(role = MonkRole.LOCK_GUARDIAN, size = 72.dp)
+                            Text("Protected Folder", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "\"$selectedFolder\" is locked. Authenticate via BiometricPrompt or your Sanctuary PIN to access documents.",
+                                "\"$selectedFolder\" is locked. Authenticate with biometrics or your PIN to view files.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -529,13 +566,13 @@ fun VaultScreen(
                     MonkEmptyStateCard(
                         icon = if (search.isNotBlank()) Icons.Rounded.Folder else MonkUiIcons.PdfScroll,
                         title = when {
-                            search.isNotBlank() -> "No PDFs match \"$search\""
-                            selectedFolder == "All" -> "Your PDF Vault is quiet"
-                            else -> "No files in \"$selectedFolder\" yet"
+                            search.isNotBlank() -> "No files match \"$search\""
+                            selectedFolder == "All" -> "No files yet"
+                            else -> "No files in \"$selectedFolder\""
                         },
                         subtitle = when {
-                            hasActiveFilters -> "Try clearing your search or folder filter, or import a new PDF."
-                            else -> "Import a PDF or scan a document to keep it organized 100% offline."
+                            hasActiveFilters -> "Try clearing your search or filter, or import a PDF."
+                            else -> "Scan a document or import a PDF to keep everything offline."
                         },
                         actionLabel = if (selectedFolder == "All") "Import PDF" else "Add to $selectedFolder",
                         onAction = {
@@ -568,16 +605,20 @@ fun VaultScreen(
                             .fillMaxWidth()
                             .animateItem()
                             .then(
-                                if (isSelectedInSplit) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(22.dp))
+                                if (isSelectedInSplit) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp))
                                 else Modifier
                             ),
-                        cornerRadius = 22.dp,
+                        cornerRadius = 18.dp,
+                        elevated = false,
                         testTag = "vault_doc_${doc.id}"
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(if (vaultViewMode == 1) 10.dp else 14.dp),
+                                .padding(
+                                    horizontal = if (vaultViewMode == 1) 12.dp else 14.dp,
+                                    vertical = if (vaultViewMode == 1) 10.dp else 12.dp
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -586,8 +627,8 @@ fun VaultScreen(
                                 MonkIconBadge(
                                     icon = if (doc.isEncrypted) MonkUiIcons.TempleLock else MonkUiIcons.PdfScroll,
                                     contentDescription = null,
-                                    size = if (vaultViewMode == 1) 38.dp else 46.dp,
-                                    iconSize = if (vaultViewMode == 1) 18.dp else 22.dp
+                                    size = if (vaultViewMode == 1) 38.dp else 44.dp,
+                                    iconSize = if (vaultViewMode == 1) 18.dp else 20.dp
                                 )
                                 if (isOcrRunning) {
                                     Box(
@@ -607,26 +648,26 @@ fun VaultScreen(
                                     }
                                 }
                             }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(doc.fileName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Spacer(Modifier.height(2.dp))
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = "${doc.pageCount}p  |  ${formatBytes(doc.sizeBytes)}  |  ${formatShortDate(doc.createdAt)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = doc.fileName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (vaultViewMode == 0) {
-                                    Spacer(Modifier.height(6.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        MonkTagBadge(text = doc.folderName)
-                                        MonkTagBadge(text = doc.actionTag)
-                                        if (isOcrRunning) {
-                                            MonkTagBadge(text = "OCR…", accent = MaterialTheme.colorScheme.primary)
-                                        }
-                                    }
+                                val metaSuffix = buildString {
+                                    append("${doc.pageCount}p · ${formatBytes(doc.sizeBytes)} · ${formatShortDate(doc.createdAt)}")
+                                    if (vaultViewMode == 0 && doc.folderName.isNotBlank()) append(" · ${doc.folderName}")
+                                    if (isOcrRunning) append(" · OCR…")
                                 }
+                                Text(
+                                    text = metaSuffix,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isOcrRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             IconButton(
                                 onClick = { viewModel.toggleFavorite(doc) },

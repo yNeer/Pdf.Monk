@@ -200,7 +200,7 @@ fun HomeScreen(
                 } else if (quickMatches.isNotEmpty()) {
                     item {
                         Text(
-                            "Vault Files",
+                            "Files",
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary
                         )

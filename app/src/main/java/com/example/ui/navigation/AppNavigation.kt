@@ -263,7 +263,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
         listOf(
             NavIslandItem("home", "Home", MonkUiIcons.TempleHome, MonkUiIcons.TempleHome),
             NavIslandItem("tools", "Tools", MonkUiIcons.LotusTools, MonkUiIcons.LotusTools),
-            NavIslandItem("vault", "Vault", MonkUiIcons.ScrollVault, MonkUiIcons.ScrollVault),
+            NavIslandItem("vault", "Files", MonkUiIcons.ScrollVault, MonkUiIcons.ScrollVault),
             NavIslandItem("packs", "Profile", Icons.Rounded.Person, Icons.Rounded.Person)
         )
     }
@@ -357,7 +357,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab("tools") }
                     )
                     NavigationDrawerItem(
-                        label = { Text("Vault", fontWeight = FontWeight.Medium) },
+                        label = { Text("Files", fontWeight = FontWeight.Medium) },
                         selected = currentTabId == "vault",
                         icon = { Icon(MonkUiIcons.ScrollVault, contentDescription = null, modifier = Modifier.size(20.dp)) },
                         colors = drawerItemColors,
