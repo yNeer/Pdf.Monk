@@ -426,38 +426,82 @@ fun PageAnnotationsOverlay(
                     // 4. VIEW mode: tap existing highlight to inspect, tap outside to clear selection,
                     //    or long-press + continuous slide to select words (Google Drive style!)
                     if (activeMode == ReaderInteractionMode.VIEW && currentOnLongPress != null) {
+                        val longPressSlopPx = viewConfiguration.touchSlop.coerceAtLeast(18f)
                         var isLongPress = false
-                        val up = try {
+                        var movedTooFar = false
+                        var multiTouch = false
+                        var upChange: androidx.compose.ui.input.pointer.PointerInputChange? = null
+
+                        try {
                             withTimeout(viewConfiguration.longPressTimeoutMillis) {
-                                waitForUpOrCancellation()
+                                while (true) {
+                                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                    val pressedChanges = event.changes.filter { it.pressed }
+                                    if (pressedChanges.size > 1) {
+                                        multiTouch = true
+                                        break
+                                    }
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                    if (change == null || !change.pressed) {
+                                        upChange = change
+                                        break
+                                    }
+                                    val moved = hypot(
+                                        (change.position.x - dxDown).toDouble(),
+                                        (change.position.y - dyDown).toDouble()
+                                    ).toFloat()
+                                    if (moved > longPressSlopPx) {
+                                        movedTooFar = true
+                                        break
+                                    }
+                                }
                             }
                         } catch (_: PointerEventTimeoutCancellationException) {
                             isLongPress = true
-                            null
                         }
 
-                        if (!isLongPress && up != null) {
-                            val moved = hypot((up.position.x - dxDown).toDouble(), (up.position.y - dyDown).toDouble()).toFloat()
+                        if (!isLongPress && !movedTooFar && !multiTouch && upChange != null) {
+                            val moved = hypot((upChange!!.position.x - dxDown).toDouble(), (upChange!!.position.y - dyDown).toDouble()).toFloat()
                             if (moved <= tapSlopPx) {
                                 val hitHighlight = currentHighlights.firstOrNull { hl ->
                                     nxDown in (hl.normLeft - 0.010f)..(hl.normRight + 0.010f) &&
                                         nyDown in (hl.normTop - 0.008f)..(hl.normBottom + 0.008f)
                                 }
                                 if (hitHighlight != null) {
-                                    up.consume()
+                                    upChange?.consume()
                                     currentOnTapHighlight(hitHighlight)
                                 } else if (currentRange != null) {
-                                    up.consume()
+                                    upChange?.consume()
                                     currentOnClearSelection?.invoke()
                                 }
                             }
                         } else if (isLongPress) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            currentOnLongPress?.invoke(nxDown, nyDown)
-
-                            val anchorIdx = if (currentRuns.isNotEmpty() && currentOnUpdateRange != null) {
-                                findHitTextRunIndex(currentRuns, nxDown, nyDown)
+                            val initialRuns = currentRuns
+                            val anchorIdx = if (initialRuns.isNotEmpty() && currentOnUpdateRange != null) {
+                                findHitTextRunIndex(initialRuns, nxDown, nyDown)
+                                    ?: findNearestTextRunIndex(initialRuns, nxDown, nyDown)?.takeIf { idx ->
+                                        val r = initialRuns[idx]
+                                        val dx = when {
+                                            nxDown < r.left -> r.left - nxDown
+                                            nxDown > r.right -> nxDown - r.right
+                                            else -> 0f
+                                        }
+                                        val dy = when {
+                                            nyDown < r.top -> r.top - nyDown
+                                            nyDown > r.bottom -> nyDown - r.bottom
+                                            else -> 0f
+                                        }
+                                        hypot(dx.toDouble(), dy.toDouble()) <= 0.075
+                                    }
                             } else null
+
+                            if (anchorIdx != null && currentOnUpdateRange != null) {
+                                currentOnUpdateRange?.invoke(anchorIdx, anchorIdx)
+                            } else {
+                                currentOnLongPress?.invoke(nxDown, nyDown)
+                            }
+
                             var lastTargetIdx = anchorIdx
                             currentOnDragActive?.invoke(true)
                             try {
@@ -469,13 +513,14 @@ fun PageAnnotationsOverlay(
                                         change.consume()
                                         val latestRuns = currentRuns
                                         val latestUpdate = currentOnUpdateRange
-                                        if (anchorIdx != null && latestRuns.isNotEmpty() && latestUpdate != null) {
+                                        val activeAnchor = lastTargetIdx?.let { anchorIdx } ?: anchorIdx
+                                        if (activeAnchor != null && latestRuns.isNotEmpty() && latestUpdate != null) {
                                             val curX = (change.position.x / w).coerceIn(0f, 1f)
                                             val curY = (change.position.y / h).coerceIn(0f, 1f)
                                             val targetIdx = findNearestTextRunIndex(latestRuns, curX, curY)
                                             if (targetIdx != null && targetIdx != lastTargetIdx) {
                                                 lastTargetIdx = targetIdx
-                                                latestUpdate(minOf(anchorIdx, targetIdx), maxOf(anchorIdx, targetIdx))
+                                                latestUpdate(minOf(activeAnchor, targetIdx), maxOf(activeAnchor, targetIdx))
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }
                                         }

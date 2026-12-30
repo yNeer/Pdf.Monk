@@ -39,7 +39,7 @@ object PdfTextOverlayExtractor {
     ): List<NormalizedTextRun> = withContext(Dispatchers.IO) {
         if (!sourceFile.exists()) return@withContext emptyList()
         runCatching {
-            PDDocument.load(sourceFile).use { doc ->
+            PDDocument.load(sourceFile, "").use { doc ->
                 extractPageTextRunsFromDoc(doc, pageIndexZeroBased)
             }
         }.getOrDefault(emptyList())

@@ -1064,8 +1064,8 @@ fun PdfReaderScreen(
                                     }
                                 }
                             }
-                            LaunchedEffect(activeDoc.id, pageIdx, interactionMode, renderRevision) {
-                                if (interactionMode == ReaderInteractionMode.SELECT_TEXT && pageTextRuns[pageIdx] == null) {
+                            LaunchedEffect(activeDoc.id, file, pageIdx, isViewLocked, renderRevision) {
+                                if (!isViewLocked && pageTextRuns[pageIdx] == null) {
                                     pageTextRuns[pageIdx] = PdfTextOverlayExtractor.extractPageTextRuns(file, pageIdx)
                                 }
                             }
@@ -1190,6 +1190,20 @@ fun PdfReaderScreen(
                                                             pageTextRuns[pageIdx] = it
                                                         }
                                                     val hitIdx = findHitTextRunIndex(runs, nx, ny)
+                                                        ?: findNearestTextRunIndex(runs, nx, ny)?.takeIf { idx ->
+                                                            val r = runs[idx]
+                                                            val dx = when {
+                                                                nx < r.left -> r.left - nx
+                                                                nx > r.right -> nx - r.right
+                                                                else -> 0f
+                                                            }
+                                                            val dy = when {
+                                                                ny < r.top -> r.top - ny
+                                                                ny > r.bottom -> ny - r.bottom
+                                                                else -> 0f
+                                                            }
+                                                            kotlin.math.hypot(dx.toDouble(), dy.toDouble()) <= 0.075
+                                                        }
                                                     if (hitIdx != null) {
                                                         updateTextSelectionRange(pageIdx, hitIdx, hitIdx)
                                                     }
