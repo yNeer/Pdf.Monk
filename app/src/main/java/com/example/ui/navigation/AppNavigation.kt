@@ -547,7 +547,7 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                         MonkSquircleIconButton(
                                             onClick = { navigateTopTab("tools") },
                                             icon = Icons.Rounded.Search,
-                                            contentDescription = "Search 30 PDF Tools",
+                                            contentDescription = "Search ${com.example.pdf.PdfToolType.entries.size} PDF Tools",
                                             modifier = Modifier
                                                 .padding(end = 4.dp)
                                                 .testTag("topbar_search_tools")

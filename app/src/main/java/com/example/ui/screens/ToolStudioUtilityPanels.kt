@@ -99,6 +99,7 @@ import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkGlassButton
 import com.example.ui.components.MonkGroupedSwitchRow
 import com.example.ui.components.MonkPrimaryButton
+import com.example.ui.components.MonkSegmentedSwitch
 import com.example.ui.components.MonkSelectableTile
 import com.example.ui.components.MonkTagBadge
 import com.example.ui.theme.InfoCobalt
@@ -689,326 +690,377 @@ fun UtilityToolPanels(
                     }
                 }
 
-                // 2. Direct Touch-Screen Crop Preview (single image, zero sliders)
+                // Tabbed controls matching the app's segmented tabber UI (Crop | Rotate | Compress)
+                var activeImageTab by remember { mutableIntStateOf(0) }
+                MonkSegmentedSwitch(
+                    options = listOf("Crop", "Rotate", "Compress"),
+                    selectedIndex = activeImageTab,
+                    onSelect = { activeImageTab = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    testTagPrefix = "image_studio_tab"
+                )
+
                 val bmp = previewBmp
-                if (singleUri != null && bmp != null) {
-                    val primaryColor = MaterialTheme.colorScheme.primary
-                    GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("Crop", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                    val transformBadge = buildList {
-                                        if (rotationDeg != 0) add("${rotationDeg}°")
-                                        if (flipH) add("Flipped")
-                                        if (grayscale) add("B&W")
-                                    }.joinToString(" · ")
-                                    if (transformBadge.isNotEmpty()) {
-                                        MonkTagBadge(text = transformBadge, accent = primaryColor)
-                                    }
-                                }
-                                Text(
-                                    text = "Reset",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = primaryColor,
-                                    modifier = Modifier.clickable {
-                                        cropRect = com.example.pdf.NormalizedCropRect()
-                                        rotationDeg = 0
-                                        flipH = false
-                                        grayscale = false
-                                    }
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio((bmp.width.toFloat() / bmp.height.coerceAtLeast(1)).coerceIn(0.65f, 1.8f))
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.Black)
-                                    .pointerInput(bmp.width, bmp.height) {
-                                        var activeCorner = -1
-                                        detectDragGestures(
-                                            onDragStart = { pos ->
-                                                val w = size.width.toFloat().coerceAtLeast(1f)
-                                                val h = size.height.toFloat().coerceAtLeast(1f)
-                                                val pts = listOf(
-                                                    Offset(cropRect.left * w, cropRect.top * h),
-                                                    Offset(cropRect.right * w, cropRect.top * h),
-                                                    Offset(cropRect.right * w, cropRect.bottom * h),
-                                                    Offset(cropRect.left * w, cropRect.bottom * h)
-                                                )
-                                                val best = pts.withIndex().minByOrNull { (_, p) ->
-                                                    kotlin.math.hypot((p.x - pos.x).toDouble(), (p.y - pos.y).toDouble())
-                                                }
-                                                activeCorner = if (best != null &&
-                                                    kotlin.math.hypot((best.value.x - pos.x).toDouble(), (best.value.y - pos.y).toDouble()) < 96f
-                                                ) best.index else -1
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                if (activeCorner < 0) return@detectDragGestures
-                                                change.consume()
-                                                val dx = dragAmount.x / size.width.toFloat().coerceAtLeast(1f)
-                                                val dy = dragAmount.y / size.height.toFloat().coerceAtLeast(1f)
-                                                val minSpan = 0.10f
-                                                cropRect = when (activeCorner) {
-                                                    0 -> cropRect.copy(
-                                                        left = (cropRect.left + dx).coerceIn(0f, cropRect.right - minSpan),
-                                                        top = (cropRect.top + dy).coerceIn(0f, cropRect.bottom - minSpan)
-                                                    )
-                                                    1 -> cropRect.copy(
-                                                        right = (cropRect.right + dx).coerceIn(cropRect.left + minSpan, 1f),
-                                                        top = (cropRect.top + dy).coerceIn(0f, cropRect.bottom - minSpan)
-                                                    )
-                                                    2 -> cropRect.copy(
-                                                        right = (cropRect.right + dx).coerceIn(cropRect.left + minSpan, 1f),
-                                                        bottom = (cropRect.bottom + dy).coerceIn(cropRect.top + minSpan, 1f)
-                                                    )
-                                                    else -> cropRect.copy(
-                                                        left = (cropRect.left + dx).coerceIn(0f, cropRect.right - minSpan),
-                                                        bottom = (cropRect.bottom + dy).coerceIn(cropRect.top + minSpan, 1f)
-                                                    )
-                                                }
-                                            },
-                                            onDragEnd = { activeCorner = -1 },
-                                            onDragCancel = { activeCorner = -1 }
+                val primaryColor = MaterialTheme.colorScheme.primary
+
+                when (activeImageTab) {
+                    0 -> {
+                        // Tab 1: Direct Touch-Screen Crop (single image, zero sliders)
+                        if (singleUri != null && bmp != null) {
+                            GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Drag corners to crop", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                            val transformBadge = buildList {
+                                                if (rotationDeg != 0) add("${rotationDeg}°")
+                                                if (flipH) add("Flipped")
+                                                if (grayscale) add("B&W")
+                                            }.joinToString(" · ")
+                                            if (transformBadge.isNotEmpty()) {
+                                                MonkTagBadge(text = transformBadge, accent = primaryColor)
+                                            }
+                                        }
+                                        Text(
+                                            text = "Reset",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = primaryColor,
+                                            modifier = Modifier.clickable { cropRect = com.example.pdf.NormalizedCropRect() }
                                         )
                                     }
-                            ) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = "Image crop preview",
-                                    contentScale = ContentScale.FillBounds,
-                                    colorFilter = if (grayscale) grayscaleFilter else null,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val l = cropRect.left * size.width
-                                    val t = cropRect.top * size.height
-                                    val r = cropRect.right * size.width
-                                    val b = cropRect.bottom * size.height
-                                    val mask = androidx.compose.ui.graphics.Path().apply {
-                                        fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
-                                        addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
-                                        addRect(androidx.compose.ui.geometry.Rect(l, t, r, b))
-                                    }
-                                    drawPath(mask, color = Color.Black.copy(alpha = 0.45f))
-                                    drawRect(
-                                        color = primaryColor,
-                                        topLeft = Offset(l, t),
-                                        size = androidx.compose.ui.geometry.Size((r - l).coerceAtLeast(1f), (b - t).coerceAtLeast(1f)),
-                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
-                                    )
-                                    listOf(Offset(l, t), Offset(r, t), Offset(r, b), Offset(l, b)).forEach { pt ->
-                                        drawCircle(color = Color.White, radius = 9.5.dp.toPx(), center = pt)
-                                        drawCircle(color = primaryColor, radius = 6.dp.toPx(), center = pt)
-                                    }
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                val aspects = listOf(
-                                    "Free" to null,
-                                    "1:1" to 1f,
-                                    "4:3" to 4f / 3f,
-                                    "16:9" to 16f / 9f,
-                                    "Passport" to 35f / 45f
-                                )
-                                aspects.forEach { (label, ratio) ->
-                                    FilterChip(
-                                        selected = false,
-                                        onClick = {
-                                            if (ratio == null) {
-                                                cropRect = com.example.pdf.NormalizedCropRect()
-                                            } else {
-                                                val imgRatio = bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
-                                                val targetInNorm = ratio / imgRatio
-                                                val (nw, nh) = if (targetInNorm >= 1f) 1f to (1f / targetInNorm) else targetInNorm to 1f
-                                                val padX = (1f - nw) / 2f
-                                                val padY = (1f - nh) / 2f
-                                                cropRect = com.example.pdf.NormalizedCropRect(padX, padY, 1f - padX, 1f - padY)
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio((bmp.width.toFloat() / bmp.height.coerceAtLeast(1)).coerceIn(0.65f, 1.8f))
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color.Black)
+                                            .pointerInput(bmp.width, bmp.height) {
+                                                var activeCorner = -1
+                                                detectDragGestures(
+                                                    onDragStart = { pos ->
+                                                        val w = size.width.toFloat().coerceAtLeast(1f)
+                                                        val h = size.height.toFloat().coerceAtLeast(1f)
+                                                        val pts = listOf(
+                                                            Offset(cropRect.left * w, cropRect.top * h),
+                                                            Offset(cropRect.right * w, cropRect.top * h),
+                                                            Offset(cropRect.right * w, cropRect.bottom * h),
+                                                            Offset(cropRect.left * w, cropRect.bottom * h)
+                                                        )
+                                                        val best = pts.withIndex().minByOrNull { (_, p) ->
+                                                            kotlin.math.hypot((p.x - pos.x).toDouble(), (p.y - pos.y).toDouble())
+                                                        }
+                                                        activeCorner = if (best != null &&
+                                                            kotlin.math.hypot((best.value.x - pos.x).toDouble(), (best.value.y - pos.y).toDouble()) < 96f
+                                                        ) best.index else -1
+                                                    },
+                                                    onDrag = { change, dragAmount ->
+                                                        if (activeCorner < 0) return@detectDragGestures
+                                                        change.consume()
+                                                        val dx = dragAmount.x / size.width.toFloat().coerceAtLeast(1f)
+                                                        val dy = dragAmount.y / size.height.toFloat().coerceAtLeast(1f)
+                                                        val minSpan = 0.10f
+                                                        cropRect = when (activeCorner) {
+                                                            0 -> cropRect.copy(
+                                                                left = (cropRect.left + dx).coerceIn(0f, cropRect.right - minSpan),
+                                                                top = (cropRect.top + dy).coerceIn(0f, cropRect.bottom - minSpan)
+                                                            )
+                                                            1 -> cropRect.copy(
+                                                                right = (cropRect.right + dx).coerceIn(cropRect.left + minSpan, 1f),
+                                                                top = (cropRect.top + dy).coerceIn(0f, cropRect.bottom - minSpan)
+                                                            )
+                                                            2 -> cropRect.copy(
+                                                                right = (cropRect.right + dx).coerceIn(cropRect.left + minSpan, 1f),
+                                                                bottom = (cropRect.bottom + dy).coerceIn(cropRect.top + minSpan, 1f)
+                                                            )
+                                                            else -> cropRect.copy(
+                                                                left = (cropRect.left + dx).coerceIn(0f, cropRect.right - minSpan),
+                                                                bottom = (cropRect.bottom + dy).coerceIn(cropRect.top + minSpan, 1f)
+                                                            )
+                                                        }
+                                                    },
+                                                    onDragEnd = { activeCorner = -1 },
+                                                    onDragCancel = { activeCorner = -1 }
+                                                )
                                             }
-                                        },
-                                        label = { Text(label, style = MaterialTheme.typography.labelSmall) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 3. Rotate, Flip & Grayscale card
-                GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Rotate, Flip & Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            if (bmp != null && (rotationDeg != 0 || flipH || grayscale)) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = "Transform preview",
-                                    contentScale = ContentScale.Crop,
-                                    colorFilter = if (grayscale) grayscaleFilter else null,
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .graphicsLayer {
-                                            rotationZ = rotationDeg.toFloat()
-                                            scaleX = if (flipH) -1f else 1f
+                                    ) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = "Image crop preview",
+                                            contentScale = ContentScale.FillBounds,
+                                            colorFilter = if (grayscale) grayscaleFilter else null,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                                            val l = cropRect.left * size.width
+                                            val t = cropRect.top * size.height
+                                            val r = cropRect.right * size.width
+                                            val b = cropRect.bottom * size.height
+                                            val mask = androidx.compose.ui.graphics.Path().apply {
+                                                fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                                                addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+                                                addRect(androidx.compose.ui.geometry.Rect(l, t, r, b))
+                                            }
+                                            drawPath(mask, color = Color.Black.copy(alpha = 0.45f))
+                                            drawRect(
+                                                color = primaryColor,
+                                                topLeft = Offset(l, t),
+                                                size = androidx.compose.ui.geometry.Size((r - l).coerceAtLeast(1f), (b - t).coerceAtLeast(1f)),
+                                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                                            )
+                                            listOf(Offset(l, t), Offset(r, t), Offset(r, b), Offset(l, b)).forEach { pt ->
+                                                drawCircle(color = Color.White, radius = 9.5.dp.toPx(), center = pt)
+                                                drawCircle(color = primaryColor, radius = 6.dp.toPx(), center = pt)
+                                            }
                                         }
-                                )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        val aspects = listOf(
+                                            "Free" to null,
+                                            "1:1" to 1f,
+                                            "4:3" to 4f / 3f,
+                                            "16:9" to 16f / 9f,
+                                            "Passport" to 35f / 45f
+                                        )
+                                        aspects.forEach { (label, ratio) ->
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = {
+                                                    if (ratio == null) {
+                                                        cropRect = com.example.pdf.NormalizedCropRect()
+                                                    } else {
+                                                        val imgRatio = bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
+                                                        val targetInNorm = ratio / imgRatio
+                                                        val (nw, nh) = if (targetInNorm >= 1f) 1f to (1f / targetInNorm) else targetInNorm to 1f
+                                                        val padX = (1f - nw) / 2f
+                                                        val padY = (1f - nh) / 2f
+                                                        cropRect = com.example.pdf.NormalizedCropRect(padX, padY, 1f - padX, 1f - padY)
+                                                    }
+                                                },
+                                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            FilterChip(
-                                selected = rotationDeg == 270,
-                                onClick = { rotationDeg = (rotationDeg + 270) % 360 },
-                                leadingIcon = { Icon(Icons.Rounded.Rotate90DegreesCcw, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                                label = { Text("90° L", style = MaterialTheme.typography.labelSmall) }
-                            )
-                            FilterChip(
-                                selected = rotationDeg == 90,
-                                onClick = { rotationDeg = (rotationDeg + 90) % 360 },
-                                leadingIcon = { Icon(Icons.Rounded.Rotate90DegreesCw, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                                label = { Text("90° R", style = MaterialTheme.typography.labelSmall) }
-                            )
-                            FilterChip(
-                                selected = rotationDeg == 180,
-                                onClick = { rotationDeg = if (rotationDeg == 180) 0 else 180 },
-                                leadingIcon = { Icon(Icons.Rounded.ScreenRotation, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                                label = { Text("180°", style = MaterialTheme.typography.labelSmall) }
-                            )
-                            FilterChip(
-                                selected = flipH,
-                                onClick = { flipH = !flipH },
-                                leadingIcon = { Icon(Icons.Rounded.Flip, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                                label = { Text("Flip H", style = MaterialTheme.typography.labelSmall) }
-                            )
-                            FilterChip(
-                                selected = grayscale,
-                                onClick = { grayscale = !grayscale },
-                                leadingIcon = { Icon(Icons.Rounded.Contrast, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                                label = { Text("B&W", style = MaterialTheme.typography.labelSmall) }
-                            )
-                        }
-                    }
-                }
-
-                // 4. Compress, Resize & Format card with Live File Size indicator
-                GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Compress & Format", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ImageTargetFormat.entries.forEach { fmt ->
-                                FilterChip(
-                                    selected = targetFmt == fmt,
-                                    onClick = { targetFmt = fmt },
-                                    label = { Text(fmt.label) }
-                                )
-                            }
-                        }
-                        if (targetFmt != ImageTargetFormat.PNG) {
-                            Text("Target File Size", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                val targets = listOf(null to "Auto", 50 to "50 KB", 100 to "100 KB", 200 to "200 KB", 500 to "500 KB")
-                                targets.forEach { (kb, label) ->
-                                    FilterChip(
-                                        selected = targetSizeKb == kb,
-                                        onClick = { targetSizeKb = kb },
-                                        label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                        } else {
+                            GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = if (pickedUris.size > 1) "Batch mode (${pickedUris.size} images)" else "Select a single image to crop",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = if (pickedUris.size > 1) "Use Rotate or Compress tabs to process all selected images together." else "Tap Choose above to pick an image.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-                            if (targetSizeKb == null) {
-                                val est = estBytes
-                                val deltaText = if (est != null && origBytes > 0L) {
-                                    val pct = ((est - origBytes).toDouble() / origBytes.toDouble() * 100.0).roundToInt()
-                                    if (pct <= 0) " (${pct}%)" else " (+${pct}%)"
-                                } else ""
+                        }
+                    }
+
+                    1 -> {
+                        // Tab 2: Rotate, Flip & B&W (Grayscale) with live preview
+                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Quality · ${quality.roundToInt()}%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                                    if (est != null) {
-                                        Text(
-                                            text = if (origBytes > 0L) {
-                                                "${formatBytes(origBytes)} → ~${formatBytes(est)}$deltaText"
-                                            } else {
-                                                "~${formatBytes(est)}"
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (origBytes > 0L && est < origBytes) SuccessEmerald else MaterialTheme.colorScheme.primary
+                                    Text("Rotate, Flip & Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = "Reset",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = primaryColor,
+                                        modifier = Modifier.clickable {
+                                            rotationDeg = 0
+                                            flipH = false
+                                            grayscale = false
+                                        }
+                                    )
+                                }
+                                if (bmp != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(190.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color.Black.copy(alpha = 0.08f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = "Transform preview",
+                                            contentScale = ContentScale.Fit,
+                                            colorFilter = if (grayscale) grayscaleFilter else null,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(8.dp)
+                                                .graphicsLayer {
+                                                    rotationZ = rotationDeg.toFloat()
+                                                    scaleX = if (flipH) -1f else 1f
+                                                }
                                         )
-                                    } else {
+                                    }
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FilterChip(
+                                        selected = rotationDeg == 270,
+                                        onClick = { rotationDeg = (rotationDeg + 270) % 360 },
+                                        leadingIcon = { Icon(Icons.Rounded.Rotate90DegreesCcw, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        label = { Text("90° Left") }
+                                    )
+                                    FilterChip(
+                                        selected = rotationDeg == 90,
+                                        onClick = { rotationDeg = (rotationDeg + 90) % 360 },
+                                        leadingIcon = { Icon(Icons.Rounded.Rotate90DegreesCw, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        label = { Text("90° Right") }
+                                    )
+                                    FilterChip(
+                                        selected = rotationDeg == 180,
+                                        onClick = { rotationDeg = if (rotationDeg == 180) 0 else 180 },
+                                        leadingIcon = { Icon(Icons.Rounded.ScreenRotation, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        label = { Text("180°") }
+                                    )
+                                    FilterChip(
+                                        selected = flipH,
+                                        onClick = { flipH = !flipH },
+                                        leadingIcon = { Icon(Icons.Rounded.Flip, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        label = { Text("Flip H") }
+                                    )
+                                    FilterChip(
+                                        selected = grayscale,
+                                        onClick = { grayscale = !grayscale },
+                                        leadingIcon = { Icon(Icons.Rounded.Contrast, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        label = { Text("B&W") }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        // Tab 3: Compress, Reduce Size, Resize & Format with Live File Size Estimate
+                        GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Format", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ImageTargetFormat.entries.forEach { fmt ->
+                                        FilterChip(
+                                            selected = targetFmt == fmt,
+                                            onClick = { targetFmt = fmt },
+                                            label = { Text(fmt.label) }
+                                        )
+                                    }
+                                }
+                                if (targetFmt != ImageTargetFormat.PNG) {
+                                    Text("Target File Size", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        val targets = listOf(null to "Auto", 50 to "50 KB", 100 to "100 KB", 200 to "200 KB", 500 to "500 KB")
+                                        targets.forEach { (kb, label) ->
+                                            FilterChip(
+                                                selected = targetSizeKb == kb,
+                                                onClick = { targetSizeKb = kb },
+                                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                                            )
+                                        }
+                                    }
+                                    if (targetSizeKb == null) {
+                                        val est = estBytes
+                                        val deltaText = if (est != null && origBytes > 0L) {
+                                            val pct = ((est - origBytes).toDouble() / origBytes.toDouble() * 100.0).roundToInt()
+                                            if (pct <= 0) " (${pct}%)" else " (+${pct}%)"
+                                        } else ""
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Quality · ${quality.roundToInt()}%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                            if (est != null) {
+                                                Text(
+                                                    text = if (origBytes > 0L) {
+                                                        "${formatBytes(origBytes)} → ~${formatBytes(est)}$deltaText"
+                                                    } else {
+                                                        "~${formatBytes(est)}"
+                                                    },
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (origBytes > 0L && est < origBytes) SuccessEmerald else MaterialTheme.colorScheme.primary
+                                                )
+                                            } else {
+                                                Text(
+                                                    "${quality.roundToInt()}%",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                        Slider(value = quality, onValueChange = { quality = it }, valueRange = 20f..100f)
+                                    }
+                                } else if (estBytes != null) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Estimated PNG", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text(
-                                            "${quality.roundToInt()}%",
+                                            text = "~${formatBytes(estBytes!!)}",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
-                                Slider(value = quality, onValueChange = { quality = it }, valueRange = 20f..100f)
-                            }
-                        } else if (estBytes != null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Estimated PNG", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(
-                                    text = "~${formatBytes(estBytes!!)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                        Text("Resize Max Side", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            val dims = listOf(0 to "Original", 2048 to "2048px", 1280 to "1280px", 800 to "800px")
-                            dims.forEach { (px, label) ->
-                                FilterChip(
-                                    selected = maxDimPx == px,
-                                    onClick = { maxDimPx = px },
-                                    label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                                Text("Resize Max Side", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    val dims = listOf(0 to "Original", 2048 to "2048px", 1280 to "1280px", 800 to "800px")
+                                    dims.forEach { (px, label) ->
+                                        FilterChip(
+                                            selected = maxDimPx == px,
+                                            onClick = { maxDimPx = px },
+                                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                                        )
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = baseName,
+                                    onValueChange = { baseName = it },
+                                    label = { Text("Output Name") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
                     }
                 }
-
-                OutlinedTextField(
-                    value = baseName,
-                    onValueChange = { baseName = it },
-                    label = { Text("Output Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
                 MonkPrimaryButton(
                     onClick = {
                         viewModel.runImageFormatConverter(
