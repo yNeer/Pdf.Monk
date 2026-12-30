@@ -168,9 +168,62 @@ class PdfMonkEngine(private val context: Context) {
             }
         }.getOrElse {
             runCatching {
-                PDDocument.load(file).use { it.numberOfPages }
+                PDDocument.load(file, "").use { it.numberOfPages }
             }.getOrDefault(0)
         }
+    }
+
+    /**
+     * Returns true if [file] can be viewed without prompting the user for a password.
+     * This includes unencrypted PDFs AND owner-password / permissions-locked ("view-only")
+     * PDFs that have an empty user password.
+     */
+    suspend fun canOpenWithoutPassword(file: File): Boolean = withContext(Dispatchers.IO) {
+        if (!file.exists()) return@withContext false
+        val nativeOk = runCatching {
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { it.pageCount > 0 }
+            }
+        }.getOrDefault(false)
+        if (nativeOk) return@withContext true
+
+        runCatching {
+            PDDocument.load(file, "").use { it.numberOfPages > 0 }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * If [file] is readable with an empty user password (view-only / owner-locked) but Android's
+     * [PdfRenderer] rejects it directly, produces a temporary readable copy in [cacheDir] without
+     * modifying the original file. Returns null if a real user password is required.
+     */
+    suspend fun prepareReadableFile(file: File, cacheDir: File): File? = withContext(Dispatchers.IO) {
+        if (!file.exists()) return@withContext null
+        val directOk = runCatching {
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { it.pageCount > 0 }
+            }
+        }.getOrDefault(false)
+        if (directOk) return@withContext file
+
+        // Owner-locked / view-only PDF with empty user password: strip security into a cache copy for viewing
+        runCatching {
+            val outDir = File(cacheDir, "view_only_unlocked").apply { mkdirs() }
+            val tempOut = File(outDir, "${file.nameWithoutExtension}_${file.length()}.pdf")
+            if (tempOut.exists() && tempOut.length() > 0L) {
+                val cachedOk = runCatching {
+                    ParcelFileDescriptor.open(tempOut, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                        PdfRenderer(pfd).use { it.pageCount > 0 }
+                    }
+                }.getOrDefault(false)
+                if (cachedOk) return@withContext tempOut
+            }
+            PDDocument.load(file, "").use { doc ->
+                doc.isAllSecurityToBeRemoved = true
+                doc.save(tempOut)
+            }
+            tempOut.takeIf { it.exists() && it.length() > 0L }
+        }.getOrNull()
     }
 
     suspend fun renderPageBitmap(
@@ -994,9 +1047,14 @@ class PdfMonkEngine(private val context: Context) {
         val rustJson = PdfMonkCoreBridge.inspectPdfBytesJson(file.readBytes())
         if (rustJson != null) {
             val rustObj = org.json.JSONObject(rustJson)
+            val rustEncrypted = rustObj.optBoolean("isEncrypted", false)
+            val trulyLocked = if (rustEncrypted) !canOpenWithoutPassword(file) else false
+            val pages = rustObj.optInt("pageCount", 0).let {
+                if (it <= 0 && !trulyLocked) getPageCount(file) else it
+            }
             return@withContext PdfMetadataInfo(
-                pageCount = rustObj.optInt("pageCount", 0),
-                isEncrypted = rustObj.optBoolean("isEncrypted", false),
+                pageCount = pages,
+                isEncrypted = trulyLocked,
                 pdfVersion = rustObj.optString("pdfVersion", "1.4").toFloatOrNull() ?: 1.4f,
                 title = rustObj.optString("title", ""),
                 author = rustObj.optString("author", ""),
@@ -1008,13 +1066,15 @@ class PdfMonkEngine(private val context: Context) {
                 pageHeightPt = PDRectangle.A4.height
             )
         }
+        val canOpen = canOpenWithoutPassword(file)
+        val pages = if (canOpen) getPageCount(file) else 0
         PdfMetadataInfo(
-            pageCount = 0,
-            isEncrypted = true,
+            pageCount = pages,
+            isEncrypted = !canOpen,
             pdfVersion = 1.4f,
-            title = "Encrypted PDF",
+            title = if (canOpen) file.nameWithoutExtension else "Encrypted PDF",
             author = "",
-            subject = "Unlock required to inspect metadata",
+            subject = if (canOpen) "" else "Unlock required to inspect metadata",
             keywords = "",
             creator = "",
             fileSizeBytes = file.length(),

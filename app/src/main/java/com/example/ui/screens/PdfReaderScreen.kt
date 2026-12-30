@@ -247,7 +247,31 @@ fun PdfReaderScreen(
     var pageCount by remember(activeDoc.id) { mutableIntStateOf(activeDoc.pageCount.coerceAtLeast(1)) }
     var renderRevision by remember(activeDoc.id) { mutableIntStateOf(0) }
     val pageBitmaps = remember(activeDoc.id) { mutableStateMapOf<Int, Bitmap>() }
-    val file = remember(activeDoc.filePath, renderRevision) { File(activeDoc.filePath) }
+    val originalFile = remember(activeDoc.filePath, renderRevision) { File(activeDoc.filePath) }
+    var resolvedReadableFile by remember(activeDoc.id, renderRevision) { mutableStateOf(originalFile) }
+    var requiresPassword by remember(activeDoc.id, renderRevision) { mutableStateOf(false) }
+    var checkingLock by remember(activeDoc.id, renderRevision) { mutableStateOf(activeDoc.isEncrypted) }
+    val file = resolvedReadableFile
+
+    LaunchedEffect(activeDoc.id, activeDoc.filePath, activeDoc.isEncrypted, renderRevision) {
+        if (!activeDoc.isEncrypted) {
+            resolvedReadableFile = originalFile
+            requiresPassword = false
+            checkingLock = false
+        } else {
+            checkingLock = true
+            val readable = engine.prepareReadableFile(originalFile, context.cacheDir)
+            if (readable != null) {
+                resolvedReadableFile = readable
+                requiresPassword = false
+                pageCount = engine.getPageCount(readable).coerceAtLeast(1)
+            } else {
+                requiresPassword = true
+            }
+            checkingLock = false
+        }
+    }
+    val isViewLocked = checkingLock || requiresPassword
 
     // Viewer state (hydrated from SHA-256 ReaderState if available)
     var showChrome by remember { mutableStateOf(true) }
@@ -308,14 +332,14 @@ fun PdfReaderScreen(
         }
     }
 
-    LaunchedEffect(activeDoc.id, pageCount, renderRevision) {
-        if (!activeDoc.isEncrypted) {
+    LaunchedEffect(activeDoc.id, file, pageCount, isViewLocked, renderRevision) {
+        if (!isViewLocked) {
             pageLabels = PdfDocumentInspector.readPageLabels(file, pageCount)
         }
     }
 
-    LaunchedEffect(activeDoc.id, renderRevision) {
-        if (!activeDoc.isEncrypted) {
+    LaunchedEffect(activeDoc.id, file, isViewLocked, renderRevision) {
+        if (!isViewLocked) {
             signatureReport = runCatching { PdfSignatureVerifier.verifyPdf(file) }.getOrNull()
         } else {
             signatureReport = null
@@ -424,8 +448,8 @@ fun PdfReaderScreen(
         }
     }
 
-    LaunchedEffect(activeDoc.id, renderRevision) {
-        if (!activeDoc.isEncrypted) {
+    LaunchedEffect(activeDoc.id, file, isViewLocked, renderRevision) {
+        if (!isViewLocked) {
             formWidgets = PdfFormAndFillEngine.inspectFormWidgets(file)
         } else {
             formWidgets = emptyList()
@@ -440,8 +464,8 @@ fun PdfReaderScreen(
         }
     }
 
-    LaunchedEffect(activeDoc.id, reflowMode, renderRevision) {
-        if (reflowMode && !activeDoc.isEncrypted && reflowText == null) {
+    LaunchedEffect(activeDoc.id, file, isViewLocked, reflowMode, renderRevision) {
+        if (reflowMode && !isViewLocked && reflowText == null) {
             reflowText = runCatching { engine.extractText(file) }
                 .getOrElse { "Could not extract reflowable text. Use Offline Tesseract OCR for scanned PDFs." }
         }
@@ -451,8 +475,8 @@ fun PdfReaderScreen(
         onSaveReaderState(currentVisiblePage, zoomScale, colorMode, reflowMode)
     }
 
-    LaunchedEffect(activeDoc.id, renderRevision) {
-        if (!activeDoc.isEncrypted) {
+    LaunchedEffect(activeDoc.id, file, isViewLocked, renderRevision) {
+        if (!isViewLocked) {
             val realCount = engine.getPageCount(file)
             if (realCount > 0) pageCount = realCount
         }
@@ -743,7 +767,7 @@ fun PdfReaderScreen(
             .onPreviewKeyEvent { keyEvent ->
                 handlePdfReaderKeyEvent(
                     event = keyEvent,
-                    onFind = { if (!activeDoc.isEncrypted) searchActive = true },
+                    onFind = { if (!isViewLocked) searchActive = true },
                     onPrint = {
                         val pm = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
                         pm?.print(
@@ -793,7 +817,13 @@ fun PdfReaderScreen(
             ) {
         // Main PDF Reader Canvas (Full-bleed behind Drive-style translucent bars)
         when {
-            activeDoc.isEncrypted -> {
+            checkingLock -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator()
+                }
+            }
+
+            requiresPassword -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     GlassBentoCard(modifier = Modifier.padding(24.dp)) {
                         Column(
@@ -805,7 +835,7 @@ fun PdfReaderScreen(
                             Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text("Password Protected PDF", style = MaterialTheme.typography.titleLarge)
                             Text(
-                                "Unlock this PDF locally to view pages or add doodles.",
+                                "This PDF requires an open password. Unlock it locally to view or annotate.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1262,7 +1292,7 @@ fun PdfReaderScreen(
         }
 
         // High-Contrast Floating Page Counter, Prev/Next & Zoom Pill
-        if (!activeDoc.isEncrypted && pageCount > 0 && !searchActive && !fillSignMode) {
+        if (!isViewLocked && pageCount > 0 && !searchActive && !fillSignMode) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = showChrome || doodleMode,
                 enter = fadeIn(),
@@ -1362,7 +1392,7 @@ fun PdfReaderScreen(
         }
 
         // Google Drive-style Right-Edge Draggable Fast-Scroll Thumb
-        if (!activeDoc.isEncrypted && pageCount > 2 && (!doodleMode || doodleTool == DriveDoodleTool.PAN)) {
+        if (!isViewLocked && pageCount > 2 && (!doodleMode || doodleTool == DriveDoodleTool.PAN)) {
             DriveFastScrollThumb(
                 currentPage = currentVisiblePage,
                 pageCount = pageCount,
@@ -1456,7 +1486,7 @@ fun PdfReaderScreen(
                     PdfCraftReaderTopBar(
                         embeddedTwoPane = embeddedTwoPane,
                         hasExpandFullScreen = onExpandFullScreen != null,
-                        isEncrypted = activeDoc.isEncrypted,
+                        isEncrypted = isViewLocked,
                         readAloudActive = readAloudActive,
                         readingProgress = if (pageCount > 0) (currentVisiblePage + 1).toFloat() / pageCount.toFloat() else 0f,
                         documentTitle = activeDoc.fileName.removeSuffix(".pdf"),
@@ -1477,7 +1507,7 @@ fun PdfReaderScreen(
                                     leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                     onClick = { overflowOpen = false; onShare(activeDoc) }
                                 )
-                                if (!activeDoc.isEncrypted) {
+                                if (!isViewLocked) {
                                     DropdownMenuItem(
                                         text = { Text("Pages Grid") },
                                         leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -1599,7 +1629,7 @@ fun PdfReaderScreen(
 
         // Floating Green-Tick / Digital Signature Verification Pill (only when PDF contains signatures)
         val activeSigReport = signatureReport
-        if (activeSigReport != null && activeSigReport.hasSignatures && !activeDoc.isEncrypted) {
+        if (activeSigReport != null && activeSigReport.hasSignatures && !isViewLocked) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = showChrome && !doodleMode && !fillSignMode && !searchActive,
                 enter = fadeIn() + slideInVertically { -it / 2 },
@@ -1616,7 +1646,7 @@ fun PdfReaderScreen(
         }
 
         // PdfCraft-inspired Grouped 7-Slot Bottom Quick Bar (replaces cluttered floating pills & FAB)
-        if (!activeDoc.isEncrypted && selectedTextRun == null && activeTextWidget == null && !readAloudActive && !searchActive) {
+        if (!isViewLocked && selectedTextRun == null && activeTextWidget == null && !readAloudActive && !searchActive) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = showChrome && !doodleMode && !fillSignMode,
                 enter = slideInVertically { it } + fadeIn(),
@@ -1892,7 +1922,7 @@ fun PdfReaderScreen(
         }
 
         // PdfCraft Offline Read Aloud TTS Mini Player
-        if (readAloudActive && !activeDoc.isEncrypted && !doodleMode && !fillSignMode) {
+        if (readAloudActive && !isViewLocked && !doodleMode && !fillSignMode) {
             ReadAloudMiniPlayer(
                 file = file,
                 pageCount = pageCount,
@@ -1906,7 +1936,7 @@ fun PdfReaderScreen(
         }
 
         // PdfCraft Floating Zoom Controls (for Tablets, DeX, Chromebooks)
-        if (zoomButtonsVisible && !activeDoc.isEncrypted && !reflowMode) {
+        if (zoomButtonsVisible && !isViewLocked && !reflowMode) {
             PdfReaderZoomButtons(
                 zoomScale = zoomScale,
                 onZoomIn = { zoomScale = (zoomScale + 0.25f).coerceIn(1f, 3.6f) },
@@ -1927,7 +1957,7 @@ fun PdfReaderScreen(
             }
 
             // Canonical Tablet Two-Pane Notes & Highlights Side Pane
-            if (sideNotesOpen && !activeDoc.isEncrypted && !doodleMode) {
+            if (sideNotesOpen && !isViewLocked && !doodleMode) {
                 ReaderAnnotationsSidePane(
                     annotations = annotations,
                     onJumpToPage = { p -> scope.launch { listState.animateScrollToItem(p) } },
