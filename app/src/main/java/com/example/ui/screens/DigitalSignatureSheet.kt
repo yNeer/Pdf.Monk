@@ -74,6 +74,7 @@ import com.example.ui.theme.SuccessEmerald
 import com.example.ui.theme.SuccessEmeraldDark
 import com.example.ui.theme.WarningAmber
 import com.example.ui.theme.WarningAmberDark
+import kotlinx.coroutines.launch
 
 internal fun copyTextToClipboard(context: Context, label: String, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
@@ -192,7 +193,9 @@ fun SignatureReportContent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var copiedReport by remember(report) { mutableStateOf(false) }
+    var exportingCert by remember(report) { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SignatureVerdictHeroCard(report = report)
@@ -226,14 +229,29 @@ fun SignatureReportContent(
                 Spacer(Modifier.width(6.dp))
                 Text(if (copiedReport) "Copied" else "Copy Report")
             }
-            MonkPrimaryButton(
+            MonkGlassButton(
                 onClick = { shareVerificationReport(context, report) },
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Share")
+                Text("Share Text")
             }
+        }
+        MonkPrimaryButton(
+            enabled = !exportingCert,
+            onClick = {
+                exportingCert = true
+                scope.launch {
+                    com.example.pdf.SignatureCertificatePdfExporter.exportAndShare(context, report)
+                    exportingCert = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.Verified, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (exportingCert) "Creating Certificate…" else "Create Verification Certificate PDF")
         }
 
         Text(
@@ -361,6 +379,8 @@ private fun SignatureChecklistCard(sig: VerifiedPdfSignature) {
             VerifyCheckRow(
                 title = "Certificate Validity",
                 detail = when {
+                    sig.isCertExpired && sig.wasValidAtSigningTime == true ->
+                        "Valid when signed · Expired on ${sig.validUntilLabel}"
                     sig.isCertExpired -> "Expired on ${sig.validUntilLabel}"
                     sig.isCertNotYetValid -> "Not valid until ${sig.validFromLabel}"
                     sig.validUntilLabel.isNotBlank() -> "Valid until ${sig.validUntilLabel}"

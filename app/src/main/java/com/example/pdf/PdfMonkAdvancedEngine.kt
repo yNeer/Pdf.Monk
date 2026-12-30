@@ -513,6 +513,9 @@ class PdfMonkAdvancedEngine(
         cropRect: NormalizedCropRect? = null,
         maxDimensionPx: Int = 0,
         targetSizeKb: Int? = null,
+        rotationDegrees: Int = 0,
+        flipHorizontal: Boolean = false,
+        grayscale: Boolean = false,
         onProgress: (Float) -> Unit = {}
     ): Pair<File, String> = withContext(Dispatchers.IO) {
         require(imageUris.isNotEmpty()) { "Select at least one image to convert." }
@@ -534,11 +537,23 @@ class PdfMonkAdvancedEngine(
                 cropRect.left > 0.005f || cropRect.top > 0.005f ||
                     cropRect.right < 0.995f || cropRect.bottom < 0.995f
                 )
-            if (applyCrop && hasCrop && cropRect != null) {
-                val cropped = DocumentEdgeDetector.cropBitmap(current, cropRect)
+            if (applyCrop && hasCrop) {
+                val cropped = DocumentEdgeDetector.cropBitmap(current, cropRect!!)
                 if (cropped !== current) {
                     current.recycle()
                     current = cropped
+                }
+            }
+            val normRot = ((rotationDegrees % 360) + 360) % 360
+            if (normRot != 0 || flipHorizontal) {
+                val m = android.graphics.Matrix().apply {
+                    if (flipHorizontal) postScale(-1f, 1f, current.width / 2f, current.height / 2f)
+                    if (normRot != 0) postRotate(normRot.toFloat())
+                }
+                val transformed = Bitmap.createBitmap(current, 0, 0, current.width, current.height, m, true)
+                if (transformed !== current) {
+                    current.recycle()
+                    current = transformed
                 }
             }
             if (maxDimensionPx > 0) {
@@ -552,6 +567,20 @@ class PdfMonkAdvancedEngine(
                         current.recycle()
                         current = scaled
                     }
+                }
+            }
+            if (grayscale) {
+                val gray = Bitmap.createBitmap(current.width, current.height, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(gray)
+                val paint = android.graphics.Paint().apply {
+                    colorFilter = android.graphics.ColorMatrixColorFilter(
+                        android.graphics.ColorMatrix().apply { setSaturation(0f) }
+                    )
+                }
+                canvas.drawBitmap(current, 0f, 0f, paint)
+                if (gray !== current) {
+                    current.recycle()
+                    current = gray
                 }
             }
             return current

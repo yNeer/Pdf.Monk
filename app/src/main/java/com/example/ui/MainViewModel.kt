@@ -1489,7 +1489,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         baseName: String,
         cropRect: com.example.pdf.NormalizedCropRect? = null,
         maxDimensionPx: Int = 0,
-        targetSizeKb: Int? = null
+        targetSizeKb: Int? = null,
+        rotationDegrees: Int = 0,
+        flipHorizontal: Boolean = false,
+        grayscale: Boolean = false
     ) = viewModelScope.launch {
         runToolJob("Processing ${uris.size} image(s)...") {
             val (outFile, mime) = advancedEngine.convertImagesBatch(
@@ -1500,7 +1503,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 baseName = baseName,
                 cropRect = cropRect,
                 maxDimensionPx = maxDimensionPx,
-                targetSizeKb = targetSizeKb
+                targetSizeKb = targetSizeKb,
+                rotationDegrees = rotationDegrees,
+                flipHorizontal = flipHorizontal,
+                grayscale = grayscale
             ) { p -> updateProgress(p) }
             val kbNote = if (targetSizeKb != null && targetSizeKb > 0) " (target ≤ ${targetSizeKb} KB)" else ""
             _toolFeedback.value = ToolUiFeedback(

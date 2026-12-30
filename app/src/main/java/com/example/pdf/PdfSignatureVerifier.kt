@@ -69,6 +69,7 @@ data class VerifiedPdfSignature(
     val validUntilLabel: String,
     val isCertExpired: Boolean,
     val isCertNotYetValid: Boolean,
+    val wasValidAtSigningTime: Boolean? = null,
     val subFilter: String,
     val reason: String,
     val location: String,
@@ -154,12 +155,14 @@ object PdfSignatureVerifier {
         AuthorityRule(listOf("emitra", "e-mitra"), "e-Mitra · Rajasthan"),
         AuthorityRule(listOf("jan aadhaar", "janaadhaar", "jan-aadhaar"), "Jan Aadhaar · Rajasthan"),
         AuthorityRule(listOf("rajkaj"), "RajKaj · Rajasthan"),
+        AuthorityRule(listOf("raj esign", "rajesign", "esign"), "Raj eSign · Rajasthan"),
         AuthorityRule(listOf("risl"), "RISL · Govt of Rajasthan"),
         AuthorityRule(listOf("digilocker"), "DigiLocker · India"),
         AuthorityRule(listOf("uidai", "aadhaar"), "UIDAI · Aadhaar")
     )
 
     private val ccaRules = listOf(
+        AuthorityRule(listOf("doit&c", "doitc"), "DoIT&C-GoR · Govt of Rajasthan"),
         AuthorityRule(listOf("emudhra"), "eMudhra · CCA India"),
         AuthorityRule(listOf("capricorn"), "Capricorn · CCA India"),
         AuthorityRule(listOf("(n)code", "ncode"), "(n)Code Solutions · CCA India"),
@@ -331,6 +334,9 @@ object PdfSignatureVerifier {
         val now = Date()
         val isExpired = cert?.notAfter?.before(now) == true
         val isNotYetValid = cert?.notBefore?.after(now) == true
+        val wasValidAtSigning: Boolean? = if (cert != null && signingDate != null) {
+            !signingDate!!.before(cert.notBefore) && !signingDate!!.after(cert.notAfter)
+        } else null
         val validFromStr = cert?.notBefore?.let { shortDateFmt.format(it) }.orEmpty()
         val validUntilStr = cert?.notAfter?.let { shortDateFmt.format(it) }.orEmpty()
         val serialHex = cert?.serialNumber?.toString(16)?.uppercase(Locale.ROOT).orEmpty()
@@ -349,6 +355,8 @@ object PdfSignatureVerifier {
                 )
             !coversWholeFile -> SignatureStatus.WARNING to
                 "Signature math passed, but $appendedBytes bytes were appended after signing."
+            isExpired && wasValidAtSigning == true -> SignatureStatus.WARNING to
+                "Valid when signed on $signingDateLabel. Certificate expired later on $validUntilStr."
             isExpired -> SignatureStatus.WARNING to
                 "Document unmodified since signing, but the signer certificate expired on $validUntilStr."
             isNotYetValid -> SignatureStatus.WARNING to
@@ -379,6 +387,7 @@ object PdfSignatureVerifier {
             validUntilLabel = validUntilStr,
             isCertExpired = isExpired,
             isCertNotYetValid = isNotYetValid,
+            wasValidAtSigningTime = wasValidAtSigning,
             subFilter = subFilter,
             reason = reason,
             location = location,

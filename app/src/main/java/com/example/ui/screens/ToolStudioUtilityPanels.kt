@@ -36,11 +36,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DynamicForm
+import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Rotate90DegreesCcw
+import androidx.compose.material.icons.rounded.Rotate90DegreesCw
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Checkbox
@@ -67,11 +71,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import com.example.data.local.PagePreset
 import com.example.data.local.VaultEntity
 import com.example.pdf.BookmarkEntrySpec
@@ -513,36 +524,125 @@ fun UtilityToolPanels(
             var quality by remember { mutableFloatStateOf(85f) }
             var targetSizeKb by remember { mutableStateOf<Int?>(null) }
             var maxDimPx by remember { mutableIntStateOf(0) }
+            var rotationDeg by remember { mutableIntStateOf(0) }
+            var flipH by remember { mutableStateOf(false) }
+            var grayscale by remember { mutableStateOf(false) }
             var baseName by remember { mutableStateOf("Image_Monk") }
             var cropRect by remember { mutableStateOf(com.example.pdf.NormalizedCropRect()) }
             var previewBmp by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
             var origBytes by remember { mutableStateOf(0L) }
+            var origWidth by remember { mutableIntStateOf(0) }
+            var origHeight by remember { mutableIntStateOf(0) }
+            var estBytes by remember { mutableStateOf<Long?>(null) }
 
             val singleUri = pickedUris.singleOrNull()
-            androidx.compose.runtime.LaunchedEffect(singleUri) {
+            LaunchedEffect(singleUri) {
                 cropRect = com.example.pdf.NormalizedCropRect()
+                rotationDeg = 0
+                flipH = false
+                grayscale = false
+                estBytes = null
                 if (singleUri == null) {
                     previewBmp = null
                     origBytes = 0L
+                    origWidth = 0
+                    origHeight = 0
                     return@LaunchedEffect
                 }
-                val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val loaded = withContext(Dispatchers.IO) {
                     val sz = runCatching {
                         context.contentResolver.openFileDescriptor(singleUri, "r")?.use { it.statSize } ?: 0L
                     }.getOrDefault(0L)
+                    var fullW = 0
+                    var fullH = 0
                     val bmp = runCatching {
                         val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         context.contentResolver.openInputStream(singleUri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+                        fullW = opts.outWidth
+                        fullH = opts.outHeight
                         var sample = 1
                         val maxSide = maxOf(opts.outWidth, opts.outHeight)
                         while (maxSide / sample > 1280 && sample < 16) sample *= 2
                         val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
                         context.contentResolver.openInputStream(singleUri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, decodeOpts) }
                     }.getOrNull()
-                    bmp to sz
+                    Triple(bmp, sz, fullW to fullH)
                 }
                 previewBmp = loaded.first
                 origBytes = loaded.second
+                origWidth = loaded.third.first
+                origHeight = loaded.third.second
+            }
+
+            // Live estimated output file size as quality / crop / format / resize / grayscale changes
+            LaunchedEffect(previewBmp, origWidth, origHeight, targetFmt, quality.roundToInt(), maxDimPx, cropRect, grayscale, targetSizeKb) {
+                val src = previewBmp ?: run {
+                    estBytes = null
+                    return@LaunchedEffect
+                }
+                if (targetSizeKb != null && targetFmt != ImageTargetFormat.PNG) {
+                    estBytes = targetSizeKb!! * 1024L
+                    return@LaunchedEffect
+                }
+                delay(90)
+                val q = quality.roundToInt()
+                val estimated = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val hasCrop = cropRect.left > 0.005f || cropRect.top > 0.005f ||
+                            cropRect.right < 0.995f || cropRect.bottom < 0.995f
+                        var work = if (hasCrop) {
+                            com.example.pdf.DocumentEdgeDetector.cropBitmap(src, cropRect)
+                        } else {
+                            src
+                        }
+                        if (grayscale) {
+                            val bw = Bitmap.createBitmap(work.width, work.height, Bitmap.Config.ARGB_8888)
+                            val canvas = android.graphics.Canvas(bw)
+                            val paint = android.graphics.Paint().apply {
+                                colorFilter = android.graphics.ColorMatrixColorFilter(
+                                    android.graphics.ColorMatrix().apply { setSaturation(0f) }
+                                )
+                            }
+                            canvas.drawBitmap(work, 0f, 0f, paint)
+                            if (work !== src) work.recycle()
+                            work = bw
+                        }
+                        val fmt = when (targetFmt) {
+                            ImageTargetFormat.PNG -> Bitmap.CompressFormat.PNG
+                            ImageTargetFormat.JPG -> Bitmap.CompressFormat.JPEG
+                            ImageTargetFormat.WEBP -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                                Bitmap.CompressFormat.WEBP_LOSSY
+                            } else {
+                                @Suppress("DEPRECATION")
+                                Bitmap.CompressFormat.WEBP
+                            }
+                        }
+                        val baos = ByteArrayOutputStream()
+                        work.compress(fmt, if (targetFmt == ImageTargetFormat.PNG) 100 else q, baos)
+                        val sampleBytes = baos.size().toLong()
+                        val sampleW = work.width.coerceAtLeast(1)
+                        val sampleH = work.height.coerceAtLeast(1)
+                        if (work !== src) work.recycle()
+
+                        // Scale proportionally to full cropped/resized pixel dimensions
+                        val cropW = (origWidth.takeIf { it > 0 } ?: src.width) * (cropRect.right - cropRect.left).coerceAtLeast(0.05f)
+                        val cropH = (origHeight.takeIf { it > 0 } ?: src.height) * (cropRect.bottom - cropRect.top).coerceAtLeast(0.05f)
+                        val scaleDown = if (maxDimPx > 0 && maxOf(cropW, cropH) > maxDimPx) {
+                            maxDimPx.toFloat() / maxOf(cropW, cropH)
+                        } else 1f
+                        val targetPixels = (cropW * scaleDown) * (cropH * scaleDown)
+                        val samplePixels = sampleW.toFloat() * sampleH.toFloat()
+                        val ratio = (targetPixels / samplePixels).coerceIn(0.05f, 36f)
+                        // Compression scales slightly sub-linearly with pixel area for photographic content
+                        val scaled = (sampleBytes * Math.pow(ratio.toDouble(), 0.85)).toLong()
+                        scaled.coerceAtLeast(1024L)
+                    }.getOrNull()
+                }
+                estBytes = estimated
+            }
+
+            val grayscaleFilter = remember {
+                ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
             }
 
             val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxItems = 25)) {
@@ -571,7 +671,7 @@ fun UtilityToolPanels(
                                 text = when {
                                     pickedUris.size == 1 && origBytes > 0L -> "Original: ${formatBytes(origBytes)} · Drag corners to crop"
                                     pickedUris.size > 1 -> "Batch compress, resize & convert to ZIP"
-                                    else -> "Crop, shrink to exact KB, resize & convert offline"
+                                    else -> "Crop, rotate, B&W, shrink to exact KB & convert offline"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -600,12 +700,30 @@ fun UtilityToolPanels(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Crop", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Crop", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    val transformBadge = buildList {
+                                        if (rotationDeg != 0) add("${rotationDeg}°")
+                                        if (flipH) add("Flipped")
+                                        if (grayscale) add("B&W")
+                                    }.joinToString(" · ")
+                                    if (transformBadge.isNotEmpty()) {
+                                        MonkTagBadge(text = transformBadge, accent = primaryColor)
+                                    }
+                                }
                                 Text(
                                     text = "Reset",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = primaryColor,
-                                    modifier = Modifier.clickable { cropRect = com.example.pdf.NormalizedCropRect() }
+                                    modifier = Modifier.clickable {
+                                        cropRect = com.example.pdf.NormalizedCropRect()
+                                        rotationDeg = 0
+                                        flipH = false
+                                        grayscale = false
+                                    }
                                 )
                             }
                             Box(
@@ -666,7 +784,8 @@ fun UtilityToolPanels(
                                 Image(
                                     bitmap = bmp.asImageBitmap(),
                                     contentDescription = "Image crop preview",
-                                    contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                                    contentScale = ContentScale.FillBounds,
+                                    colorFilter = if (grayscale) grayscaleFilter else null,
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
@@ -726,7 +845,70 @@ fun UtilityToolPanels(
                     }
                 }
 
-                // 3. Compress, Resize & Format card
+                // 3. Rotate, Flip & Grayscale card
+                GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Rotate, Flip & Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            if (bmp != null && (rotationDeg != 0 || flipH || grayscale)) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "Transform preview",
+                                    contentScale = ContentScale.Crop,
+                                    colorFilter = if (grayscale) grayscaleFilter else null,
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .graphicsLayer {
+                                            rotationZ = rotationDeg.toFloat()
+                                            scaleX = if (flipH) -1f else 1f
+                                        }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = rotationDeg == 270,
+                                onClick = { rotationDeg = (rotationDeg + 270) % 360 },
+                                leadingIcon = { Icon(Icons.Rounded.Rotate90DegreesCcw, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                label = { Text("90° L", style = MaterialTheme.typography.labelSmall) }
+                            )
+                            FilterChip(
+                                selected = rotationDeg == 90,
+                                onClick = { rotationDeg = (rotationDeg + 90) % 360 },
+                                leadingIcon = { Icon(Icons.Rounded.Rotate90DegreesCw, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                label = { Text("90° R", style = MaterialTheme.typography.labelSmall) }
+                            )
+                            FilterChip(
+                                selected = rotationDeg == 180,
+                                onClick = { rotationDeg = if (rotationDeg == 180) 0 else 180 },
+                                leadingIcon = { Icon(Icons.Rounded.ScreenRotation, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                label = { Text("180°", style = MaterialTheme.typography.labelSmall) }
+                            )
+                            FilterChip(
+                                selected = flipH,
+                                onClick = { flipH = !flipH },
+                                leadingIcon = { Icon(Icons.Rounded.Flip, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                label = { Text("Flip H", style = MaterialTheme.typography.labelSmall) }
+                            )
+                            FilterChip(
+                                selected = grayscale,
+                                onClick = { grayscale = !grayscale },
+                                leadingIcon = { Icon(Icons.Rounded.Contrast, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                label = { Text("B&W", style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+
+                // 4. Compress, Resize & Format card with Live File Size indicator
                 GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Compress & Format", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -755,15 +937,52 @@ fun UtilityToolPanels(
                                 }
                             }
                             if (targetSizeKb == null) {
+                                val est = estBytes
+                                val deltaText = if (est != null && origBytes > 0L) {
+                                    val pct = ((est - origBytes).toDouble() / origBytes.toDouble() * 100.0).roundToInt()
+                                    if (pct <= 0) " (${pct}%)" else " (+${pct}%)"
+                                } else ""
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Quality", style = MaterialTheme.typography.bodySmall)
-                                    Text("${quality.roundToInt()}%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                    Text("Quality · ${quality.roundToInt()}%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                    if (est != null) {
+                                        Text(
+                                            text = if (origBytes > 0L) {
+                                                "${formatBytes(origBytes)} → ~${formatBytes(est)}$deltaText"
+                                            } else {
+                                                "~${formatBytes(est)}"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (origBytes > 0L && est < origBytes) SuccessEmerald else MaterialTheme.colorScheme.primary
+                                        )
+                                    } else {
+                                        Text(
+                                            "${quality.roundToInt()}%",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
                                 Slider(value = quality, onValueChange = { quality = it }, valueRange = 20f..100f)
+                            }
+                        } else if (estBytes != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Estimated PNG", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    text = "~${formatBytes(estBytes!!)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                         Text("Resize Max Side", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -799,7 +1018,10 @@ fun UtilityToolPanels(
                             baseName = baseName,
                             cropRect = if (singleUri != null) cropRect else null,
                             maxDimensionPx = maxDimPx,
-                            targetSizeKb = targetSizeKb
+                            targetSizeKb = targetSizeKb,
+                            rotationDegrees = rotationDeg,
+                            flipHorizontal = flipH,
+                            grayscale = grayscale
                         )
                     },
                     enabled = pickedUris.isNotEmpty(),
