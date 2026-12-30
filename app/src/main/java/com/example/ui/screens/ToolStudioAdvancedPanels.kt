@@ -1152,81 +1152,13 @@ fun AdvancedToolPanels(
             }
         }
 
-        PdfToolType.COMPARE -> {
-            var rightDoc by remember(documents) { mutableStateOf(documents.getOrNull(1) ?: documents.firstOrNull()) }
-            var diffPageIdx by remember { mutableIntStateOf(0) }
-            var visualTriple by remember(selectedDoc?.id, rightDoc?.id, diffPageIdx) {
-                mutableStateOf<Triple<Bitmap?, Bitmap?, Bitmap?>?>(null)
-            }
-
-            LaunchedEffect(selectedDoc?.id, rightDoc?.id, diffPageIdx) {
-                val left = selectedDoc
-                val right = rightDoc
-                if (left != null && right != null && !left.isEncrypted && !right.isEncrypted) {
-                    visualTriple = viewModel.advancedEngine.renderVisualDiffOverlay(
-                        File(left.filePath),
-                        File(right.filePath),
-                        diffPageIdx
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                VaultPdfPickerCard("Baseline PDF (Left)", selectedDoc, documents, onSelectDoc, onImportExternal)
-                VaultPdfPickerCard("Revised PDF (Right)", rightDoc, documents, { rightDoc = it }, onImportExternal)
-
-                visualTriple?.let { (leftBmp, rightBmp, diffBmp) ->
-                    val maxPages = maxOf(selectedDoc?.pageCount ?: 1, rightDoc?.pageCount ?: 1)
-                    GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Side-by-Side Visual Diff (Page ${diffPageIdx + 1}/$maxPages)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    FilterChip(selected = false, onClick = { if (diffPageIdx > 0) diffPageIdx-- }, label = { Text("Prev") })
-                                    FilterChip(selected = false, onClick = { if (diffPageIdx < maxPages - 1) diffPageIdx++ }, label = { Text("Next") })
-                                }
-                            }
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("Left" to leftBmp, "Right" to rightBmp, "Diff Overlay" to diffBmp).forEach { (title, bmp) ->
-                                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(title, style = MaterialTheme.typography.labelSmall)
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .aspectRatio(0.72f)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(Color.White)
-                                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (bmp != null) {
-                                                Image(bitmap = bmp.asImageBitmap(), contentDescription = title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                                            } else {
-                                                Text("N/A", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                MonkPrimaryButton(
-                    onClick = {
-                        val left = selectedDoc
-                        val right = rightDoc
-                        if (left != null && right != null) {
-                            viewModel.runCompare(left, right)
-                        }
-                    },
-                    enabled = selectedDoc != null && rightDoc != null,
-                    modifier = Modifier.fillMaxWidth().testTag("execute_compare")
-                ) {
-                    Text("Run Visual + Text Diff")
-                }
-            }
-        }
+        PdfToolType.COMPARE -> ComparePdfToolPanel(
+            selectedDoc = selectedDoc,
+            documents = documents,
+            onSelectDoc = onSelectDoc,
+            onImportExternal = onImportExternal,
+            viewModel = viewModel
+        )
 
         else -> UtilityToolPanels(
             tool = tool,

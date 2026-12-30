@@ -1661,11 +1661,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun runCompare(leftDoc: VaultEntity, rightDoc: VaultEntity) = viewModelScope.launch {
-        runToolJob("Comparing PDFs offline...") {
+        runToolJob("Comparing PDFs page-by-page...") {
             val diff = engine.comparePdfs(File(leftDoc.filePath), File(rightDoc.filePath))
+            val changedCount = diff.pageDiffs.count { it.hasChanges }
             _toolFeedback.value = ToolUiFeedback(
                 comparison = diff,
-                summaryText = "Compared ${diff.leftName} (${diff.leftPages}p) vs ${diff.rightName} (${diff.rightPages}p)."
+                summaryText = "Compared ${diff.leftName} vs ${diff.rightName} · $changedCount/${diff.pageDiffs.size} page(s) changed."
+            )
+        }
+    }
+
+    fun runSaveComparisonPdf(
+        leftDoc: VaultEntity,
+        rightDoc: VaultEntity,
+        includeDiffOverlay: Boolean = true
+    ) = viewModelScope.launch {
+        runToolJob("Building side-by-side comparison PDF...") {
+            val leftFile = File(leftDoc.filePath)
+            val rightFile = File(rightDoc.filePath)
+            val diff = engine.comparePdfs(leftFile, rightFile)
+            val lBase = leftDoc.fileName.substringBeforeLast('.').take(24)
+            val rBase = rightDoc.fileName.substringBeforeLast('.').take(24)
+            val outFile = repository.createVaultFile("Compare_${lBase}_vs_${rBase}")
+            val pages = engine.exportSideBySideComparisonPdf(
+                leftFile = leftFile,
+                rightFile = rightFile,
+                outputFile = outFile,
+                includeDiffOverlay = includeDiffOverlay,
+                pageDiffs = diff.pageDiffs
+            )
+            val saved = repository.registerOutputPdf(outFile, "Compared")
+            _toolFeedback.value = ToolUiFeedback(
+                resultDoc = saved,
+                resultFile = outFile,
+                comparison = diff,
+                summaryText = "Saved $pages-page comparison PDF (PDF 1 + PDF 2${if (includeDiffOverlay) " + Diff" else ""})."
             )
         }
     }

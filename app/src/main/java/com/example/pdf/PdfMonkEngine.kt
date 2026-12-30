@@ -146,6 +146,18 @@ data class PdfMetadataInfo(
     val pageHeightPt: Float
 )
 
+data class PdfPageDiffSummary(
+    val pageIndex: Int,
+    val addedLines: List<String>,
+    val removedLines: List<String>,
+    val unchangedCount: Int,
+    val leftExists: Boolean = true,
+    val rightExists: Boolean = true
+) {
+    val hasChanges: Boolean
+        get() = addedLines.isNotEmpty() || removedLines.isNotEmpty() || leftExists != rightExists
+}
+
 data class PdfComparisonResult(
     val leftName: String,
     val rightName: String,
@@ -153,7 +165,8 @@ data class PdfComparisonResult(
     val rightPages: Int,
     val addedLines: List<String>,
     val removedLines: List<String>,
-    val unchangedCount: Int
+    val unchangedCount: Int,
+    val pageDiffs: List<PdfPageDiffSummary> = emptyList()
 )
 
 data class DoodleStroke(
@@ -1292,21 +1305,246 @@ class PdfMonkEngine(private val context: Context) {
     }
 
     suspend fun comparePdfs(leftFile: File, rightFile: File): PdfComparisonResult = withContext(Dispatchers.IO) {
-        val leftText = extractText(leftFile)
-        val rightText = extractText(rightFile)
-        val leftLines = leftText.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val rightLines = rightText.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val leftSet = leftLines.toSet()
-        val rightSet = rightLines.toSet()
+        val leftCount = getPageCount(leftFile)
+        val rightCount = getPageCount(rightFile)
+        val maxPages = maxOf(leftCount, rightCount).coerceAtLeast(1)
+
+        val leftPagesText = runCatching {
+            PDDocument.load(leftFile, "").use { doc ->
+                val stripper = PDFTextStripper()
+                (0 until doc.numberOfPages).map { idx ->
+                    stripper.startPage = idx + 1
+                    stripper.endPage = idx + 1
+                    stripper.getText(doc).lines().map { it.trim() }.filter { it.isNotEmpty() }
+                }
+            }
+        }.getOrElse { emptyList() }
+
+        val rightPagesText = runCatching {
+            PDDocument.load(rightFile, "").use { doc ->
+                val stripper = PDFTextStripper()
+                (0 until doc.numberOfPages).map { idx ->
+                    stripper.startPage = idx + 1
+                    stripper.endPage = idx + 1
+                    stripper.getText(doc).lines().map { it.trim() }.filter { it.isNotEmpty() }
+                }
+            }
+        }.getOrElse { emptyList() }
+
+        val pageDiffs = mutableListOf<PdfPageDiffSummary>()
+        val allAdded = mutableListOf<String>()
+        val allRemoved = mutableListOf<String>()
+        var totalUnchanged = 0
+
+        for (i in 0 until maxPages) {
+            val lExists = i < leftCount
+            val rExists = i < rightCount
+            val lLines = leftPagesText.getOrNull(i).orEmpty()
+            val rLines = rightPagesText.getOrNull(i).orEmpty()
+            val lSet = lLines.toSet()
+            val rSet = rLines.toSet()
+            val added = rLines.filter { it !in lSet }
+            val removed = lLines.filter { it !in rSet }
+            val unchanged = lLines.count { it in rSet }
+            pageDiffs.add(
+                PdfPageDiffSummary(
+                    pageIndex = i,
+                    addedLines = added.take(30),
+                    removedLines = removed.take(30),
+                    unchangedCount = unchanged,
+                    leftExists = lExists,
+                    rightExists = rExists
+                )
+            )
+            allAdded.addAll(added)
+            allRemoved.addAll(removed)
+            totalUnchanged += unchanged
+        }
+
         PdfComparisonResult(
             leftName = leftFile.name,
             rightName = rightFile.name,
-            leftPages = getPageCount(leftFile),
-            rightPages = getPageCount(rightFile),
-            addedLines = rightLines.filter { it !in leftSet }.take(60),
-            removedLines = leftLines.filter { it !in rightSet }.take(60),
-            unchangedCount = leftLines.count { it in rightSet }
+            leftPages = leftCount,
+            rightPages = rightCount,
+            addedLines = allAdded.take(120),
+            removedLines = allRemoved.take(120),
+            unchangedCount = totalUnchanged,
+            pageDiffs = pageDiffs
         )
+    }
+
+    /**
+     * Generates a landscape A4 comparison PDF combining PDF 1 (left) and PDF 2 (right)
+     * page-wise, with an optional third visual diff overlay panel per page.
+     */
+    suspend fun exportSideBySideComparisonPdf(
+        leftFile: File,
+        rightFile: File,
+        outputFile: File,
+        includeDiffOverlay: Boolean = true,
+        pageDiffs: List<PdfPageDiffSummary> = emptyList()
+    ): Int = withContext(Dispatchers.IO) {
+        val leftCount = getPageCount(leftFile)
+        val rightCount = getPageCount(rightFile)
+        val maxPages = maxOf(leftCount, rightCount).coerceAtLeast(1)
+
+        val pageW = 842 // Landscape A4 pt
+        val pageH = 595
+        val pdfDoc = android.graphics.pdf.PdfDocument()
+
+        val bgPaint = android.graphics.Paint().apply { color = android.graphics.Color.rgb(248, 249, 251) }
+        val headerBgPaint = android.graphics.Paint().apply { color = android.graphics.Color.rgb(24, 24, 28) }
+        val titlePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 13f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        }
+        val subPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(210, 214, 222)
+            textSize = 9.5f
+        }
+        val badgeChangedPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(235, 87, 35)
+        }
+        val badgeSamePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(34, 154, 92)
+        }
+        val badgeTextPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 9f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        val labelPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(75, 80, 90)
+            textSize = 9f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        }
+        val framePaint = android.graphics.Paint().apply {
+            color = android.graphics.Color.WHITE
+            style = android.graphics.Paint.Style.FILL
+        }
+        val borderPaint = android.graphics.Paint().apply {
+            color = android.graphics.Color.rgb(214, 218, 224)
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 1f
+        }
+        val missingPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(140, 145, 155)
+            textSize = 11f
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        val bitmapPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+
+        fun buildPixelDiff(lBmp: Bitmap, rBmp: Bitmap): Bitmap {
+            val w = minOf(lBmp.width, rBmp.width)
+            val h = minOf(lBmp.height, rBmp.height)
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val lp = IntArray(w * h)
+            val rp = IntArray(w * h)
+            val dp = IntArray(w * h)
+            lBmp.getPixels(lp, 0, w, 0, 0, w, h)
+            rBmp.getPixels(rp, 0, w, 0, 0, w, h)
+            for (k in lp.indices) {
+                val a = lp[k]
+                val b = rp[k]
+                val d = kotlin.math.abs(((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)) +
+                    kotlin.math.abs(((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)) +
+                    kotlin.math.abs((a and 0xFF) - (b and 0xFF))
+                if (d > 65) {
+                    dp[k] = android.graphics.Color.rgb(255, 84, 56)
+                } else {
+                    val lum = ((((b shr 16) and 0xFF) * 299) + (((b shr 8) and 0xFF) * 587) + ((b and 0xFF) * 114)) / 1000
+                    val muted = (205 + lum / 5).coerceIn(0, 255)
+                    dp[k] = android.graphics.Color.rgb(muted, muted, muted)
+                }
+            }
+            out.setPixels(dp, 0, w, 0, 0, w, h)
+            return out
+        }
+
+        try {
+            for (i in 0 until maxPages) {
+                val leftBmp = if (i < leftCount) renderPageBitmap(leftFile, i, maxWidthPx = 720) else null
+                val rightBmp = if (i < rightCount) renderPageBitmap(rightFile, i, maxWidthPx = 720) else null
+                val diffBmp = if (includeDiffOverlay && leftBmp != null && rightBmp != null) {
+                    buildPixelDiff(leftBmp, rightBmp)
+                } else null
+
+                val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(pageW, pageH, i + 1).create()
+                val page = pdfDoc.startPage(pageInfo)
+                val canvas = page.canvas
+                canvas.drawRect(0f, 0f, pageW.toFloat(), pageH.toFloat(), bgPaint)
+
+                // Header bar
+                canvas.drawRect(0f, 0f, pageW.toFloat(), 48f, headerBgPaint)
+                canvas.drawText("PDF Monk  ·  Page ${i + 1} of $maxPages", 18f, 22f, titlePaint)
+                val lShort = leftFile.name.removeSuffix(".pdf").take(34)
+                val rShort = rightFile.name.removeSuffix(".pdf").take(34)
+                canvas.drawText("PDF 1: $lShort   vs   PDF 2: $rShort", 18f, 38f, subPaint)
+
+                val summary = pageDiffs.getOrNull(i)
+                val hasDiff = summary?.hasChanges ?: (leftBmp == null || rightBmp == null)
+                val badgeLabel = when {
+                    leftBmp == null -> "ADDED PAGE"
+                    rightBmp == null -> "REMOVED PAGE"
+                    summary != null && summary.hasChanges -> "+${summary.addedLines.size}  −${summary.removedLines.size}"
+                    hasDiff -> "CHANGED"
+                    else -> "IDENTICAL"
+                }
+                val bRect = android.graphics.RectF(pageW - 122f, 13f, pageW - 16f, 35f)
+                canvas.drawRoundRect(bRect, 11f, 11f, if (hasDiff) badgeChangedPaint else badgeSamePaint)
+                canvas.drawText(badgeLabel, bRect.centerX(), bRect.centerY() + 3.5f, badgeTextPaint)
+
+                // Panels
+                val padX = 16f
+                val gap = 12f
+                val topY = 74f
+                val botY = pageH - 18f
+                val panelH = botY - topY
+                val cols = if (includeDiffOverlay) 3 else 2
+                val panelW = (pageW - padX * 2f - gap * (cols - 1)) / cols
+
+                val panels = buildList {
+                    add(Triple("PDF 1 (Baseline)", leftBmp, 0))
+                    add(Triple("PDF 2 (Revised)", rightBmp, 1))
+                    if (includeDiffOverlay) add(Triple("Visual Diff", diffBmp, 2))
+                }
+
+                panels.forEach { (label, bmp, colIdx) ->
+                    val x = padX + colIdx * (panelW + gap)
+                    canvas.drawText(label, x, topY - 6f, labelPaint)
+                    val rect = android.graphics.RectF(x, topY, x + panelW, topY + panelH)
+                    canvas.drawRect(rect, framePaint)
+                    if (bmp != null) {
+                        val bAspect = bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat()
+                        val rAspect = panelW / panelH
+                        val dest = if (bAspect > rAspect) {
+                            val drawH = panelW / bAspect
+                            val dy = (panelH - drawH) / 2f
+                            android.graphics.RectF(x + 2f, topY + dy + 2f, x + panelW - 2f, topY + dy + drawH - 2f)
+                        } else {
+                            val drawW = panelH * bAspect
+                            val dx = (panelW - drawW) / 2f
+                            android.graphics.RectF(x + dx + 2f, topY + 2f, x + dx + drawW - 2f, topY + panelH - 2f)
+                        }
+                        canvas.drawBitmap(bmp, null, dest, bitmapPaint)
+                    } else {
+                        canvas.drawText("No page", rect.centerX(), rect.centerY(), missingPaint)
+                    }
+                    canvas.drawRect(rect, borderPaint)
+                }
+
+                pdfDoc.finishPage(page)
+                leftBmp?.recycle()
+                rightBmp?.recycle()
+                diffBmp?.recycle()
+            }
+            java.io.FileOutputStream(outputFile).use { fos -> pdfDoc.writeTo(fos) }
+        } finally {
+            pdfDoc.close()
+        }
+        maxPages
     }
 
     private fun parseRangeGroups(spec: String, maxPage: Int): List<List<Int>> {

@@ -47,12 +47,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -756,13 +758,167 @@ fun ToolResultFeedbackCard(
                 }
 
                 feedback.comparison?.let { diff ->
-                    Spacer(Modifier.height(4.dp))
-                    Text("Unchanged lines: ${diff.unchangedCount} | Added: ${diff.addedLines.size} | Removed: ${diff.removedLines.size}", style = MaterialTheme.typography.labelMedium)
-                    diff.addedLines.take(8).forEach { line ->
-                        Text("+ $line", style = MaterialTheme.typography.bodySmall, color = glass.successText)
+                    var resultTab by remember(diff) { mutableIntStateOf(if (diff.pageDiffs.isNotEmpty()) 0 else 1) }
+                    val changedPages = diff.pageDiffs.count { it.hasChanges }
+
+                    Spacer(Modifier.height(6.dp))
+                    // Clean 3-stat summary strip
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            Triple("Added", "+${diff.addedLines.size}", glass.successText),
+                            Triple("Removed", "−${diff.removedLines.size}", glass.errorText),
+                            Triple("Unchanged", "${diff.unchangedCount}", MaterialTheme.colorScheme.onSurfaceVariant)
+                        ).forEach { (label, value, tint) ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = tint)
+                                    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
                     }
-                    diff.removedLines.take(8).forEach { line ->
-                        Text("- $line", style = MaterialTheme.typography.bodySmall, color = glass.errorText)
+
+                    if (diff.pageDiffs.isNotEmpty()) {
+                        Text(
+                            text = "${diff.leftName.removeSuffix(".pdf")} (${diff.leftPages}p) vs ${diff.rightName.removeSuffix(".pdf")} (${diff.rightPages}p) · $changedPages changed",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    com.example.ui.components.MonkSegmentedSwitch(
+                        options = listOf("Pages (${diff.pageDiffs.size})", "Added (${diff.addedLines.size})", "Removed (${diff.removedLines.size})"),
+                        selectedIndex = resultTab,
+                        onSelect = { resultTab = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        testTagPrefix = "compare_result_tab"
+                    )
+
+                    when (resultTab) {
+                        0 -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                diff.pageDiffs.forEach { pg ->
+                                    val statusLabel = when {
+                                        !pg.leftExists -> "Added Page"
+                                        !pg.rightExists -> "Removed Page"
+                                        pg.hasChanges -> "+${pg.addedLines.size}  −${pg.removedLines.size}"
+                                        else -> "Identical"
+                                    }
+                                    val statusTint = if (pg.hasChanges) MaterialTheme.colorScheme.primary else glass.successText
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Page ${pg.pageIndex + 1}",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                MonkTagBadge(text = statusLabel, accent = statusTint)
+                                            }
+                                            pg.addedLines.firstOrNull()?.let { sample ->
+                                                Text(
+                                                    text = "+ $sample",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = glass.successText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            pg.removedLines.firstOrNull()?.let { sample ->
+                                                Text(
+                                                    text = "− $sample",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = glass.errorText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        1 -> {
+                            if (diff.addedLines.isEmpty()) {
+                                Text("No added lines found.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    diff.addedLines.take(25).forEach { line ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(glass.successText.copy(alpha = 0.09f))
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(3.dp)
+                                                    .height(28.dp)
+                                                    .background(glass.successText)
+                                            )
+                                            Text(
+                                                text = "+ $line",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = glass.successText,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            if (diff.removedLines.isEmpty()) {
+                                Text("No removed lines found.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    diff.removedLines.take(25).forEach { line ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(glass.errorText.copy(alpha = 0.09f))
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(3.dp)
+                                                    .height(28.dp)
+                                                    .background(glass.errorText)
+                                            )
+                                            Text(
+                                                text = "− $line",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = glass.errorText,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
