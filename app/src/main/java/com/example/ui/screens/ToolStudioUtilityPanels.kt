@@ -702,6 +702,16 @@ fun UtilityToolPanels(
 
                 val bmp = previewBmp
                 val primaryColor = MaterialTheme.colorScheme.primary
+                val croppedPreviewBmp = remember(bmp, cropRect) {
+                    if (bmp == null) null
+                    else {
+                        val hasCrop = cropRect.left > 0.005f || cropRect.top > 0.005f ||
+                            cropRect.right < 0.995f || cropRect.bottom < 0.995f
+                        if (hasCrop) {
+                            runCatching { com.example.pdf.DocumentEdgeDetector.cropBitmap(bmp, cropRect) }.getOrDefault(bmp)
+                        } else bmp
+                    }
+                }
 
                 when (activeImageTab) {
                     0 -> {
@@ -875,7 +885,7 @@ fun UtilityToolPanels(
                     }
 
                     1 -> {
-                        // Tab 2: Rotate, Flip & B&W (Grayscale) with live preview
+                        // Tab 2: Rotate, Flip & B&W (Grayscale) using the cropped result directly
                         GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(
@@ -895,7 +905,8 @@ fun UtilityToolPanels(
                                         }
                                     )
                                 }
-                                if (bmp != null) {
+                                val tabPreview = croppedPreviewBmp ?: bmp
+                                if (tabPreview != null) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -905,7 +916,7 @@ fun UtilityToolPanels(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Image(
-                                            bitmap = bmp.asImageBitmap(),
+                                            bitmap = tabPreview.asImageBitmap(),
                                             contentDescription = "Transform preview",
                                             contentScale = ContentScale.Fit,
                                             colorFilter = if (grayscale) grayscaleFilter else null,
@@ -1061,30 +1072,57 @@ fun UtilityToolPanels(
                         }
                     }
                 }
-                MonkPrimaryButton(
-                    onClick = {
-                        viewModel.runImageFormatConverter(
-                            uris = pickedUris.toList(),
-                            targetFormat = targetFmt,
-                            quality = quality.roundToInt(),
-                            baseName = baseName,
-                            cropRect = if (singleUri != null) cropRect else null,
-                            maxDimensionPx = maxDimPx,
-                            targetSizeKb = targetSizeKb,
-                            rotationDegrees = rotationDeg,
-                            flipHorizontal = flipH,
-                            grayscale = grayscale
-                        )
-                    },
-                    enabled = pickedUris.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().testTag("execute_image_converter")
-                ) {
-                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (pickedUris.size > 1) "Save ${pickedUris.size} Images (ZIP)"
-                        else "Save ${targetFmt.label}${if (targetSizeKb != null) " (≤${targetSizeKb} KB)" else ""}"
+
+                val runSave = {
+                    viewModel.runImageFormatConverter(
+                        uris = pickedUris.toList(),
+                        targetFormat = targetFmt,
+                        quality = quality.roundToInt(),
+                        baseName = baseName,
+                        cropRect = if (singleUri != null) cropRect else null,
+                        maxDimensionPx = maxDimPx,
+                        targetSizeKb = targetSizeKb,
+                        rotationDegrees = rotationDeg,
+                        flipHorizontal = flipH,
+                        grayscale = grayscale
                     )
+                }
+
+                if (activeImageTab < 2) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MonkGlassButton(
+                            onClick = { runSave() },
+                            enabled = pickedUris.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.testTag("execute_image_converter")
+                        ) {
+                            Text("Save")
+                        }
+                        MonkPrimaryButton(
+                            onClick = { activeImageTab += 1 },
+                            enabled = pickedUris.isNotEmpty(),
+                            modifier = Modifier.weight(1f).testTag("image_studio_continue")
+                        ) {
+                            Text(if (activeImageTab == 0) "Continue to Rotate" else "Continue to Compress")
+                        }
+                    }
+                } else {
+                    MonkPrimaryButton(
+                        onClick = { runSave() },
+                        enabled = pickedUris.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth().testTag("execute_image_converter")
+                    ) {
+                        Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (pickedUris.size > 1) "Save ${pickedUris.size} Images (ZIP)"
+                            else "Save ${targetFmt.label}${if (targetSizeKb != null) " (≤${targetSizeKb} KB)" else ""}"
+                        )
+                    }
                 }
             }
         }
