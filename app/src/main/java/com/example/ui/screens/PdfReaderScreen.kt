@@ -1993,9 +1993,21 @@ fun PdfReaderScreen(
             text = {
                 OutlinedTextField(
                     value = newName,
-                    onValueChange = { newName = it },
+                    onValueChange = { newName = it.replace('\n', ' ').replace('\r', ' ') },
                     label = { Text("File name") },
-                    singleLine = true,
+                    singleLine = false,
+                    minLines = 2,
+                    maxLines = 5,
+                    supportingText = {
+                        Text(
+                            text = if (newName.length > 150) {
+                                "${newName.length} chars · scroll to view full name"
+                            } else {
+                                "${newName.length}/150"
+                            },
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth().testTag("rename_pdf_input")
                 )
             },

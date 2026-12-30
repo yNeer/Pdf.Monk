@@ -865,9 +865,21 @@ fun VaultScreen(
             text = {
                 OutlinedTextField(
                     value = renameInput,
-                    onValueChange = { renameInput = it },
+                    onValueChange = { renameInput = it.replace('\n', ' ').replace('\r', ' ') },
                     label = { Text("File name") },
-                    singleLine = true,
+                    singleLine = false,
+                    minLines = 2,
+                    maxLines = 5,
+                    supportingText = {
+                        Text(
+                            text = if (renameInput.length > 150) {
+                                "${renameInput.length} chars · scroll to view full name"
+                            } else {
+                                "${renameInput.length}/150"
+                            },
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
             },
