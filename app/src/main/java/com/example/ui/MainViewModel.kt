@@ -1147,17 +1147,77 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         opacity: Float,
         angle: Float,
         fontSize: Float,
-        colorRgb: Triple<Float, Float, Float> = Triple(0.85f, 0.33f, 0.06f)
+        colorRgb: Triple<Float, Float, Float> = Triple(0.85f, 0.33f, 0.06f),
+        borderStyle: com.example.pdf.WatermarkBorderStyle = com.example.pdf.WatermarkBorderStyle.NONE
     ) = viewModelScope.launch {
         runToolJob("Applying watermark stamp...") {
             require(text.isNotBlank()) { "Enter watermark text." }
             val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_watermarked")
-            val pages = engine.stampWatermark(File(doc.filePath), outFile, text, opacity, angle, fontSize, colorRgb)
+            val pages = if (borderStyle == com.example.pdf.WatermarkBorderStyle.NONE) {
+                engine.stampWatermark(File(doc.filePath), outFile, text, opacity, angle, fontSize, colorRgb)
+            } else {
+                val temp = File(getApplication<Application>().cacheDir, "wm_stage_${System.currentTimeMillis()}.pdf")
+                try {
+                    engine.stampWatermark(File(doc.filePath), temp, text, opacity, angle, fontSize, colorRgb)
+                    engine.applyPageBorder(temp, outFile, borderStyle, colorRgb)
+                } finally {
+                    temp.delete()
+                }
+            }
             val saved = repository.registerOutputPdf(outFile, "Watermarked")
             _toolFeedback.value = ToolUiFeedback(
                 resultDoc = saved,
                 resultFile = outFile,
                 summaryText = "Stamped \"$text\" across $pages page(s)."
+            )
+        }
+    }
+
+    fun runImageWatermark(
+        doc: VaultEntity,
+        imageUri: Uri,
+        opacity: Float,
+        angle: Float,
+        scaleFraction: Float,
+        tiled: Boolean,
+        captionText: String,
+        borderStyle: com.example.pdf.WatermarkBorderStyle,
+        colorRgb: Triple<Float, Float, Float> = Triple(0.85f, 0.33f, 0.06f)
+    ) = viewModelScope.launch {
+        runToolJob("Applying image watermark...") {
+            val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val resolver = getApplication<Application>().contentResolver
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                resolver.openInputStream(imageUri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
+                while (maxSide / sample > 1400 && sample < 16) sample *= 2
+                val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                resolver.openInputStream(imageUri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+            } ?: error("Could not decode the selected watermark image.")
+
+            val outFile = repository.createVaultFile("${doc.fileName.substringBeforeLast('.')}_img_watermarked")
+            val pages = try {
+                engine.stampImageWatermark(
+                    sourceFile = File(doc.filePath),
+                    outputFile = outFile,
+                    imageBitmap = bmp,
+                    opacity = opacity,
+                    angleDegrees = angle,
+                    scaleFraction = scaleFraction,
+                    tiled = tiled,
+                    captionText = captionText,
+                    borderStyle = borderStyle,
+                    colorRgb = colorRgb
+                )
+            } finally {
+                bmp.recycle()
+            }
+            val saved = repository.registerOutputPdf(outFile, "Watermarked")
+            _toolFeedback.value = ToolUiFeedback(
+                resultDoc = saved,
+                resultFile = outFile,
+                summaryText = "Stamped image watermark across $pages page(s)."
             )
         }
     }

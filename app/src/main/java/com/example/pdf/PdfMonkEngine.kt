@@ -125,6 +125,13 @@ data class HeaderFooterOptions(
     val accentRgb: Triple<Float, Float, Float> = Triple(0.85f, 0.33f, 0.06f)
 )
 
+enum class WatermarkBorderStyle(val label: String) {
+    NONE("None"),
+    THIN("Thin"),
+    BOLD("Bold"),
+    DOUBLE("Double")
+}
+
 data class PdfMetadataInfo(
     val pageCount: Int,
     val isEncrypted: Boolean,
@@ -798,6 +805,185 @@ class PdfMonkEngine(private val context: Context) {
         )
         check(rustCount > 0) { "Rust core stampWatermarkNative failed or unavailable" }
         rustCount
+    }
+
+    /** Optional decorative border drawn cleanly around every watermarked page. */
+    suspend fun applyPageBorder(
+        sourceFile: File,
+        outputFile: File,
+        borderStyle: WatermarkBorderStyle,
+        colorRgb: Triple<Float, Float, Float>,
+        opacity: Float = 0.85f
+    ): Int = withContext(Dispatchers.IO) {
+        if (borderStyle == WatermarkBorderStyle.NONE) {
+            sourceFile.copyTo(outputFile, overwrite = true)
+            return@withContext getPageCount(outputFile)
+        }
+        PDDocument.load(sourceFile, "").use { doc ->
+            val gs = com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState().apply {
+                nonStrokingAlphaConstant = opacity.coerceIn(0.1f, 1f)
+                strokingAlphaConstant = opacity.coerceIn(0.1f, 1f)
+            }
+            doc.pages.forEach { page ->
+                val box = page.cropBox ?: page.mediaBox
+                PDPageContentStream(
+                    doc,
+                    page,
+                    PDPageContentStream.AppendMode.APPEND,
+                    true,
+                    true
+                ).use { cs ->
+                    cs.saveGraphicsState()
+                    cs.setGraphicsStateParameters(gs)
+                    drawWatermarkBorder(cs, box, borderStyle, colorRgb)
+                    cs.restoreGraphicsState()
+                }
+            }
+            val count = doc.numberOfPages
+            doc.save(outputFile)
+            count
+        }
+    }
+
+    /**
+     * Stamps a lighted/translucent image watermark (centered or tiled) with optional
+     * caption text and optional page border across every page of [sourceFile].
+     */
+    suspend fun stampImageWatermark(
+        sourceFile: File,
+        outputFile: File,
+        imageBitmap: Bitmap,
+        opacity: Float,
+        angleDegrees: Float,
+        scaleFraction: Float,
+        tiled: Boolean,
+        captionText: String,
+        borderStyle: WatermarkBorderStyle,
+        colorRgb: Triple<Float, Float, Float>
+    ): Int = withContext(Dispatchers.IO) {
+        val scaledBmp = if (maxOf(imageBitmap.width, imageBitmap.height) > 1200) {
+            val ratio = 1200f / maxOf(imageBitmap.width, imageBitmap.height)
+            Bitmap.createScaledBitmap(
+                imageBitmap,
+                (imageBitmap.width * ratio).toInt().coerceAtLeast(1),
+                (imageBitmap.height * ratio).toInt().coerceAtLeast(1),
+                true
+            )
+        } else imageBitmap
+
+        try {
+            PDDocument.load(sourceFile, "").use { doc ->
+                val pdImage = com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(doc, scaledBmp)
+                val gs = com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState().apply {
+                    nonStrokingAlphaConstant = opacity.coerceIn(0.05f, 0.95f)
+                    strokingAlphaConstant = opacity.coerceIn(0.05f, 0.95f)
+                }
+                val imgAspect = scaledBmp.width.toFloat() / scaledBmp.height.coerceAtLeast(1).toFloat()
+                val rad = Math.toRadians(angleDegrees.toDouble())
+                val cleanCaption = captionText.trim().replace(Regex("[^\\x20-\\x7E]"), "")
+
+                doc.pages.forEach { page ->
+                    val box = page.cropBox ?: page.mediaBox
+                    val pw = box.width
+                    val ph = box.height
+                    PDPageContentStream(
+                        doc,
+                        page,
+                        PDPageContentStream.AppendMode.APPEND,
+                        true,
+                        true
+                    ).use { cs ->
+                        val centers = if (tiled) {
+                            listOf(
+                                pw * 0.27f to ph * 0.20f,
+                                pw * 0.73f to ph * 0.20f,
+                                pw * 0.27f to ph * 0.50f,
+                                pw * 0.73f to ph * 0.50f,
+                                pw * 0.27f to ph * 0.80f,
+                                pw * 0.73f to ph * 0.80f
+                            )
+                        } else {
+                            listOf(pw * 0.5f to ph * 0.5f)
+                        }
+
+                        val drawW = (pw * scaleFraction.coerceIn(0.15f, 1.0f) * (if (tiled) 0.55f else 1f)).coerceAtLeast(36f)
+                        val drawH = (drawW / imgAspect).coerceAtLeast(24f)
+
+                        cs.saveGraphicsState()
+                        cs.setGraphicsStateParameters(gs)
+                        centers.forEach { (cx, cy) ->
+                            cs.saveGraphicsState()
+                            val matrix = com.tom_roush.pdfbox.util.Matrix.getTranslateInstance(box.lowerLeftX + cx, box.lowerLeftY + cy)
+                            if (kotlin.math.abs(angleDegrees) > 0.5f) {
+                                matrix.concatenate(com.tom_roush.pdfbox.util.Matrix.getRotateInstance(rad, 0f, 0f))
+                            }
+                            cs.transform(matrix)
+                            cs.drawImage(pdImage, -drawW / 2f, -drawH / 2f, drawW, drawH)
+                            if (cleanCaption.isNotEmpty()) {
+                                val font = PDType1Font.HELVETICA_BOLD
+                                val fontSize = (drawW * 0.085f).coerceIn(9f, 26f)
+                                val textW = font.getStringWidth(cleanCaption) / 1000f * fontSize
+                                cs.setNonStrokingColor(colorRgb.first, colorRgb.second, colorRgb.third)
+                                cs.beginText()
+                                cs.setFont(font, fontSize)
+                                cs.newLineAtOffset(-textW / 2f, -drawH / 2f - fontSize - 6f)
+                                cs.showText(cleanCaption)
+                                cs.endText()
+                            }
+                            cs.restoreGraphicsState()
+                        }
+                        cs.restoreGraphicsState()
+
+                        if (borderStyle != WatermarkBorderStyle.NONE) {
+                            cs.saveGraphicsState()
+                            val borderGs = com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState().apply {
+                                strokingAlphaConstant = 0.85f
+                            }
+                            cs.setGraphicsStateParameters(borderGs)
+                            drawWatermarkBorder(cs, box, borderStyle, colorRgb)
+                            cs.restoreGraphicsState()
+                        }
+                    }
+                }
+                val count = doc.numberOfPages
+                doc.save(outputFile)
+                count
+            }
+        } finally {
+            if (scaledBmp !== imageBitmap) scaledBmp.recycle()
+        }
+    }
+
+    private fun drawWatermarkBorder(
+        cs: PDPageContentStream,
+        box: PDRectangle,
+        style: WatermarkBorderStyle,
+        colorRgb: Triple<Float, Float, Float>
+    ) {
+        val margin = 18f
+        cs.setStrokingColor(colorRgb.first, colorRgb.second, colorRgb.third)
+        when (style) {
+            WatermarkBorderStyle.NONE -> Unit
+            WatermarkBorderStyle.THIN -> {
+                cs.setLineWidth(1.5f)
+                cs.addRect(box.lowerLeftX + margin, box.lowerLeftY + margin, box.width - margin * 2, box.height - margin * 2)
+                cs.stroke()
+            }
+            WatermarkBorderStyle.BOLD -> {
+                cs.setLineWidth(4.0f)
+                cs.addRect(box.lowerLeftX + margin, box.lowerLeftY + margin, box.width - margin * 2, box.height - margin * 2)
+                cs.stroke()
+            }
+            WatermarkBorderStyle.DOUBLE -> {
+                cs.setLineWidth(2.2f)
+                cs.addRect(box.lowerLeftX + margin, box.lowerLeftY + margin, box.width - margin * 2, box.height - margin * 2)
+                cs.stroke()
+                val inner = margin + 6f
+                cs.setLineWidth(0.9f)
+                cs.addRect(box.lowerLeftX + inner, box.lowerLeftY + inner, box.width - inner * 2, box.height - inner * 2)
+                cs.stroke()
+            }
+        }
     }
 
     suspend fun stampPageNumbers(

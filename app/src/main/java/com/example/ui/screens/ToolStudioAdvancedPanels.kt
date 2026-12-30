@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.LayersClear
@@ -565,10 +567,47 @@ fun AdvancedToolPanels(
         }
 
         PdfToolType.WATERMARK -> {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            var imageMode by remember { mutableStateOf(false) }
             var text by remember { mutableStateOf("CONFIDENTIAL") }
+            var captionText by remember { mutableStateOf("") }
             var opacity by remember { mutableFloatStateOf(0.28f) }
             var angle by remember { mutableFloatStateOf(40f) }
             var fontSize by remember { mutableFloatStateOf(52f) }
+            var imageScale by remember { mutableFloatStateOf(0.55f) }
+            var tiledImage by remember { mutableStateOf(false) }
+            var borderStyle by remember { mutableStateOf(com.example.pdf.WatermarkBorderStyle.NONE) }
+            var pickedImageUri by remember { mutableStateOf<Uri?>(null) }
+            var pickedPreviewBmp by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+
+            val imagePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+            ) { uri ->
+                if (uri != null) {
+                    pickedImageUri = uri
+                    imageMode = true
+                }
+            }
+
+            androidx.compose.runtime.LaunchedEffect(pickedImageUri) {
+                val uri = pickedImageUri
+                if (uri == null) {
+                    pickedPreviewBmp = null
+                    return@LaunchedEffect
+                }
+                pickedPreviewBmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+                        var sample = 1
+                        val maxSide = maxOf(opts.outWidth, opts.outHeight)
+                        while (maxSide / sample > 640 && sample < 16) sample *= 2
+                        val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                        context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, decodeOpts) }
+                    }.getOrNull()
+                }
+            }
+
             val colorSwatches = remember {
                 listOf(
                     "Saffron" to Triple(0.85f, 0.33f, 0.06f),
@@ -586,7 +625,8 @@ fun AdvancedToolPanels(
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VaultPdfPickerCard("PDF to Watermark", selectedDoc, documents, onSelectDoc, onImportExternal)
-                // Live A4 Page Preview (iLovePDF / PDF24 / TinyWow style)
+
+                // Live A4 Page Preview (Text or Lighted Image + optional Border)
                 GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(12.dp),
@@ -599,7 +639,11 @@ fun AdvancedToolPanels(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Live Page Preview", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            MonkTagBadge(text = "${angle.roundToInt()}° · ${(opacity * 100).roundToInt()}%", accent = activeColor)
+                            MonkTagBadge(
+                                text = "${angle.roundToInt()}° · ${(opacity * 100).roundToInt()}%" +
+                                    if (borderStyle != com.example.pdf.WatermarkBorderStyle.NONE) " · ${borderStyle.label}" else "",
+                                accent = activeColor
+                            )
                         }
                         Box(
                             modifier = Modifier
@@ -608,12 +652,12 @@ fun AdvancedToolPanels(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color.White)
                                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                                .padding(14.dp),
+                                .padding(10.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            // Subtle mock document lines so the user sees how watermark overlays text
+                            // Subtle mock document lines
                             Column(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.fillMaxSize().padding(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 Box(Modifier.fillMaxWidth(0.45f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFFE0DDD8)))
@@ -622,51 +666,209 @@ fun AdvancedToolPanels(
                                     Box(Modifier.fillMaxWidth(w).height(3.5.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFECEAE6)))
                                 }
                             }
-                            // Tiled diagonal watermark preview (Orion-inspired)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer { rotationZ = -angle },
-                                verticalArrangement = Arrangement.SpaceEvenly,
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                val wmLabel = text.ifBlank { "PREVIEW" }
-                                val wmColor = activeColor.copy(alpha = opacity.coerceIn(0.10f, 0.90f))
-                                val wmSize = (fontSize * 0.28f).coerceIn(10f, 22f).sp
-                                repeat(3) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceEvenly
-                                    ) {
-                                        Text(wmLabel, color = wmColor, fontWeight = FontWeight.ExtraBold, fontSize = wmSize, maxLines = 1)
-                                        Text(wmLabel, color = wmColor, fontWeight = FontWeight.ExtraBold, fontSize = wmSize, maxLines = 1)
+
+                            // Optional live page border
+                            when (borderStyle) {
+                                com.example.pdf.WatermarkBorderStyle.NONE -> Unit
+                                com.example.pdf.WatermarkBorderStyle.THIN -> Box(
+                                    Modifier.fillMaxSize().border(1.2.dp, activeColor.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                                )
+                                com.example.pdf.WatermarkBorderStyle.BOLD -> Box(
+                                    Modifier.fillMaxSize().border(3.dp, activeColor.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                                )
+                                com.example.pdf.WatermarkBorderStyle.DOUBLE -> Box(
+                                    Modifier.fillMaxSize()
+                                        .border(1.8.dp, activeColor.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                                        .padding(4.dp)
+                                        .border(0.8.dp, activeColor.copy(alpha = 0.85f), RoundedCornerShape(2.dp))
+                                )
+                            }
+
+                            if (imageMode) {
+                                val previewBmp = pickedPreviewBmp
+                                if (previewBmp != null) {
+                                    if (tiledImage) {
+                                        Column(
+                                            modifier = Modifier.fillMaxSize(),
+                                            verticalArrangement = Arrangement.SpaceEvenly
+                                        ) {
+                                            repeat(3) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                                ) {
+                                                    repeat(2) {
+                                                        Image(
+                                                            bitmap = previewBmp.asImageBitmap(),
+                                                            contentDescription = null,
+                                                            modifier = Modifier
+                                                                .fillMaxWidth(0.32f * imageScale.coerceIn(0.4f, 1f))
+                                                                .graphicsLayer {
+                                                                    alpha = opacity.coerceIn(0.08f, 0.95f)
+                                                                    rotationZ = -angle
+                                                                }
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.graphicsLayer {
+                                                alpha = opacity.coerceIn(0.08f, 0.95f)
+                                                rotationZ = -angle
+                                            }
+                                        ) {
+                                            Image(
+                                                bitmap = previewBmp.asImageBitmap(),
+                                                contentDescription = "Image watermark preview",
+                                                modifier = Modifier.fillMaxWidth(imageScale.coerceIn(0.20f, 0.92f))
+                                            )
+                                            if (captionText.isNotBlank()) {
+                                                Text(
+                                                    text = captionText,
+                                                    color = activeColor,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        "Pick an image below",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF777777)
+                                    )
+                                }
+                            } else {
+                                // Tiled diagonal text watermark preview
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer { rotationZ = -angle },
+                                    verticalArrangement = Arrangement.SpaceEvenly,
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    val wmLabel = text.ifBlank { "PREVIEW" }
+                                    val wmColor = activeColor.copy(alpha = opacity.coerceIn(0.10f, 0.90f))
+                                    val wmSize = (fontSize * 0.28f).coerceIn(10f, 22f).sp
+                                    repeat(3) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceEvenly
+                                        ) {
+                                            Text(wmLabel, color = wmColor, fontWeight = FontWeight.ExtraBold, fontSize = wmSize, maxLines = 1)
+                                            Text(wmLabel, color = wmColor, fontWeight = FontWeight.ExtraBold, fontSize = wmSize, maxLines = 1)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+
+                // Controls card
                 GlassBentoCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Quick Presets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            presets.forEach { p ->
+                        // Mode switcher: Text vs Image Watermark
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = !imageMode,
+                                onClick = { imageMode = false },
+                                leadingIcon = { Icon(Icons.Rounded.WaterDrop, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                label = { Text("Text Watermark") }
+                            )
+                            FilterChip(
+                                selected = imageMode,
+                                onClick = { imageMode = true },
+                                leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                label = { Text("Image Watermark") }
+                            )
+                        }
+
+                        if (imageMode) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                MonkGlassButton(
+                                    onClick = {
+                                        imagePicker.launch(
+                                            androidx.activity.result.PickVisualMediaRequest(
+                                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                                            )
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (pickedImageUri == null) "Pick Watermark Image" else "Change Image")
+                                }
+                                if (pickedImageUri != null) {
+                                    androidx.compose.material3.TextButton(onClick = { pickedImageUri = null }) {
+                                        Text("Clear")
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilterChip(
-                                    selected = text.equals(p, ignoreCase = true),
-                                    onClick = { text = p },
-                                    leadingIcon = { Icon(Icons.Rounded.WaterDrop, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                                    label = { Text(p) }
+                                    selected = !tiledImage,
+                                    onClick = { tiledImage = false },
+                                    label = { Text("Center") }
+                                )
+                                FilterChip(
+                                    selected = tiledImage,
+                                    onClick = { tiledImage = true },
+                                    label = { Text("Tiled Grid") }
+                                )
+                            }
+                            OutlinedTextField(
+                                value = captionText,
+                                onValueChange = { captionText = it },
+                                label = { Text("Optional Caption Under Image") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            Text("Quick Presets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                presets.forEach { p ->
+                                    FilterChip(
+                                        selected = text.equals(p, ignoreCase = true),
+                                        onClick = { text = p },
+                                        leadingIcon = { Icon(Icons.Rounded.WaterDrop, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                        label = { Text(p) }
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = text,
+                                onValueChange = { text = it },
+                                label = { Text("Watermark Text") },
+                                leadingIcon = { Icon(Icons.Rounded.WaterDrop, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        // Border Frame (works for both Text & Image watermarks)
+                        Text("Page Border", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            com.example.pdf.WatermarkBorderStyle.entries.forEach { bStyle ->
+                                FilterChip(
+                                    selected = borderStyle == bStyle,
+                                    onClick = { borderStyle = bStyle },
+                                    label = { Text(bStyle.label) }
                                 )
                             }
                         }
-                        OutlinedTextField(
-                            value = text,
-                            onValueChange = { text = it },
-                            label = { Text("Watermark Text") },
-                            leadingIcon = { Icon(Icons.Rounded.WaterDrop, contentDescription = null) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -722,22 +924,49 @@ fun AdvancedToolPanels(
                                 )
                             }
                         }
-                        Text("Opacity: ${(opacity * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
-                        Slider(value = opacity, onValueChange = { opacity = it }, valueRange = 0.10f..0.85f)
+                        Text(
+                            if (imageMode) "Lighted / Opacity: ${(opacity * 100).roundToInt()}%" else "Opacity: ${(opacity * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Slider(value = opacity, onValueChange = { opacity = it }, valueRange = 0.05f..0.85f)
                         Text("Angle: ${angle.roundToInt()}°", style = MaterialTheme.typography.labelLarge)
                         Slider(value = angle, onValueChange = { angle = it }, valueRange = -60f..60f)
-                        Text("Font Size: ${fontSize.roundToInt()} pt", style = MaterialTheme.typography.labelLarge)
-                        Slider(value = fontSize, onValueChange = { fontSize = it }, valueRange = 22f..86f)
+                        if (imageMode) {
+                            Text("Image Size: ${(imageScale * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
+                            Slider(value = imageScale, onValueChange = { imageScale = it }, valueRange = 0.20f..0.95f)
+                        } else {
+                            Text("Font Size: ${fontSize.roundToInt()} pt", style = MaterialTheme.typography.labelLarge)
+                            Slider(value = fontSize, onValueChange = { fontSize = it }, valueRange = 22f..86f)
+                        }
                     }
                 }
                 MonkPrimaryButton(
-                    onClick = { selectedDoc?.let { viewModel.runWatermark(it, text, opacity, angle, fontSize, activeRgb) } },
-                    enabled = selectedDoc != null && text.isNotBlank(),
+                    onClick = {
+                        selectedDoc?.let { doc ->
+                            if (imageMode) {
+                                val uri = pickedImageUri ?: return@let
+                                viewModel.runImageWatermark(
+                                    doc = doc,
+                                    imageUri = uri,
+                                    opacity = opacity,
+                                    angle = angle,
+                                    scaleFraction = imageScale,
+                                    tiled = tiledImage,
+                                    captionText = captionText,
+                                    borderStyle = borderStyle,
+                                    colorRgb = activeRgb
+                                )
+                            } else {
+                                viewModel.runWatermark(doc, text, opacity, angle, fontSize, activeRgb, borderStyle)
+                            }
+                        }
+                    },
+                    enabled = selectedDoc != null && if (imageMode) pickedImageUri != null else text.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().testTag("execute_watermark")
                 ) {
-                    Icon(Icons.Rounded.WaterDrop, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(if (imageMode) Icons.Rounded.Image else Icons.Rounded.WaterDrop, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Stamp Watermark")
+                    Text(if (imageMode) "Stamp Image Watermark" else "Stamp Watermark")
                 }
             }
         }

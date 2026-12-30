@@ -38,6 +38,10 @@ android {
   }
 
   packaging {
+    jniLibs {
+      // Compress native .so libraries inside the APK (major download/storage size reduction)
+      useLegacyPackaging = true
+    }
     resources {
       excludes += setOf(
         "/META-INF/{AL2.0,LGPL2.1}",
