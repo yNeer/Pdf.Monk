@@ -100,8 +100,8 @@ import com.example.pdf.ReaderColorMode
 import com.example.ui.theme.LocalMonkGlass
 
 /**
- * Clean PdfCraft-inspired viewer top bar:
- * Back | Read-Aloud pill switch ... Search, Share, More.
+ * Clean Adobe Scan & PdfCraft-inspired viewer top bar:
+ * Back  <Document Name> ... Rename (pencil), Search, More.
  */
 @Composable
 fun PdfCraftReaderTopBar(
@@ -117,11 +117,13 @@ fun PdfCraftReaderTopBar(
     onOpenMoreMenu: () -> Unit,
     moreMenuContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    readingProgress: Float = 0f
+    readingProgress: Float = 0f,
+    documentTitle: String = "",
+    onRename: (() -> Unit)? = null
 ) {
     val glass = LocalMonkGlass.current
-    val surfaceColor = if (glass.isDark) Color(0xFF1F1713) else glass.navIslandSurface.copy(alpha = 0.97f)
-    val contentColor = if (glass.isDark) Color(0xFFFFFBF8) else MaterialTheme.colorScheme.onSurface
+    val surfaceColor = if (glass.isDark) Color(0xFF1A1A1A) else glass.navIslandSurface.copy(alpha = 0.98f)
+    val contentColor = if (glass.isDark) Color(0xFFF6F6F6) else MaterialTheme.colorScheme.onSurface
     val animProgress by androidx.compose.animation.core.animateFloatAsState(
         targetValue = readingProgress.coerceIn(0f, 1f),
         label = "reading_progress"
@@ -129,7 +131,7 @@ fun PdfCraftReaderTopBar(
 
     Surface(
         color = surfaceColor,
-        shadowElevation = 4.dp,
+        shadowElevation = 2.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
@@ -150,31 +152,40 @@ fun PdfCraftReaderTopBar(
                     }
                 }
 
-                if (!isEncrypted) {
-                    Box(
+                if (documentTitle.isNotBlank()) {
+                    Text(
+                        text = documentTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .width(1.dp)
-                            .height(22.dp)
-                            .background(contentColor.copy(alpha = 0.18f))
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .then(
+                                if (onRename != null) {
+                                    Modifier.clickable(onClick = onRename)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                            .testTag("reader_title")
                     )
-                    Spacer(Modifier.width(6.dp))
-                    PdfCraftReadAloudSwitch(
-                        checked = readAloudActive,
-                        onToggle = onToggleReadAloud,
-                        modifier = Modifier.testTag("reader_read_aloud")
-                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
                 }
 
-                Spacer(Modifier.weight(1f))
-
+                if (onRename != null) {
+                    IconButton(onClick = onRename, modifier = Modifier.testTag("reader_rename")) {
+                        Icon(Icons.Rounded.Edit, contentDescription = "Rename PDF", tint = contentColor)
+                    }
+                }
                 if (!isEncrypted) {
                     IconButton(onClick = onOpenSearch, modifier = Modifier.testTag("reader_find")) {
                         Icon(Icons.Rounded.Search, contentDescription = "Find in PDF", tint = contentColor)
                     }
-                }
-                IconButton(onClick = onShare, modifier = Modifier.testTag("reader_share")) {
-                    Icon(Icons.Rounded.Share, contentDescription = "Share PDF", tint = contentColor)
                 }
                 Box {
                     IconButton(onClick = onOpenMoreMenu, modifier = Modifier.testTag("reader_more_menu")) {

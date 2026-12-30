@@ -54,6 +54,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.automirrored.rounded.TextSnippet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -217,7 +218,8 @@ fun PdfReaderScreen(
     signaturesStore: SignaturesStore? = null,
     onRememberFormSuggestion: (String) -> Unit = {},
     onGetFormSuggestions: (String) -> List<String> = { emptyList() },
-    onSaveFormsAndFillSign: (VaultEntity, FormFillUpdates?, List<FillSignPlacedElement>, Boolean, (VaultEntity?) -> Unit) -> Unit = { _, _, _, _, done -> done(null) }
+    onSaveFormsAndFillSign: (VaultEntity, FormFillUpdates?, List<FillSignPlacedElement>, Boolean, (VaultEntity?) -> Unit) -> Unit = { _, _, _, _, done -> done(null) },
+    onRename: ((VaultEntity, String) -> Unit)? = null
 ) {
     if (doc == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -239,6 +241,7 @@ fun PdfReaderScreen(
     }
 
     var activeDoc by remember(doc.id) { mutableStateOf(doc) }
+    var renameDialogOpen by remember { mutableStateOf(false) }
     LaunchedEffect(doc) { activeDoc = doc }
 
     var pageCount by remember(activeDoc.id) { mutableIntStateOf(activeDoc.pageCount.coerceAtLeast(1)) }
@@ -1443,6 +1446,8 @@ fun PdfReaderScreen(
                         isEncrypted = activeDoc.isEncrypted,
                         readAloudActive = readAloudActive,
                         readingProgress = if (pageCount > 0) (currentVisiblePage + 1).toFloat() / pageCount.toFloat() else 0f,
+                        documentTitle = activeDoc.fileName.removeSuffix(".pdf"),
+                        onRename = if (onRename != null) { { renameDialogOpen = true } } else null,
                         onBack = onBack,
                         onExpandFullScreen = onExpandFullScreen,
                         onToggleReadAloud = { readAloudActive = !readAloudActive },
@@ -1454,6 +1459,11 @@ fun PdfReaderScreen(
                                 expanded = overflowOpen,
                                 onDismissRequest = { overflowOpen = false }
                             ) {
+                                DropdownMenuItem(
+                                    text = { Text("Share PDF") },
+                                    leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                    onClick = { overflowOpen = false; onShare(activeDoc) }
+                                )
                                 if (!activeDoc.isEncrypted) {
                                     DropdownMenuItem(
                                         text = { Text("Pages Grid") },
@@ -1872,6 +1882,43 @@ fun PdfReaderScreen(
                 )
             }
         }
+    }
+
+    if (renameDialogOpen && onRename != null) {
+        var newName by remember(activeDoc.id, activeDoc.fileName) {
+            mutableStateOf(activeDoc.fileName.removeSuffix(".pdf"))
+        }
+        AlertDialog(
+            onDismissRequest = { renameDialogOpen = false },
+            title = { Text("Rename PDF") },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("File name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("rename_pdf_input")
+                )
+            },
+            confirmButton = {
+                MonkPrimaryButton(
+                    onClick = {
+                        val trimmed = newName.trim().removeSuffix(".pdf")
+                        if (trimmed.isNotEmpty()) {
+                            onRename(activeDoc, trimmed)
+                            activeDoc = activeDoc.copy(fileName = "$trimmed.pdf")
+                        }
+                        renameDialogOpen = false
+                    },
+                    enabled = newName.trim().isNotEmpty()
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameDialogOpen = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (jumpToPageDialogOpen) {

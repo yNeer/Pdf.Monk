@@ -801,6 +801,9 @@ fun PdfMonkAppRoot(viewModel: MainViewModel) {
                                 onGetFormSuggestions = { prefix -> viewModel.getFormSuggestionsFor(prefix) },
                                 onSaveFormsAndFillSign = { targetDoc, formUpdates, fillElements, saveAsCopy, onComplete ->
                                     viewModel.saveFilledFormsAndElements(targetDoc, formUpdates, fillElements, saveAsCopy, onComplete)
+                                },
+                                onRename = { targetDoc, newName ->
+                                    viewModel.renameDocument(targetDoc, newName)
                                 }
                             )
                         }
