@@ -1977,6 +1977,7 @@ fun PdfReaderScreen(
                     onJumpToPage = { p -> scope.launch { listState.animateScrollToItem(p) } },
                     onEditNote = { note -> editingNote = note },
                     onDeleteAnnotation = onDeleteAnnotation,
+                    onClose = { sideNotesOpen = false },
                     modifier = Modifier.width(if (isWideTablet) 300.dp else 240.dp)
                 )
             }

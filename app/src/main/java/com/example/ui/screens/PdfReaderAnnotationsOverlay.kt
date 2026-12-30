@@ -934,6 +934,7 @@ fun ReaderAnnotationsSidePane(
     onJumpToPage: (Int) -> Unit,
     onEditNote: (PdfAnnotationEntity) -> Unit,
     onDeleteAnnotation: (Long) -> Unit,
+    onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val glass = LocalMonkGlass.current
@@ -946,9 +947,32 @@ fun ReaderAnnotationsSidePane(
             .testTag("reader_tablet_side_pane")
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Icon(Icons.AutoMirrored.Rounded.StickyNote2, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Notes & Highlights (${annotations.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Notes & Highlights (${annotations.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onClose != null) {
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.size(32.dp).testTag("reader_side_pane_close")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close notes & highlights",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
             HorizontalDivider(color = glass.glassBorder)
             if (annotations.isEmpty()) {
