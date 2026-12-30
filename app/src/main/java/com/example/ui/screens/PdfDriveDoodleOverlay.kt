@@ -76,8 +76,11 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.FilterChip
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -229,7 +232,10 @@ fun PageDoodleCanvasOverlay(
                     Modifier
                         .pointerInput(pageIndex, activeTool, penColor, strokeWidthFraction, stylusOnlyInk) {
                             awaitEachGesture {
-                                val firstDown = awaitFirstDown(requireUnconsumed = false)
+                                val firstDown = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial
+                                )
                                 val isStylus = firstDown.type == PointerType.Stylus || firstDown.type == PointerType.Eraser
                                 if (stylusOnlyInk && !isStylus) {
                                     // Palm/finger rejection: ignore non-stylus down so page pan/scroll remains smooth
@@ -245,7 +251,7 @@ fun PageDoodleCanvasOverlay(
                                     firstDown.consume()
                                     onEraseAt(pageIndex, startNx, startNy)
                                     while (true) {
-                                        val event = awaitPointerEvent()
+                                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
                                         val change = event.changes.firstOrNull { it.id == firstDown.id } ?: break
                                         if (!change.pressed) break
                                         change.consume()
@@ -255,40 +261,43 @@ fun PageDoodleCanvasOverlay(
                                     firstDown.consume()
                                     activePoints.clear()
                                     activePoints.add(startNx to startNy)
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val change = event.changes.firstOrNull { it.id == firstDown.id } ?: break
-                                        if (!change.pressed) break
-                                        change.consume()
-                                        @Suppress("DEPRECATION")
-                                        change.historical.forEach { hPt ->
-                                            val hnx = (hPt.position.x / w).coerceIn(0f, 1f)
-                                            val hny = (hPt.position.y / h).coerceIn(0f, 1f)
-                                            val prev = activePoints.lastOrNull()
-                                            if (prev == null || hypot(hnx - prev.first, hny - prev.second) > 0.002f) {
-                                                activePoints.add(hnx to hny)
+                                    try {
+                                        while (true) {
+                                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                            val change = event.changes.firstOrNull { it.id == firstDown.id } ?: break
+                                            if (!change.pressed) break
+                                            change.consume()
+                                            @Suppress("DEPRECATION")
+                                            change.historical.forEach { hPt ->
+                                                val hnx = (hPt.position.x / w).coerceIn(0f, 1f)
+                                                val hny = (hPt.position.y / h).coerceIn(0f, 1f)
+                                                val prev = activePoints.lastOrNull()
+                                                if (prev == null || hypot(hnx - prev.first, hny - prev.second) > 0.002f) {
+                                                    activePoints.add(hnx to hny)
+                                                }
+                                            }
+                                            val nx = (change.position.x / w).coerceIn(0f, 1f)
+                                            val ny = (change.position.y / h).coerceIn(0f, 1f)
+                                            val last = activePoints.lastOrNull()
+                                            if (last == null || hypot(nx - last.first, ny - last.second) > 0.0025f) {
+                                                activePoints.add(nx to ny)
                                             }
                                         }
-                                        val nx = (change.position.x / w).coerceIn(0f, 1f)
-                                        val ny = (change.position.y / h).coerceIn(0f, 1f)
-                                        val last = activePoints.lastOrNull()
-                                        if (last == null || hypot(nx - last.first, ny - last.second) > 0.0025f) {
-                                            activePoints.add(nx to ny)
-                                        }
-                                    }
-                                    if (activePoints.isNotEmpty()) {
-                                        val isHl = activeTool == DriveDoodleTool.HIGHLIGHTER
-                                        val effectiveWidth = if (isHl) strokeWidthFraction * 2.4f else strokeWidthFraction
-                                        onCommitStroke(
-                                            DoodleStroke(
-                                                pageIndex = pageIndex,
-                                                points = activePoints.toList(),
-                                                colorArgb = penColor.toArgb(),
-                                                strokeWidthFraction = effectiveWidth,
-                                                isHighlighter = isHl
+                                    } finally {
+                                        if (activePoints.isNotEmpty()) {
+                                            val isHl = activeTool == DriveDoodleTool.HIGHLIGHTER
+                                            val effectiveWidth = if (isHl) strokeWidthFraction * 2.4f else strokeWidthFraction
+                                            onCommitStroke(
+                                                DoodleStroke(
+                                                    pageIndex = pageIndex,
+                                                    points = activePoints.toList(),
+                                                    colorArgb = penColor.toArgb(),
+                                                    strokeWidthFraction = effectiveWidth,
+                                                    isHighlighter = isHl
+                                                )
                                             )
-                                        )
-                                        activePoints.clear()
+                                            activePoints.clear()
+                                        }
                                     }
                                 }
                             }
@@ -374,6 +383,9 @@ fun DriveDoodleBottomDock(
 ) {
     val glass = LocalMonkGlass.current
     val widthPresets = remember { listOf(0.0045f to 5.dp, 0.009f to 9.dp, 0.016f to 14.dp) }
+    var brushPanelExpanded by remember(activeTool) {
+        mutableStateOf(activeTool == DriveDoodleTool.PEN || activeTool == DriveDoodleTool.HIGHLIGHTER)
+    }
 
     AnimatedVisibility(
         visible = visible,
@@ -386,10 +398,31 @@ fun DriveDoodleBottomDock(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             AnimatedVisibility(
-                visible = activeTool == DriveDoodleTool.PEN || activeTool == DriveDoodleTool.HIGHLIGHTER,
+                visible = stylusOnlyInk && activeTool != DriveDoodleTool.PAN,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF2B2019).copy(alpha = 0.94f),
+                    modifier = Modifier
+                        .border(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                        .clickable { onToggleStylusOnly(false) }
+                ) {
+                    Text(
+                        text = "Stylus-only active · tap here to draw with finger",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFFFFBF8),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = brushPanelExpanded && (activeTool == DriveDoodleTool.PEN || activeTool == DriveDoodleTool.HIGHLIGHTER),
                 enter = fadeIn() + slideInVertically { it / 2 },
                 exit = fadeOut() + slideOutVertically { it / 2 }
             ) {
@@ -445,7 +478,7 @@ fun DriveDoodleBottomDock(
                             }
                         }
 
-                        // -  Slider  +  Size Control (Orion-inspired expressive ink control)
+                        // -  Slider  +  Size Control
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -496,10 +529,10 @@ fun DriveDoodleBottomDock(
                             )
                         }
 
-                        // Color Swatch Row
+                        // Color Swatch Row (all 7 colors fit cleanly without clipping)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             DriveDoodlePalette.forEach { swatch ->
@@ -507,8 +540,7 @@ fun DriveDoodleBottomDock(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(30.dp)
+                                        .size(32.dp)
                                         .clip(CircleShape)
                                         .background(swatch.color)
                                         .border(
@@ -522,32 +554,56 @@ fun DriveDoodleBottomDock(
                             }
                         }
 
-                        // Quick Preset Dots Row (keeps legacy test tags valid)
+                        // Quick Preset Dots + Stylus/Snap Row (all visible, never clipped)
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            widthPresets.forEachIndexed { idx, (frac, dotDp) ->
-                                val activeSize = kotlin.math.abs(strokeWidthFraction - frac) < 0.0022f
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (activeSize) Color(0xFFFF5E14).copy(alpha = 0.28f)
-                                            else Color(0xFF281D17)
-                                        )
-                                        .clickable { onSelectWidth(frac) }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                        .testTag("doodle_size_$idx")
-                                ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                widthPresets.forEachIndexed { idx, (frac, dotDp) ->
+                                    val activeSize = kotlin.math.abs(strokeWidthFraction - frac) < 0.0022f
                                     Box(
+                                        contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .size(dotDp)
                                             .clip(CircleShape)
-                                            .background(if (activeSize) Color(0xFFFF7A33) else Color(0xFFE6D2C5))
-                                    )
+                                            .background(
+                                                if (activeSize) Color(0xFFFF5E14).copy(alpha = 0.28f)
+                                                else Color(0xFF281D17)
+                                            )
+                                            .clickable { onSelectWidth(frac) }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                            .testTag("doodle_size_$idx")
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(dotDp)
+                                                .clip(CircleShape)
+                                                .background(if (activeSize) Color(0xFFFF7A33) else Color(0xFFE6D2C5))
+                                        )
+                                    }
                                 }
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilterChip(
+                                    selected = stylusOnlyInk,
+                                    onClick = { onToggleStylusOnly(!stylusOnlyInk) },
+                                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(13.dp)) },
+                                    label = { Text("Stylus", style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.testTag("doodle_stylus_only_chip")
+                                )
+                                FilterChip(
+                                    selected = shapeSnapEnabled,
+                                    onClick = { onToggleShapeSnap(!shapeSnapEnabled) },
+                                    label = { Text("Snap", style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.testTag("doodle_shape_snap_chip")
+                                )
                             }
                         }
                     }
@@ -563,7 +619,9 @@ fun DriveDoodleBottomDock(
                     .border(1.dp, glass.glassBorder, RoundedCornerShape(28.dp))
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -578,14 +636,26 @@ fun DriveDoodleBottomDock(
                         label = "Pen",
                         icon = MonkUiIcons.CalligraphyNib,
                         selected = activeTool == DriveDoodleTool.PEN,
-                        onClick = { onSelectTool(DriveDoodleTool.PEN) },
+                        onClick = {
+                            if (activeTool == DriveDoodleTool.PEN) {
+                                brushPanelExpanded = !brushPanelExpanded
+                            } else {
+                                onSelectTool(DriveDoodleTool.PEN)
+                            }
+                        },
                         testTag = "doodle_tool_pen"
                     )
                     DoodleToolChip(
                         label = "Highlight",
                         icon = Icons.Rounded.BorderColor,
                         selected = activeTool == DriveDoodleTool.HIGHLIGHTER,
-                        onClick = { onSelectTool(DriveDoodleTool.HIGHLIGHTER) },
+                        onClick = {
+                            if (activeTool == DriveDoodleTool.HIGHLIGHTER) {
+                                brushPanelExpanded = !brushPanelExpanded
+                            } else {
+                                onSelectTool(DriveDoodleTool.HIGHLIGHTER)
+                            }
+                        },
                         testTag = "doodle_tool_highlighter"
                     )
                     DoodleToolChip(
@@ -594,19 +664,6 @@ fun DriveDoodleBottomDock(
                         selected = activeTool == DriveDoodleTool.ERASER,
                         onClick = { onSelectTool(DriveDoodleTool.ERASER) },
                         testTag = "doodle_tool_eraser"
-                    )
-                    FilterChip(
-                        selected = stylusOnlyInk,
-                        onClick = { onToggleStylusOnly(!stylusOnlyInk) },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                        label = { Text("Stylus") },
-                        modifier = Modifier.testTag("doodle_stylus_only_chip")
-                    )
-                    FilterChip(
-                        selected = shapeSnapEnabled,
-                        onClick = { onToggleShapeSnap(!shapeSnapEnabled) },
-                        label = { Text("Snap") },
-                        modifier = Modifier.testTag("doodle_shape_snap_chip")
                     )
                 }
             }
