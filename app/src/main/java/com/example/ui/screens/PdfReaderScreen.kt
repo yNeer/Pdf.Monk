@@ -1970,17 +1970,28 @@ fun PdfReaderScreen(
         }
             }
 
-            // Canonical Tablet Two-Pane Notes & Highlights Side Pane
-            if (sideNotesOpen && !isViewLocked && !doodleMode) {
+            // Canonical Tablet Two-Pane Notes & Highlights Side Pane (wide screens only)
+            if (isWideTablet && sideNotesOpen && !isViewLocked && !doodleMode) {
                 ReaderAnnotationsSidePane(
                     annotations = annotations,
                     onJumpToPage = { p -> scope.launch { listState.animateScrollToItem(p) } },
                     onEditNote = { note -> editingNote = note },
                     onDeleteAnnotation = onDeleteAnnotation,
                     onClose = { sideNotesOpen = false },
-                    modifier = Modifier.width(if (isWideTablet) 300.dp else 240.dp)
+                    modifier = Modifier.width(320.dp)
                 )
             }
+        }
+
+        // Native Material 3 ModalBottomSheet on phones (never shifts/squishes the PDF viewer)
+        if (!isWideTablet && sideNotesOpen && !isViewLocked && !doodleMode) {
+            ReaderAnnotationsBottomSheet(
+                annotations = annotations,
+                onJumpToPage = { p -> scope.launch { listState.animateScrollToItem(p) } },
+                onEditNote = { note -> editingNote = note },
+                onDeleteAnnotation = onDeleteAnnotation,
+                onDismiss = { sideNotesOpen = false }
+            )
         }
     }
 

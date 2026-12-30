@@ -37,15 +37,19 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FormatColorFill
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -929,6 +933,181 @@ fun StickyNoteEditorDialog(
 }
 
 @Composable
+private fun ReaderAnnotationsContent(
+    annotations: List<PdfAnnotationEntity>,
+    onJumpToPage: (Int) -> Unit,
+    onEditNote: (PdfAnnotationEntity) -> Unit,
+    onDeleteAnnotation: (Long) -> Unit,
+    onClose: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.StickyNote2,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Notes & Highlights (${annotations.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (onClose != null) {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(36.dp).testTag("reader_side_pane_close")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close notes & highlights",
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        if (annotations.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 36.dp, horizontal = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.StickyNote2,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.size(36.dp)
+                )
+                Text(
+                    text = "No notes or highlights yet",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Long-press any word on a page to select, highlight, copy, or pin a margin note.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(annotations, key = { it.id }) { ann ->
+                    val isNote = ann.kind == AnnotationKind.NOTE
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        onClick = {
+                            onJumpToPage(ann.pageIndex)
+                            if (isNote) onEditNote(ann)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(ann.colorArgb)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isNote) Icons.AutoMirrored.Rounded.StickyNote2 else Icons.Rounded.FormatColorFill,
+                                    contentDescription = null,
+                                    tint = Color(0xFF281D18),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isNote) ann.noteText else "\"${ann.selectedText}\"",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Page ${ann.pageIndex + 1} · ${if (isNote) "Sticky Note" else "Highlight"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { onDeleteAnnotation(ann.id) }, modifier = Modifier.size(32.dp)) {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Delete",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Native Material 3 ModalBottomSheet for phones so the PDF viewer, top bar,
+ * and bottom bar stay 100% full width and never shift sideways.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReaderAnnotationsBottomSheet(
+    annotations: List<PdfAnnotationEntity>,
+    onJumpToPage: (Int) -> Unit,
+    onEditNote: (PdfAnnotationEntity) -> Unit,
+    onDeleteAnnotation: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.testTag("reader_annotations_bottom_sheet")
+    ) {
+        ReaderAnnotationsContent(
+            annotations = annotations,
+            onJumpToPage = { p ->
+                onDismiss()
+                onJumpToPage(p)
+            },
+            onEditNote = onEditNote,
+            onDeleteAnnotation = onDeleteAnnotation,
+            onClose = onDismiss,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
+    }
+}
+
+/**
+ * Opaque docked side pane for wide tablets only (>= 720dp).
+ */
+@Composable
 fun ReaderAnnotationsSidePane(
     annotations: List<PdfAnnotationEntity>,
     onJumpToPage: (Int) -> Unit,
@@ -937,104 +1116,31 @@ fun ReaderAnnotationsSidePane(
     onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val glass = LocalMonkGlass.current
-    GlassBentoCard(
-        elevated = false,
-        cornerRadius = 22.dp,
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
         modifier = modifier
             .fillMaxHeight()
-            .padding(top = 80.dp, bottom = 16.dp, end = 12.dp)
             .testTag("reader_tablet_side_pane")
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.StickyNote2, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text(
-                    text = "Notes & Highlights (${annotations.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (onClose != null) {
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.size(32.dp).testTag("reader_side_pane_close")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close notes & highlights",
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-            HorizontalDivider(color = glass.glassBorder)
-            if (annotations.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        "Long-press any word on a page to select, highlight, copy, or pin a margin note.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
-                    items(annotations, key = { it.id }) { ann ->
-                        val isNote = ann.kind == AnnotationKind.NOTE
-                        GlassBentoCard(
-                            onClick = {
-                                onJumpToPage(ann.pageIndex)
-                                if (isNote) onEditNote(ann)
-                            },
-                            cornerRadius = 14.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(ann.colorArgb)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (isNote) Icons.AutoMirrored.Rounded.StickyNote2 else Icons.Rounded.FormatColorFill,
-                                        contentDescription = null,
-                                        tint = Color(0xFF281D18),
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (isNote) ann.noteText else "\"${ann.selectedText}\"",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "Page ${ann.pageIndex + 1} · ${if (isNote) "Sticky Note" else "Highlight"}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                IconButton(onClick = { onDeleteAnnotation(ann.id) }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        Row(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            )
+            ReaderAnnotationsContent(
+                annotations = annotations,
+                onJumpToPage = onJumpToPage,
+                onEditNote = onEditNote,
+                onDeleteAnnotation = onDeleteAnnotation,
+                onClose = onClose,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(top = 56.dp)
+            )
         }
     }
 }
