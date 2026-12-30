@@ -51,8 +51,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -63,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.VaultEntity
 import com.example.pdf.DocumentEdgeDetector
+import com.example.pdf.NormalizedCropQuad
 import com.example.pdf.NormalizedCropRect
 import com.example.ui.MainViewModel
 import com.example.ui.components.GlassBentoCard
@@ -106,7 +110,10 @@ fun CropPdfToolPanel(
 
     var cropModeIndex by remember { mutableIntStateOf(0) } // 0 = Auto Crop, 1 = Manual Crop
     var scopeIndex by remember { mutableIntStateOf(1) } // 0 = Current Page, 1 = All Pages
-    var cropRect by remember(selectedDoc?.id) { mutableStateOf(NormalizedCropRect(0.04f, 0.04f, 0.96f, 0.96f)) }
+    var cropQuad by remember(selectedDoc?.id) {
+        mutableStateOf(NormalizedCropRect(0.04f, 0.04f, 0.96f, 0.96f).toQuad())
+    }
+    val cropRect = cropQuad.boundingRect()
     var rotationDeg by remember(selectedDoc?.id) { mutableFloatStateOf(0f) }
     var activeHandle by remember { mutableStateOf(CropHandle.NONE) }
     var processing by remember { mutableStateOf(false) }
@@ -141,8 +148,8 @@ fun CropPdfToolPanel(
             totalPages = rendered.first
             pageBitmap = rendered.second
             if (cropModeIndex == 0 && rotationDeg == 0f) {
-                cropRect = withContext(Dispatchers.Default) {
-                    DocumentEdgeDetector.detectDocumentBounds(rendered.second)
+                cropQuad = withContext(Dispatchers.Default) {
+                    DocumentEdgeDetector.detectDocumentBounds(rendered.second).toQuad()
                 }
             }
         }
@@ -197,9 +204,9 @@ fun CropPdfToolPanel(
                             cropModeIndex = idx
                             if (idx == 0 && pageBitmap != null) {
                                 scope.launch {
-                                    cropRect = withContext(Dispatchers.Default) {
+                                    cropQuad = withContext(Dispatchers.Default) {
                                         val bmp = rotateBitmapForPreview(pageBitmap!!, rotationDeg)
-                                        DocumentEdgeDetector.detectDocumentBounds(bmp)
+                                        DocumentEdgeDetector.detectDocumentBounds(bmp).toQuad()
                                     }
                                 }
                             }
@@ -216,8 +223,8 @@ fun CropPdfToolPanel(
                         (rw / rh.coerceAtLeast(1f)).coerceIn(0.55f, 1.55f)
                     } ?: 0.72f
 
-                    val currentCrop by rememberUpdatedState(cropRect)
-                    val hitRadiusPx = with(LocalDensity.current) { 30.dp.toPx() }
+                    val currentQuad by rememberUpdatedState(cropQuad)
+                    val hitRadiusPx = with(LocalDensity.current) { 32.dp.toPx() }
 
                     BoxWithConstraints(
                         modifier = Modifier
@@ -259,7 +266,7 @@ fun CropPdfToolPanel(
                                             onDragStart = { start ->
                                                 val w = size.width.toFloat().coerceAtLeast(1f)
                                                 val h = size.height.toFloat().coerceAtLeast(1f)
-                                                val hdl = hitTestCropHandle(start, currentCrop, w, h, hitRadiusPx)
+                                                val hdl = hitTestCropQuadHandle(start, currentQuad, w, h, hitRadiusPx)
                                                 activeHandle = hdl
                                                 if (hdl != CropHandle.NONE && cropModeIndex == 0) {
                                                     cropModeIndex = 1
@@ -275,85 +282,92 @@ fun CropPdfToolPanel(
                                                 val h = size.height.toFloat().coerceAtLeast(1f)
                                                 val dx = dragAmount.x / w
                                                 val dy = dragAmount.y / h
-                                                cropRect = applyCropDrag(currentCrop, hdl, dx, dy)
+                                                cropQuad = applyCropQuadDrag(currentQuad, hdl, dx, dy)
                                             }
                                         )
                                     }
                             ) {
-                                val l = cropRect.left * size.width
-                                val t = cropRect.top * size.height
-                                val r = cropRect.right * size.width
-                                val b = cropRect.bottom * size.height
-                                val boxW = (r - l).coerceAtLeast(0f)
-                                val boxH = (b - t).coerceAtLeast(0f)
-                                val dim = Color.Black.copy(alpha = 0.50f)
+                                val tl = Offset(cropQuad.tlX * size.width, cropQuad.tlY * size.height)
+                                val tr = Offset(cropQuad.trX * size.width, cropQuad.trY * size.height)
+                                val br = Offset(cropQuad.brX * size.width, cropQuad.brY * size.height)
+                                val bl = Offset(cropQuad.blX * size.width, cropQuad.blY * size.height)
 
-                                drawRect(dim, Offset.Zero, Size(size.width, t))
-                                drawRect(dim, Offset(0f, b), Size(size.width, (size.height - b).coerceAtLeast(0f)))
-                                drawRect(dim, Offset(0f, t), Size(l, boxH))
-                                drawRect(dim, Offset(r, t), Size((size.width - r).coerceAtLeast(0f), boxH))
+                                // Exterior dim mask around free 4-corner quad
+                                val dimPath = Path().apply {
+                                    fillType = PathFillType.EvenOdd
+                                    addRect(Rect(0f, 0f, size.width, size.height))
+                                    moveTo(tl.x, tl.y)
+                                    lineTo(tr.x, tr.y)
+                                    lineTo(br.x, br.y)
+                                    lineTo(bl.x, bl.y)
+                                    close()
+                                }
+                                drawPath(dimPath, color = Color.Black.copy(alpha = 0.50f))
 
-                                // Rule-of-thirds grid while dragging for precise alignment
+                                // Rule-of-thirds guide lines while dragging
                                 if (activeHandle != CropHandle.NONE) {
                                     val gridColor = Color.White.copy(alpha = 0.45f)
                                     val strokeW = 1.dp.toPx()
-                                    drawLine(gridColor, Offset(l + boxW / 3f, t), Offset(l + boxW / 3f, b), strokeW)
-                                    drawLine(gridColor, Offset(l + boxW * 2f / 3f, t), Offset(l + boxW * 2f / 3f, b), strokeW)
-                                    drawLine(gridColor, Offset(l, t + boxH / 3f), Offset(r, t + boxH / 3f), strokeW)
-                                    drawLine(gridColor, Offset(l, t + boxH * 2f / 3f), Offset(r, t + boxH * 2f / 3f), strokeW)
+                                    for (f in listOf(1f / 3f, 2f / 3f)) {
+                                        drawLine(
+                                            gridColor,
+                                            Offset(tl.x + (tr.x - tl.x) * f, tl.y + (tr.y - tl.y) * f),
+                                            Offset(bl.x + (br.x - bl.x) * f, bl.y + (br.y - bl.y) * f),
+                                            strokeW
+                                        )
+                                        drawLine(
+                                            gridColor,
+                                            Offset(tl.x + (bl.x - tl.x) * f, tl.y + (bl.y - tl.y) * f),
+                                            Offset(tr.x + (br.x - tr.x) * f, tr.y + (br.y - tr.y) * f),
+                                            strokeW
+                                        )
+                                    }
                                 }
 
-                                // Outer Saffron frame
-                                drawRect(
+                                // Free 4-corner polygon outline
+                                val quadPath = Path().apply {
+                                    moveTo(tl.x, tl.y)
+                                    lineTo(tr.x, tr.y)
+                                    lineTo(br.x, br.y)
+                                    lineTo(bl.x, bl.y)
+                                    close()
+                                }
+                                drawPath(
+                                    path = quadPath,
                                     color = MonkOrangePrimary,
-                                    topLeft = Offset(l, t),
-                                    size = Size(boxW, boxH),
                                     style = Stroke(width = 2.5.dp.toPx())
                                 )
 
                                 // Edge midpoint pill handles
-                                val edgeLen = 22.dp.toPx()
                                 val edgeStroke = 4.dp.toPx()
-                                val midX = (l + r) / 2f
-                                val midY = (t + b) / 2f
-                                drawLine(
-                                    color = if (activeHandle == CropHandle.TOP) MonkOrangePrimary else Color.White,
-                                    start = Offset(midX - edgeLen / 2f, t),
-                                    end = Offset(midX + edgeLen / 2f, t),
-                                    strokeWidth = edgeStroke
-                                )
-                                drawLine(
-                                    color = if (activeHandle == CropHandle.BOTTOM) MonkOrangePrimary else Color.White,
-                                    start = Offset(midX - edgeLen / 2f, b),
-                                    end = Offset(midX + edgeLen / 2f, b),
-                                    strokeWidth = edgeStroke
-                                )
-                                drawLine(
-                                    color = if (activeHandle == CropHandle.LEFT) MonkOrangePrimary else Color.White,
-                                    start = Offset(l, midY - edgeLen / 2f),
-                                    end = Offset(l, midY + edgeLen / 2f),
-                                    strokeWidth = edgeStroke
-                                )
-                                drawLine(
-                                    color = if (activeHandle == CropHandle.RIGHT) MonkOrangePrimary else Color.White,
-                                    start = Offset(r, midY - edgeLen / 2f),
-                                    end = Offset(r, midY + edgeLen / 2f),
-                                    strokeWidth = edgeStroke
-                                )
+                                val topMid = Offset((tl.x + tr.x) / 2f, (tl.y + tr.y) / 2f)
+                                val botMid = Offset((bl.x + br.x) / 2f, (bl.y + br.y) / 2f)
+                                val leftMid = Offset((tl.x + bl.x) / 2f, (tl.y + bl.y) / 2f)
+                                val rightMid = Offset((tr.x + br.x) / 2f, (tr.y + br.y) / 2f)
+                                val dotR = 4.dp.toPx()
+                                drawCircle(if (activeHandle == CropHandle.TOP) MonkOrangePrimary else Color.White, dotR, topMid)
+                                drawCircle(if (activeHandle == CropHandle.BOTTOM) MonkOrangePrimary else Color.White, dotR, botMid)
+                                drawCircle(if (activeHandle == CropHandle.LEFT) MonkOrangePrimary else Color.White, dotR, leftMid)
+                                drawCircle(if (activeHandle == CropHandle.RIGHT) MonkOrangePrimary else Color.White, dotR, rightMid)
+                                // subtle shadow stroke on edge midpoints
+                                drawCircle(MonkOrangePrimary.copy(alpha = 0.6f), dotR, topMid, style = Stroke(edgeStroke * 0.25f))
+                                drawCircle(MonkOrangePrimary.copy(alpha = 0.6f), dotR, botMid, style = Stroke(edgeStroke * 0.25f))
+                                drawCircle(MonkOrangePrimary.copy(alpha = 0.6f), dotR, leftMid, style = Stroke(edgeStroke * 0.25f))
+                                drawCircle(MonkOrangePrimary.copy(alpha = 0.6f), dotR, rightMid, style = Stroke(edgeStroke * 0.25f))
 
-                                // Unified Adobe Scan-style circular corner handles (matches CameraScannerScreen)
-                                val outerR = 9.5.dp.toPx()
+                                // Independent Adobe Scan-style circular corner handles
+                                val outerR = 10.dp.toPx()
                                 val innerR = 6.dp.toPx()
                                 listOf(
-                                    CropHandle.TOP_LEFT to Offset(l, t),
-                                    CropHandle.TOP_RIGHT to Offset(r, t),
-                                    CropHandle.BOTTOM_LEFT to Offset(l, b),
-                                    CropHandle.BOTTOM_RIGHT to Offset(r, b)
+                                    CropHandle.TOP_LEFT to tl,
+                                    CropHandle.TOP_RIGHT to tr,
+                                    CropHandle.BOTTOM_LEFT to bl,
+                                    CropHandle.BOTTOM_RIGHT to br
                                 ).forEach { (handle, center) ->
                                     val active = activeHandle == handle
                                     drawCircle(
                                         color = if (active) com.example.ui.theme.MonkOrangeVibrant else Color.White,
-                                        radius = if (active) outerR + 2f else outerR,
+                                        radius = if (active) outerR + 2.5f else outerR,
                                         center = center
                                     )
                                     drawCircle(
@@ -374,7 +388,7 @@ fun CropPdfToolPanel(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Drag corners, edges, or inside frame",
+                            "Drag each corner independently",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -385,7 +399,7 @@ fun CropPdfToolPanel(
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable { cropRect = NormalizedCropRect(0f, 0f, 1f, 1f) }
+                                .clickable { cropQuad = NormalizedCropQuad.FULL }
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
@@ -451,10 +465,10 @@ fun CropPdfToolPanel(
                                 modifier = Modifier.clickable {
                                     val bmp = pageBitmap ?: return@clickable
                                     scope.launch {
-                                        cropRect = withContext(Dispatchers.Default) {
+                                        cropQuad = withContext(Dispatchers.Default) {
                                             DocumentEdgeDetector.detectDocumentBounds(
                                                 rotateBitmapForPreview(bmp, rotationDeg)
-                                            )
+                                            ).toQuad()
                                         }
                                     }
                                 }
@@ -472,7 +486,7 @@ fun CropPdfToolPanel(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .clickable { cropRect = preset }
+                                        .clickable { cropQuad = preset.toQuad() }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
@@ -514,7 +528,8 @@ fun CropPdfToolPanel(
                             if (processing) return@MonkPrimaryButton
                             processing = true
                             val target = selectedDoc
-                            val rectSnapshot = cropRect
+                            val quadSnapshot = cropQuad
+                            val rectSnapshot = quadSnapshot.boundingRect()
                             val degSnapshot = ((rotationDeg % 360f) + 360f) % 360f
                             val roundedDeg = degSnapshot.roundToInt() % 360
                             val applyAll = scopeIndex == 1
@@ -526,8 +541,9 @@ fun CropPdfToolPanel(
                                         val base = srcFile.nameWithoutExtension
                                         val outFile = viewModel.repository.createVaultFile("${base}_cropped")
                                         val isRightAngle = (roundedDeg % 90 == 0)
+                                        val isRect = isAxisAlignedQuad(quadSnapshot)
 
-                                        if (isRightAngle) {
+                                        if (isRightAngle && isRect) {
                                             val quarterTurns = (roundedDeg / 90) % 4
                                             val unrotRect = unrotateCropRect(rectSnapshot, quarterTurns)
                                             val nativeCropped = com.example.pdf.PdfMonkCoreBridge.cropPagesNative(
@@ -583,7 +599,7 @@ fun CropPdfToolPanel(
                                                 }
                                             }
                                         } else {
-                                            // Arbitrary 0-360° angle: render, rotate, crop to match preview exactly.
+                                            // Independent 4-corner perspective warp OR arbitrary 0-360° angle
                                             ParcelFileDescriptor.open(srcFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                                                 PdfRenderer(pfd).use { renderer ->
                                                     PDDocument().use { outPdf ->
@@ -603,13 +619,9 @@ fun CropPdfToolPanel(
                                                                 val finalBmp = if (shouldTransform) {
                                                                     val rotated = rotateBitmapForPreview(rendered, degSnapshot)
                                                                     if (rotated !== rendered) rendered.recycle()
-                                                                    val cl = (rectSnapshot.left * rotated.width).roundToInt().coerceIn(0, rotated.width - 10)
-                                                                    val ct = (rectSnapshot.top * rotated.height).roundToInt().coerceIn(0, rotated.height - 10)
-                                                                    val cw = ((rectSnapshot.right - rectSnapshot.left) * rotated.width).roundToInt().coerceIn(10, rotated.width - cl)
-                                                                    val ch = ((rectSnapshot.bottom - rectSnapshot.top) * rotated.height).roundToInt().coerceIn(10, rotated.height - ct)
-                                                                    val cropped = Bitmap.createBitmap(rotated, cl, ct, cw, ch)
-                                                                    if (cropped !== rotated) rotated.recycle()
-                                                                    cropped
+                                                                    val warped = DocumentEdgeDetector.warpQuadBitmap(rotated, quadSnapshot)
+                                                                    if (warped !== rotated) rotated.recycle()
+                                                                    warped
                                                                 } else {
                                                                     rendered
                                                                 }
@@ -696,71 +708,116 @@ private enum class CropHandle {
     MOVE
 }
 
-private fun hitTestCropHandle(
+private fun isAxisAlignedQuad(q: NormalizedCropQuad, eps: Float = 0.008f): Boolean =
+    abs(q.tlY - q.trY) <= eps &&
+        abs(q.blY - q.brY) <= eps &&
+        abs(q.tlX - q.blX) <= eps &&
+        abs(q.trX - q.brX) <= eps
+
+private fun hitTestCropQuadHandle(
     pos: Offset,
-    rect: NormalizedCropRect,
+    quad: NormalizedCropQuad,
     w: Float,
     h: Float,
     radius: Float
 ): CropHandle {
-    val l = rect.left * w
-    val t = rect.top * h
-    val r = rect.right * w
-    val b = rect.bottom * h
+    val tl = Offset(quad.tlX * w, quad.tlY * h)
+    val tr = Offset(quad.trX * w, quad.trY * h)
+    val bl = Offset(quad.blX * w, quad.blY * h)
+    val br = Offset(quad.brX * w, quad.brY * h)
 
-    // Corners first (highest priority)
-    if (hypot(pos.x - l, pos.y - t) <= radius) return CropHandle.TOP_LEFT
-    if (hypot(pos.x - r, pos.y - t) <= radius) return CropHandle.TOP_RIGHT
-    if (hypot(pos.x - l, pos.y - b) <= radius) return CropHandle.BOTTOM_LEFT
-    if (hypot(pos.x - r, pos.y - b) <= radius) return CropHandle.BOTTOM_RIGHT
+    // 4 independent corner dots first (closest wins within hit radius)
+    val corners = listOf(
+        CropHandle.TOP_LEFT to hypot(pos.x - tl.x, pos.y - tl.y),
+        CropHandle.TOP_RIGHT to hypot(pos.x - tr.x, pos.y - tr.y),
+        CropHandle.BOTTOM_LEFT to hypot(pos.x - bl.x, pos.y - bl.y),
+        CropHandle.BOTTOM_RIGHT to hypot(pos.x - br.x, pos.y - br.y)
+    )
+    val bestCorner = corners.minByOrNull { it.second }
+    if (bestCorner != null && bestCorner.second <= radius) return bestCorner.first
 
-    // Edges next
-    if (abs(pos.x - l) <= radius && pos.y in (t - radius)..(b + radius)) return CropHandle.LEFT
-    if (abs(pos.x - r) <= radius && pos.y in (t - radius)..(b + radius)) return CropHandle.RIGHT
-    if (abs(pos.y - t) <= radius && pos.x in (l - radius)..(r + radius)) return CropHandle.TOP
-    if (abs(pos.y - b) <= radius && pos.x in (l - radius)..(r + radius)) return CropHandle.BOTTOM
+    // Edge midpoints next
+    val topMid = Offset((tl.x + tr.x) / 2f, (tl.y + tr.y) / 2f)
+    val botMid = Offset((bl.x + br.x) / 2f, (bl.y + br.y) / 2f)
+    val leftMid = Offset((tl.x + bl.x) / 2f, (tl.y + bl.y) / 2f)
+    val rightMid = Offset((tr.x + br.x) / 2f, (tr.y + br.y) / 2f)
+    val mids = listOf(
+        CropHandle.TOP to hypot(pos.x - topMid.x, pos.y - topMid.y),
+        CropHandle.BOTTOM to hypot(pos.x - botMid.x, pos.y - botMid.y),
+        CropHandle.LEFT to hypot(pos.x - leftMid.x, pos.y - leftMid.y),
+        CropHandle.RIGHT to hypot(pos.x - rightMid.x, pos.y - rightMid.y)
+    )
+    val bestMid = mids.minByOrNull { it.second }
+    if (bestMid != null && bestMid.second <= radius * 0.9f) return bestMid.first
 
-    // Inside box -> pan whole frame
-    if (pos.x in l..r && pos.y in t..b) return CropHandle.MOVE
+    // Inside bounding box -> pan entire quad
+    val b = quad.boundingRect()
+    if (pos.x in (b.left * w)..(b.right * w) && pos.y in (b.top * h)..(b.bottom * h)) {
+        return CropHandle.MOVE
+    }
     return CropHandle.NONE
 }
 
-private fun applyCropDrag(
-    rect: NormalizedCropRect,
+/** Moves each of the 4 corner dots strictly independently (no forced rectangle locking). */
+private fun applyCropQuadDrag(
+    quad: NormalizedCropQuad,
     handle: CropHandle,
     dx: Float,
     dy: Float
-): NormalizedCropRect {
-    val minSize = 0.15f
+): NormalizedCropQuad {
+    val minGap = 0.08f
     return when (handle) {
-        CropHandle.TOP_LEFT -> rect.copy(
-            left = (rect.left + dx).coerceIn(0f, rect.right - minSize),
-            top = (rect.top + dy).coerceIn(0f, rect.bottom - minSize)
+        CropHandle.TOP_LEFT -> quad.copy(
+            tlX = (quad.tlX + dx).coerceIn(0f, min(quad.trX, quad.brX) - minGap),
+            tlY = (quad.tlY + dy).coerceIn(0f, min(quad.blY, quad.brY) - minGap)
         )
-        CropHandle.TOP_RIGHT -> rect.copy(
-            right = (rect.right + dx).coerceIn(rect.left + minSize, 1f),
-            top = (rect.top + dy).coerceIn(0f, rect.bottom - minSize)
+        CropHandle.TOP_RIGHT -> quad.copy(
+            trX = (quad.trX + dx).coerceIn(max(quad.tlX, quad.blX) + minGap, 1f),
+            trY = (quad.trY + dy).coerceIn(0f, min(quad.brY, quad.blY) - minGap)
         )
-        CropHandle.BOTTOM_LEFT -> rect.copy(
-            left = (rect.left + dx).coerceIn(0f, rect.right - minSize),
-            bottom = (rect.bottom + dy).coerceIn(rect.top + minSize, 1f)
+        CropHandle.BOTTOM_RIGHT -> quad.copy(
+            brX = (quad.brX + dx).coerceIn(max(quad.blX, quad.tlX) + minGap, 1f),
+            brY = (quad.brY + dy).coerceIn(max(quad.trY, quad.tlY) + minGap, 1f)
         )
-        CropHandle.BOTTOM_RIGHT -> rect.copy(
-            right = (rect.right + dx).coerceIn(rect.left + minSize, 1f),
-            bottom = (rect.bottom + dy).coerceIn(rect.top + minSize, 1f)
+        CropHandle.BOTTOM_LEFT -> quad.copy(
+            blX = (quad.blX + dx).coerceIn(0f, min(quad.brX, quad.trX) - minGap),
+            blY = (quad.blY + dy).coerceIn(max(quad.tlY, quad.trY) + minGap, 1f)
         )
-        CropHandle.LEFT -> rect.copy(left = (rect.left + dx).coerceIn(0f, rect.right - minSize))
-        CropHandle.RIGHT -> rect.copy(right = (rect.right + dx).coerceIn(rect.left + minSize, 1f))
-        CropHandle.TOP -> rect.copy(top = (rect.top + dy).coerceIn(0f, rect.bottom - minSize))
-        CropHandle.BOTTOM -> rect.copy(bottom = (rect.bottom + dy).coerceIn(rect.top + minSize, 1f))
+        CropHandle.TOP -> quad.copy(
+            tlY = (quad.tlY + dy).coerceIn(0f, quad.blY - minGap),
+            trY = (quad.trY + dy).coerceIn(0f, quad.brY - minGap)
+        )
+        CropHandle.BOTTOM -> quad.copy(
+            blY = (quad.blY + dy).coerceIn(quad.tlY + minGap, 1f),
+            brY = (quad.brY + dy).coerceIn(quad.trY + minGap, 1f)
+        )
+        CropHandle.LEFT -> quad.copy(
+            tlX = (quad.tlX + dx).coerceIn(0f, quad.trX - minGap),
+            blX = (quad.blX + dx).coerceIn(0f, quad.brX - minGap)
+        )
+        CropHandle.RIGHT -> quad.copy(
+            trX = (quad.trX + dx).coerceIn(quad.tlX + minGap, 1f),
+            brX = (quad.brX + dx).coerceIn(quad.blX + minGap, 1f)
+        )
         CropHandle.MOVE -> {
-            val bw = rect.right - rect.left
-            val bh = rect.bottom - rect.top
-            val nl = (rect.left + dx).coerceIn(0f, 1f - bw)
-            val nt = (rect.top + dy).coerceIn(0f, 1f - bh)
-            NormalizedCropRect(nl, nt, nl + bw, nt + bh)
+            val minX = minOf(quad.tlX, quad.trX, quad.brX, quad.blX)
+            val maxX = maxOf(quad.tlX, quad.trX, quad.brX, quad.blX)
+            val minY = minOf(quad.tlY, quad.trY, quad.brY, quad.blY)
+            val maxY = maxOf(quad.tlY, quad.trY, quad.brY, quad.blY)
+            val clampedDx = dx.coerceIn(-minX, 1f - maxX)
+            val clampedDy = dy.coerceIn(-minY, 1f - maxY)
+            NormalizedCropQuad(
+                tlX = quad.tlX + clampedDx,
+                tlY = quad.tlY + clampedDy,
+                trX = quad.trX + clampedDx,
+                trY = quad.trY + clampedDy,
+                brX = quad.brX + clampedDx,
+                brY = quad.brY + clampedDy,
+                blX = quad.blX + clampedDx,
+                blY = quad.blY + clampedDy
+            )
         }
-        CropHandle.NONE -> rect
+        CropHandle.NONE -> quad
     }
 }
 
