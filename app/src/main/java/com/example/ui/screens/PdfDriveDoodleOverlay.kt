@@ -236,11 +236,6 @@ fun PageDoodleCanvasOverlay(
                                     requireUnconsumed = false,
                                     pass = PointerEventPass.Initial
                                 )
-                                val isStylus = firstDown.type == PointerType.Stylus || firstDown.type == PointerType.Eraser
-                                if (stylusOnlyInk && !isStylus) {
-                                    // Palm/finger rejection: ignore non-stylus down so page pan/scroll remains smooth
-                                    return@awaitEachGesture
-                                }
                                 val w = size.width.coerceAtLeast(1).toFloat()
                                 val h = size.height.coerceAtLeast(1).toFloat()
                                 val startNx = (firstDown.position.x / w).coerceIn(0f, 1f)
@@ -400,27 +395,6 @@ fun DriveDoodleBottomDock(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            AnimatedVisibility(
-                visible = stylusOnlyInk && activeTool != DriveDoodleTool.PAN,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF2B2019).copy(alpha = 0.94f),
-                    modifier = Modifier
-                        .border(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                        .clickable { onToggleStylusOnly(false) }
-                ) {
-                    Text(
-                        text = "Stylus-only active · tap here to draw with finger",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFFFFBF8),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-            }
-
             AnimatedVisibility(
                 visible = brushPanelExpanded && (activeTool == DriveDoodleTool.PEN || activeTool == DriveDoodleTool.HIGHLIGHTER),
                 enter = fadeIn() + slideInVertically { it / 2 },
@@ -591,13 +565,6 @@ fun DriveDoodleBottomDock(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                FilterChip(
-                                    selected = stylusOnlyInk,
-                                    onClick = { onToggleStylusOnly(!stylusOnlyInk) },
-                                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(13.dp)) },
-                                    label = { Text("Stylus", style = MaterialTheme.typography.labelSmall) },
-                                    modifier = Modifier.testTag("doodle_stylus_only_chip")
-                                )
                                 FilterChip(
                                     selected = shapeSnapEnabled,
                                     onClick = { onToggleShapeSnap(!shapeSnapEnabled) },
