@@ -375,6 +375,7 @@ fun PdfReaderScreen(
     var selectedTextRun by remember { mutableStateOf<Pair<Int, NormalizedTextRun>?>(null) }
     var selectedTextRange by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
     var isDraggingSelectionHandle by remember { mutableStateOf(false) }
+    var activeHighlightInspector by remember { mutableStateOf<PdfAnnotationEntity?>(null) }
     fun clearTextSelection() {
         selectedTextRun = null
         selectedTextRange = null
@@ -936,7 +937,13 @@ fun PdfReaderScreen(
                                 Modifier
                                     .pointerInput(doodleMode) {
                                         detectTapGestures(
-                                            onTap = { if (!doodleMode) showChrome = !showChrome },
+                                            onTap = {
+                                                when {
+                                                    selectedTextRun != null -> clearTextSelection()
+                                                    activeHighlightInspector != null -> activeHighlightInspector = null
+                                                    !doodleMode -> showChrome = !showChrome
+                                                }
+                                            },
                                             onDoubleTap = { tapOffset ->
                                                 if (zoomScale > 1.2f) {
                                                     zoomScale = 1f
@@ -1127,20 +1134,26 @@ fun PdfReaderScreen(
                                         }
                                     },
                                     onUpdateSelectedRange = { s, e -> updateTextSelectionRange(pageIdx, s, e) },
+                                    onClearSelection = { clearTextSelection() },
                                     onTapAddStickyNote = { nx, ny -> pendingNewNotePos = Triple(pageIdx, nx, ny) },
                                     onTapExistingNote = { note -> editingNote = note },
-                                    onTapHighlight = { hl -> deletingHighlightPrompt = hl },
+                                    onTapHighlight = { hl ->
+                                        clearTextSelection()
+                                        activeHighlightInspector = hl
+                                    },
                                     onLongPressSelectText = if (!doodleMode && !fillSignMode && interactionMode == ReaderInteractionMode.VIEW) {
                                         { nx, ny ->
                                             val hitHighlight = annotations.firstOrNull { h ->
                                                 h.pageIndex == pageIdx &&
                                                     h.kind == com.example.data.local.AnnotationKind.HIGHLIGHT &&
-                                                    nx in (h.normLeft - 0.015f)..(h.normRight + 0.015f) &&
-                                                    ny in (h.normTop - 0.015f)..(h.normBottom + 0.015f)
+                                                    nx in (h.normLeft - 0.012f)..(h.normRight + 0.012f) &&
+                                                    ny in (h.normTop - 0.010f)..(h.normBottom + 0.010f)
                                             }
                                             if (hitHighlight != null) {
-                                                deletingHighlightPrompt = hitHighlight
+                                                clearTextSelection()
+                                                activeHighlightInspector = hitHighlight
                                             } else {
+                                                activeHighlightInspector = null
                                                 scope.launch {
                                                     val runs = pageTextRuns[pageIdx]
                                                         ?: PdfTextOverlayExtractor.extractPageTextRuns(file, pageIdx).also {
@@ -1711,7 +1724,16 @@ fun PdfReaderScreen(
                     { updateTextSelectionRange(selPageIdx, 0, activeRuns.lastIndex) }
                 } else null,
                 onHighlight = { colorArgb ->
-                    onAddHighlight(selPageIdx, selRun.left, selRun.top, selRun.right, selRun.bottom, selRun.text, colorArgb)
+                    val lineRects = if (activeRange != null && activeRuns.isNotEmpty()) {
+                        buildLineRects(activeRuns, activeRange.second..activeRange.third)
+                    } else emptyList()
+                    if (lineRects.isNotEmpty()) {
+                        lineRects.forEach { lr ->
+                            onAddHighlight(selPageIdx, lr.left, lr.top, lr.right, lr.bottom, lr.text, colorArgb)
+                        }
+                    } else {
+                        onAddHighlight(selPageIdx, selRun.left, selRun.top, selRun.right, selRun.bottom, selRun.text, colorArgb)
+                    }
                     clearTextSelection()
                 },
                 onCopy = {
@@ -1726,8 +1748,41 @@ fun PdfReaderScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(bottom = 8.dp)
+                    .padding(bottom = if (showChrome) 96.dp else 12.dp)
             )
+        }
+
+        // Sleek Google Drive-style floating capsule for tapping an existing highlight
+        activeHighlightInspector?.let { hl ->
+            if (selectedTextRun == null) {
+                HighlightActionBar(
+                    highlight = hl,
+                    onRecolor = { newColor ->
+                        if (newColor != hl.colorArgb) {
+                            onDeleteAnnotation(hl.id)
+                            onAddHighlight(hl.pageIndex, hl.normLeft, hl.normTop, hl.normRight, hl.normBottom, hl.selectedText, newColor)
+                            activeHighlightInspector = hl.copy(colorArgb = newColor)
+                        }
+                    },
+                    onCopy = {
+                        clipboard.setText(AnnotatedString(hl.selectedText))
+                        activeHighlightInspector = null
+                    },
+                    onAddNote = {
+                        onAddStickyNote(hl.pageIndex, hl.normLeft, hl.normTop, hl.selectedText, hl.colorArgb)
+                        activeHighlightInspector = null
+                    },
+                    onDelete = {
+                        onDeleteAnnotation(hl.id)
+                        activeHighlightInspector = null
+                    },
+                    onDismiss = { activeHighlightInspector = null },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(bottom = if (showChrome) 96.dp else 12.dp)
+                )
+            }
         }
 
         // Google Drive Bottom Floating Doodle Toolbar (Pen / Highlight / Eraser / Scroll + Colors + Width)

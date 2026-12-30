@@ -6,13 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
-import androidx.compose.ui.platform.LocalHapticFeedback
-import kotlin.math.abs
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,8 +36,6 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FormatColorFill
-import androidx.compose.material.icons.rounded.StickyNote2
-import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,10 +47,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,7 +62,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +79,8 @@ import com.example.pdf.NormalizedTextRun
 import com.example.ui.components.GlassBentoCard
 import com.example.ui.components.MonkPrimaryButton
 import com.example.ui.theme.LocalMonkGlass
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 enum class ReaderInteractionMode {
@@ -88,10 +91,19 @@ enum class ReaderInteractionMode {
 }
 
 val NotePaletteArgb = listOf(
-    0xFFFFD54F.toInt(), // Warm Saffron Yellow
-    0xFFFF8A65.toInt(), // Monk Orange Coral
-    0xFF81C784.toInt(), // Mint Sage
-    0xFF64B5F6.toInt()  // Sky Slate
+    0xFFFFD54F.toInt(), // Highlighter Yellow
+    0xFF81C784.toInt(), // Highlighter Green
+    0xFFFF8A65.toInt(), // Highlighter Coral / Pink
+    0xFF64B5F6.toInt()  // Highlighter Blue
+)
+
+/** A tight single-line rectangle produced by grouping selected word runs by visual baseline. */
+data class NormalizedLineRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val text: String
 )
 
 internal fun findHitTextRunIndex(
@@ -103,7 +115,7 @@ internal fun findHitTextRunIndex(
     var bestDist = Float.MAX_VALUE
     textRuns.forEachIndexed { idx, run ->
         val inBox = nx in (run.left - 0.022f)..(run.right + 0.022f) &&
-            ny in (run.top - 0.022f)..(run.bottom + 0.022f)
+            ny in (run.top - 0.020f)..(run.bottom + 0.020f)
         if (inBox) {
             val cx = (run.left + run.right) / 2f
             val cy = (run.top + run.bottom) / 2f
@@ -117,7 +129,7 @@ internal fun findHitTextRunIndex(
     return bestIdx?.takeIf { idx ->
         val run = textRuns[idx]
         nx in (run.left - 0.032f)..(run.right + 0.032f) &&
-            ny in (run.top - 0.032f)..(run.bottom + 0.032f)
+            ny in (run.top - 0.028f)..(run.bottom + 0.028f)
     }
 }
 
@@ -147,8 +159,7 @@ internal fun findNearestTextRunIndex(
             ny > run.bottom -> ny - run.bottom
             else -> 0f
         }
-        // Weight vertical distance higher so dragging horizontally stays locked to the current line
-        val score = dx * dx + (dy * 3.2f) * (dy * 3.2f)
+        val score = dx * dx + (dy * 3.4f) * (dy * 3.4f)
         if (score < bestScore) {
             bestScore = score
             bestIdx = idx
@@ -178,39 +189,84 @@ internal fun findLineRange(textRuns: List<NormalizedTextRun>, anchorIdx: Int): I
     return start..end
 }
 
+/**
+ * Groups a contiguous range of [NormalizedTextRun]s into tight per-line rectangles so
+ * multi-line selections and highlights hug only the actual text (matching Google Drive).
+ */
+internal fun buildLineRects(
+    textRuns: List<NormalizedTextRun>,
+    range: IntRange
+): List<NormalizedLineRect> {
+    if (textRuns.isEmpty()) return emptyList()
+    val start = range.first.coerceIn(0, textRuns.lastIndex)
+    val end = range.last.coerceIn(start, textRuns.lastIndex)
+    val result = mutableListOf<NormalizedLineRect>()
+    var group = mutableListOf<NormalizedTextRun>()
+    var groupCy = 0f
+    var groupH = 0.012f
+
+    fun flush() {
+        if (group.isEmpty()) return
+        val minL = group.minOf { it.left }
+        val maxR = group.maxOf { it.right }
+        val minT = group.minOf { it.top }
+        val maxB = group.maxOf { it.bottom }
+        result.add(
+            NormalizedLineRect(
+                left = minL,
+                top = minT,
+                right = maxR,
+                bottom = maxB,
+                text = group.joinToString(" ") { it.text }
+            )
+        )
+        group = mutableListOf()
+    }
+
+    for (i in start..end) {
+        val run = textRuns[i]
+        val cy = (run.top + run.bottom) * 0.5f
+        val h = (run.bottom - run.top).coerceAtLeast(0.012f)
+        if (group.isEmpty()) {
+            group.add(run)
+            groupCy = cy
+            groupH = h
+        } else if (abs(cy - groupCy) <= maxOf(groupH, h) * 0.62f) {
+            group.add(run)
+            groupCy = (groupCy * (group.size - 1) + cy) / group.size
+            groupH = maxOf(groupH, h)
+        } else {
+            flush()
+            group.add(run)
+            groupCy = cy
+            groupH = h
+        }
+    }
+    flush()
+    return result
+}
+
 internal fun buildMergedTextRun(
     textRuns: List<NormalizedTextRun>,
     range: IntRange
 ): NormalizedTextRun? {
-    if (textRuns.isEmpty()) return null
-    val start = range.first.coerceIn(0, textRuns.lastIndex)
-    val end = range.last.coerceIn(start, textRuns.lastIndex)
-    val slice = textRuns.subList(start, end + 1)
-    if (slice.size == 1) return slice.first()
-    val sb = StringBuilder()
-    var prevCy = (slice[0].top + slice[0].bottom) / 2f
-    var prevH = (slice[0].bottom - slice[0].top).coerceAtLeast(0.012f)
-    slice.forEachIndexed { idx, run ->
-        if (idx > 0) {
-            val cy = (run.top + run.bottom) / 2f
-            val h = (run.bottom - run.top).coerceAtLeast(0.012f)
-            if (abs(cy - prevCy) > maxOf(prevH, h) * 0.55f) {
-                sb.append('\n')
-            } else {
-                sb.append(' ')
-            }
-            prevCy = cy
-            prevH = h
-        }
-        sb.append(run.text)
+    val lines = buildLineRects(textRuns, range)
+    if (lines.isEmpty()) return null
+    if (lines.size == 1) {
+        val l = lines.first()
+        return NormalizedTextRun(l.text, l.left, l.top, l.right, l.bottom)
     }
     return NormalizedTextRun(
-        text = sb.toString(),
-        left = slice.minOf { it.left },
-        top = slice.minOf { it.top },
-        right = slice.maxOf { it.right },
-        bottom = slice.maxOf { it.bottom }
+        text = lines.joinToString("\n") { it.text },
+        left = lines.minOf { it.left },
+        top = lines.minOf { it.top },
+        right = lines.maxOf { it.right },
+        bottom = lines.maxOf { it.bottom }
     )
+}
+
+private enum class ActiveHandleDrag {
+    NONE, START, END
 }
 
 @Composable
@@ -227,10 +283,12 @@ fun PageAnnotationsOverlay(
     onLongPressSelectText: ((normX: Float, normY: Float) -> Unit)? = null,
     selectedRange: IntRange? = null,
     onUpdateSelectedRange: ((startIdx: Int, endIdx: Int) -> Unit)? = null,
+    onClearSelection: (() -> Unit)? = null,
     onSelectionDragActiveChange: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val pageHighlights = remember(annotations, pageIndex) {
         annotations.filter { it.pageIndex == pageIndex && it.kind == AnnotationKind.HIGHLIGHT }
     }
@@ -244,140 +302,227 @@ fun PageAnnotationsOverlay(
             s..e
         }
     }
+    val activeSelectionLines = remember(validRange, textRuns) {
+        if (validRange != null) buildLineRects(textRuns, validRange) else emptyList()
+    }
+
+    val currentRange by rememberUpdatedState(validRange)
+    val currentRuns by rememberUpdatedState(textRuns)
+    val currentHighlights by rememberUpdatedState(pageHighlights)
+    val currentMode by rememberUpdatedState(mode)
+    val currentOnDragActive by rememberUpdatedState(onSelectionDragActiveChange)
+    val currentOnUpdateRange by rememberUpdatedState(onUpdateSelectedRange)
+    val currentOnSelectRun by rememberUpdatedState(onSelectTextRun)
+    val currentOnLongPress by rememberUpdatedState(onLongPressSelectText)
+    val currentOnTapHighlight by rememberUpdatedState(onTapHighlight)
+    val currentOnTapAddNote by rememberUpdatedState(onTapAddStickyNote)
+    val currentOnClearSelection by rememberUpdatedState(onClearSelection)
+
+    DisposableEffect(pageIndex) {
+        onDispose { currentOnDragActive?.invoke(false) }
+    }
+
+    val handleHitRadiusPx = with(density) { 28.dp.toPx() }
+    val handleVisualOffsetPx = with(density) { 9.dp.toPx() }
+    val tapSlopPx = with(density) { 10.dp.toPx() }
 
     BoxWithConstraints(
-        modifier = modifier.then(
-            when {
-                mode == ReaderInteractionMode.SELECT_TEXT || mode == ReaderInteractionMode.STICKY_NOTE -> {
-                    Modifier.pointerInput(pageIndex, mode, textRuns, pageHighlights) {
-                        detectTapGestures { offset ->
-                            val nx = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            val ny = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            when (mode) {
-                                ReaderInteractionMode.STICKY_NOTE -> onTapAddStickyNote(nx, ny)
-                                ReaderInteractionMode.SELECT_TEXT -> {
-                                    val hitHighlight = pageHighlights.firstOrNull { h ->
-                                        nx in (h.normLeft - 0.015f)..(h.normRight + 0.015f) &&
-                                            ny in (h.normTop - 0.015f)..(h.normBottom + 0.015f)
-                                    }
-                                    if (hitHighlight != null) {
-                                        onTapHighlight(hitHighlight)
-                                    } else {
-                                        val hitIdx = findHitTextRunIndex(textRuns, nx, ny)
-                                        if (hitIdx != null) {
-                                            if (onUpdateSelectedRange != null) {
-                                                onUpdateSelectedRange(hitIdx, hitIdx)
-                                            } else {
-                                                onSelectTextRun(textRuns[hitIdx])
-                                            }
-                                        }
-                                    }
-                                }
-                                ReaderInteractionMode.VIEW,
-                                ReaderInteractionMode.DOODLE -> Unit
-                            }
-                        }
-                    }
-                }
-                mode == ReaderInteractionMode.VIEW && onLongPressSelectText != null -> {
-                    Modifier.pointerInput(pageIndex, mode, onLongPressSelectText, textRuns, onUpdateSelectedRange) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            var isLongPress = false
-                            try {
-                                withTimeout(viewConfiguration.longPressTimeoutMillis) {
-                                    waitForUpOrCancellation()
-                                }
-                            } catch (_: PointerEventTimeoutCancellationException) {
-                                isLongPress = true
-                            }
-                            if (isLongPress) {
-                                val nx = (down.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                val ny = (down.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onLongPressSelectText(nx, ny)
+        modifier = modifier
+            .pointerInput(pageIndex) {
+                awaitEachGesture {
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    val h = size.height.toFloat().coerceAtLeast(1f)
+                    // Intercept handle touch on Initial pass so LazyColumn/zoom NEVER steals the drag
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val dxDown = down.position.x
+                    val dyDown = down.position.y
+                    val nxDown = (dxDown / w).coerceIn(0f, 1f)
+                    val nyDown = (dyDown / h).coerceIn(0f, 1f)
 
-                                // Allow continuous slide-to-select right from the initial long-press (like Google Drive)
-                                val anchorIdx = if (textRuns.isNotEmpty() && onUpdateSelectedRange != null) {
-                                    findHitTextRunIndex(textRuns, nx, ny)
-                                } else null
-                                var lastTargetIdx = anchorIdx
-                                onSelectionDragActiveChange?.invoke(true)
-                                try {
-                                    do {
-                                        val event = awaitPointerEvent()
-                                        val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
-                                        if (change != null && change.pressed) {
-                                            if (anchorIdx != null && onUpdateSelectedRange != null) {
-                                                val curX = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                                val curY = (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                                val targetIdx = findNearestTextRunIndex(textRuns, curX, curY)
-                                                if (targetIdx != null && targetIdx != lastTargetIdx) {
-                                                    lastTargetIdx = targetIdx
-                                                    onUpdateSelectedRange(minOf(anchorIdx, targetIdx), maxOf(anchorIdx, targetIdx))
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                }
-                                            }
-                                            change.consume()
+                    val activeMode = currentMode
+                    if (activeMode == ReaderInteractionMode.DOODLE) return@awaitEachGesture
+
+                    val runs = currentRuns
+                    val range = currentRange
+                    val updateRange = currentOnUpdateRange
+
+                    // 1. Check teardrop handle hit FIRST (stationary page-space coordinates = zero jitter!)
+                    if (range != null && runs.isNotEmpty() && updateRange != null) {
+                        val sRun = runs[range.first]
+                        val eRun = runs[range.last]
+                        val sCenter = Offset(sRun.left * w - handleVisualOffsetPx * 0.55f, sRun.bottom * h + handleVisualOffsetPx)
+                        val eCenter = Offset(eRun.right * w + handleVisualOffsetPx * 0.55f, eRun.bottom * h + handleVisualOffsetPx)
+                        val dStart = hypot((dxDown - sCenter.x).toDouble(), (dyDown - sCenter.y).toDouble()).toFloat()
+                        val dEnd = hypot((dxDown - eCenter.x).toDouble(), (dyDown - eCenter.y).toDouble()).toFloat()
+                        val pickedHandle = when {
+                            dStart <= handleHitRadiusPx && dStart <= dEnd -> ActiveHandleDrag.START
+                            dEnd <= handleHitRadiusPx -> ActiveHandleDrag.END
+                            else -> ActiveHandleDrag.NONE
+                        }
+                        if (pickedHandle != ActiveHandleDrag.NONE) {
+                            down.consume()
+                            val fixedAnchor = if (pickedHandle == ActiveHandleDrag.START) range.last else range.first
+                            var lastTarget = if (pickedHandle == ActiveHandleDrag.START) range.first else range.last
+                            // Bias Y slightly up so the finger hovering below the handle selects the word right above it
+                            val yBias = (handleVisualOffsetPx * 1.15f) / h
+                            currentOnDragActive?.invoke(true)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            try {
+                                do {
+                                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                        ?: event.changes.firstOrNull()
+                                    if (change != null && change.pressed) {
+                                        change.consume()
+                                        val cx = (change.position.x / w).coerceIn(0f, 1f)
+                                        val cy = (change.position.y / h - yBias).coerceIn(0f, 1f)
+                                        val target = findNearestTextRunIndex(runs, cx, cy)
+                                        if (target != null && target != lastTarget) {
+                                            lastTarget = target
+                                            updateRange(minOf(fixedAnchor, target), maxOf(fixedAnchor, target))
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         }
-                                    } while (event.changes.any { it.pressed })
-                                } finally {
-                                    onSelectionDragActiveChange?.invoke(false)
+                                    }
+                                } while (event.changes.any { it.pressed })
+                            } finally {
+                                currentOnDragActive?.invoke(false)
+                            }
+                            return@awaitEachGesture
+                        }
+                    }
+
+                    // 2. Sticky note placement mode: simple tap
+                    if (activeMode == ReaderInteractionMode.STICKY_NOTE) {
+                        val up = waitForUpOrCancellation()
+                        if (up != null) {
+                            currentOnTapAddNote(nxDown, nyDown)
+                        }
+                        return@awaitEachGesture
+                    }
+
+                    // 3. Explicit SELECT_TEXT mode: tap highlight, tap word, or tap empty to clear
+                    if (activeMode == ReaderInteractionMode.SELECT_TEXT) {
+                        val up = waitForUpOrCancellation()
+                        if (up != null) {
+                            val hitHighlight = currentHighlights.firstOrNull { hl ->
+                                nxDown in (hl.normLeft - 0.012f)..(hl.normRight + 0.012f) &&
+                                    nyDown in (hl.normTop - 0.010f)..(hl.normBottom + 0.010f)
+                            }
+                            if (hitHighlight != null) {
+                                currentOnTapHighlight(hitHighlight)
+                            } else {
+                                val hitIdx = findHitTextRunIndex(runs, nxDown, nyDown)
+                                if (hitIdx != null) {
+                                    if (updateRange != null) updateRange(hitIdx, hitIdx)
+                                    else currentOnSelectRun(runs[hitIdx])
+                                } else {
+                                    currentOnClearSelection?.invoke()
                                 }
+                            }
+                        }
+                        return@awaitEachGesture
+                    }
+
+                    // 4. VIEW mode: tap existing highlight to inspect, tap outside to clear selection,
+                    //    or long-press + continuous slide to select words (Google Drive style!)
+                    if (activeMode == ReaderInteractionMode.VIEW && currentOnLongPress != null) {
+                        var isLongPress = false
+                        val up = try {
+                            withTimeout(viewConfiguration.longPressTimeoutMillis) {
+                                waitForUpOrCancellation()
+                            }
+                        } catch (_: PointerEventTimeoutCancellationException) {
+                            isLongPress = true
+                            null
+                        }
+
+                        if (!isLongPress && up != null) {
+                            val moved = hypot((up.position.x - dxDown).toDouble(), (up.position.y - dyDown).toDouble()).toFloat()
+                            if (moved <= tapSlopPx) {
+                                val hitHighlight = currentHighlights.firstOrNull { hl ->
+                                    nxDown in (hl.normLeft - 0.010f)..(hl.normRight + 0.010f) &&
+                                        nyDown in (hl.normTop - 0.008f)..(hl.normBottom + 0.008f)
+                                }
+                                if (hitHighlight != null) {
+                                    up.consume()
+                                    currentOnTapHighlight(hitHighlight)
+                                } else if (currentRange != null) {
+                                    up.consume()
+                                    currentOnClearSelection?.invoke()
+                                }
+                            }
+                        } else if (isLongPress) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            currentOnLongPress?.invoke(nxDown, nyDown)
+
+                            val anchorIdx = if (currentRuns.isNotEmpty() && currentOnUpdateRange != null) {
+                                findHitTextRunIndex(currentRuns, nxDown, nyDown)
+                            } else null
+                            var lastTargetIdx = anchorIdx
+                            currentOnDragActive?.invoke(true)
+                            try {
+                                do {
+                                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                        ?: event.changes.firstOrNull()
+                                    if (change != null && change.pressed) {
+                                        change.consume()
+                                        val latestRuns = currentRuns
+                                        val latestUpdate = currentOnUpdateRange
+                                        if (anchorIdx != null && latestRuns.isNotEmpty() && latestUpdate != null) {
+                                            val curX = (change.position.x / w).coerceIn(0f, 1f)
+                                            val curY = (change.position.y / h).coerceIn(0f, 1f)
+                                            val targetIdx = findNearestTextRunIndex(latestRuns, curX, curY)
+                                            if (targetIdx != null && targetIdx != lastTargetIdx) {
+                                                lastTargetIdx = targetIdx
+                                                latestUpdate(minOf(anchorIdx, targetIdx), maxOf(anchorIdx, targetIdx))
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        }
+                                    }
+                                } while (event.changes.any { it.pressed })
+                            } finally {
+                                currentOnDragActive?.invoke(false)
                             }
                         }
                     }
                 }
-                else -> Modifier
             }
-        )
     ) {
         val wPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val hPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         val primaryAccent = MaterialTheme.colorScheme.primary
 
         Canvas(modifier = Modifier.fillMaxSize()) {
-            // Subtle word outlines while in Select Text mode so users see interactive words
-            if (mode == ReaderInteractionMode.SELECT_TEXT) {
-                textRuns.forEach { run ->
-                    drawRect(
-                        color = primaryAccent.copy(alpha = 0.14f),
-                        topLeft = Offset(run.left * size.width, run.top * size.height),
-                        size = Size((run.right - run.left) * size.width, (run.bottom - run.top) * size.height)
-                    )
-                }
-            }
-
-            // Saved Highlight Rectangles
+            // Saved highlights (tight per-line rounded highlighter strokes, no giant boxes!)
             pageHighlights.forEach { hl ->
                 drawRoundRect(
-                    color = Color(hl.colorArgb).copy(alpha = 0.42f),
+                    color = Color(hl.colorArgb).copy(alpha = 0.38f),
                     topLeft = Offset(hl.normLeft * size.width, hl.normTop * size.height),
                     size = Size(
                         ((hl.normRight - hl.normLeft) * size.width).coerceAtLeast(8f),
                         ((hl.normBottom - hl.normTop) * size.height).coerceAtLeast(6f)
                     ),
-                    cornerRadius = CornerRadius(4f, 4f)
+                    cornerRadius = CornerRadius(3f, 3f)
                 )
             }
 
-            // Active multi-word selection highlights (per word so multi-line wraps cleanly)
-            if (validRange != null) {
-                for (i in validRange) {
-                    val run = textRuns[i]
+            // Active selection rendered cleanly line-by-line (Google Drive style)
+            if (activeSelectionLines.isNotEmpty() && validRange != null) {
+                activeSelectionLines.forEach { line ->
                     drawRoundRect(
-                        color = primaryAccent.copy(alpha = 0.30f),
-                        topLeft = Offset(run.left * size.width, run.top * size.height),
+                        color = primaryAccent.copy(alpha = 0.28f),
+                        topLeft = Offset(line.left * size.width, line.top * size.height),
                         size = Size(
-                            ((run.right - run.left) * size.width).coerceAtLeast(6f),
-                            ((run.bottom - run.top) * size.height).coerceAtLeast(6f)
+                            ((line.right - line.left) * size.width).coerceAtLeast(6f),
+                            ((line.bottom - line.top) * size.height).coerceAtLeast(6f)
                         ),
-                        cornerRadius = CornerRadius(4f, 4f)
+                        cornerRadius = CornerRadius(3f, 3f)
                     )
                 }
                 val startRun = textRuns[validRange.first]
                 val endRun = textRuns[validRange.last]
-                val barW = 2.5.dp.toPx()
+                val barW = 2.dp.toPx()
                 drawRect(
                     color = primaryAccent,
                     topLeft = Offset(startRun.left * size.width - barW / 2f, startRun.top * size.height),
@@ -391,139 +536,50 @@ fun PageAnnotationsOverlay(
             } else {
                 selectedRun?.let { sel ->
                     drawRoundRect(
-                        color = primaryAccent.copy(alpha = 0.36f),
+                        color = primaryAccent.copy(alpha = 0.32f),
                         topLeft = Offset(sel.left * size.width, sel.top * size.height),
                         size = Size(
                             ((sel.right - sel.left) * size.width).coerceAtLeast(8f),
                             ((sel.bottom - sel.top) * size.height).coerceAtLeast(6f)
                         ),
-                        cornerRadius = CornerRadius(4f, 4f)
+                        cornerRadius = CornerRadius(3f, 3f)
                     )
                 }
             }
         }
 
-        // Draggable Start & End Selection Teardrop Handles (bounds-safe, scroll-lock safe)
+        // Purely visual Google Drive-style teardrop handles (hit-testing runs in stationary parent!)
         if (validRange != null && onUpdateSelectedRange != null) {
             val startRun = textRuns[validRange.first]
             val endRun = textRuns[validRange.last]
-            val handleRadiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { 7.dp.toPx() }
-            val hitBoxPx = with(androidx.compose.ui.platform.LocalDensity.current) { 44.dp.toPx() }
-            val halfHit = (hitBoxPx / 2f).roundToInt()
+            val visualSizePx = with(density) { 18.dp.toPx() }
+            val halfVisual = (visualSizePx / 2f).roundToInt()
 
-            val currentRange by androidx.compose.runtime.rememberUpdatedState(validRange)
-            val currentOnDragActive by androidx.compose.runtime.rememberUpdatedState(onSelectionDragActiveChange)
-            androidx.compose.runtime.DisposableEffect(pageIndex) {
-                onDispose { currentOnDragActive?.invoke(false) }
-            }
-
-            // Start handle (bottom-left of first selected word)
-            val startX = (startRun.left * wPx - handleRadiusPx * 0.6f).roundToInt() - halfHit
-            val startY = (startRun.bottom * hPx + handleRadiusPx * 0.7f).roundToInt() - halfHit
+            val startX = (startRun.left * wPx - handleVisualOffsetPx * 0.7f).roundToInt() - halfVisual
+            val startY = (startRun.bottom * hPx + 2f).roundToInt()
             Box(
                 modifier = Modifier
                     .offset { IntOffset(startX, startY) }
-                    .size(44.dp)
-                    .pointerInput(pageIndex, textRuns) {
-                        var dragX = 0f
-                        var dragY = 0f
-                        var lastStart = -1
-                        detectDragGestures(
-                            onDragStart = {
-                                val r = currentRange
-                                val safeIdx = r.first.coerceIn(0, textRuns.lastIndex.coerceAtLeast(0))
-                                if (textRuns.isEmpty()) return@detectDragGestures
-                                val sRun = textRuns[safeIdx]
-                                dragX = sRun.left * wPx
-                                dragY = (sRun.top + sRun.bottom) * 0.5f * hPx
-                                lastStart = safeIdx
-                                currentOnDragActive?.invoke(true)
-                            },
-                            onDragEnd = { currentOnDragActive?.invoke(false) },
-                            onDragCancel = { currentOnDragActive?.invoke(false) },
-                            onDrag = { change, dragAmount ->
-                                if (textRuns.isEmpty()) return@detectDragGestures
-                                change.consume()
-                                dragX += dragAmount.x
-                                dragY += dragAmount.y
-                                val nx = (dragX / wPx).coerceIn(0f, 1f)
-                                val ny = (dragY / hPx).coerceIn(0f, 1f)
-                                val target = findNearestTextRunIndex(textRuns, nx, ny)
-                                if (target != null && target != lastStart) {
-                                    lastStart = target
-                                    val anchor = currentRange.last.coerceIn(0, textRuns.lastIndex)
-                                    onUpdateSelectedRange(minOf(target, anchor), maxOf(target, anchor))
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            }
-                        )
-                    }
-                    .testTag("selection_handle_start"),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .shadow(4.dp, CircleShape)
-                        .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 10.dp, bottomStart = 10.dp, bottomEnd = 10.dp))
-                        .background(primaryAccent)
-                        .border(1.5.dp, Color.White, RoundedCornerShape(topStart = 2.dp, topEnd = 10.dp, bottomStart = 10.dp, bottomEnd = 10.dp))
-                )
-            }
+                    .size(18.dp)
+                    .shadow(4.dp, RoundedCornerShape(topStart = 2.dp, topEnd = 12.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
+                    .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 12.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
+                    .background(primaryAccent)
+                    .border(1.5.dp, Color.White, RoundedCornerShape(topStart = 2.dp, topEnd = 12.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
+                    .testTag("selection_handle_start")
+            )
 
-            // End handle (bottom-right of last selected word)
-            val endX = (endRun.right * wPx + handleRadiusPx * 0.6f).roundToInt() - halfHit
-            val endY = (endRun.bottom * hPx + handleRadiusPx * 0.7f).roundToInt() - halfHit
+            val endX = (endRun.right * wPx + handleVisualOffsetPx * 0.7f).roundToInt() - halfVisual
+            val endY = (endRun.bottom * hPx + 2f).roundToInt()
             Box(
                 modifier = Modifier
                     .offset { IntOffset(endX, endY) }
-                    .size(44.dp)
-                    .pointerInput(pageIndex, textRuns) {
-                        var dragX = 0f
-                        var dragY = 0f
-                        var lastEnd = -1
-                        detectDragGestures(
-                            onDragStart = {
-                                val r = currentRange
-                                val safeIdx = r.last.coerceIn(0, textRuns.lastIndex.coerceAtLeast(0))
-                                if (textRuns.isEmpty()) return@detectDragGestures
-                                val eRun = textRuns[safeIdx]
-                                dragX = eRun.right * wPx
-                                dragY = (eRun.top + eRun.bottom) * 0.5f * hPx
-                                lastEnd = safeIdx
-                                currentOnDragActive?.invoke(true)
-                            },
-                            onDragEnd = { currentOnDragActive?.invoke(false) },
-                            onDragCancel = { currentOnDragActive?.invoke(false) },
-                            onDrag = { change, dragAmount ->
-                                if (textRuns.isEmpty()) return@detectDragGestures
-                                change.consume()
-                                dragX += dragAmount.x
-                                dragY += dragAmount.y
-                                val nx = (dragX / wPx).coerceIn(0f, 1f)
-                                val ny = (dragY / hPx).coerceIn(0f, 1f)
-                                val target = findNearestTextRunIndex(textRuns, nx, ny)
-                                if (target != null && target != lastEnd) {
-                                    lastEnd = target
-                                    val anchor = currentRange.first.coerceIn(0, textRuns.lastIndex)
-                                    onUpdateSelectedRange(minOf(anchor, target), maxOf(anchor, target))
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            }
-                        )
-                    }
-                    .testTag("selection_handle_end"),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .shadow(4.dp, CircleShape)
-                        .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 2.dp, bottomStart = 10.dp, bottomEnd = 10.dp))
-                        .background(primaryAccent)
-                        .border(1.5.dp, Color.White, RoundedCornerShape(topStart = 10.dp, topEnd = 2.dp, bottomStart = 10.dp, bottomEnd = 10.dp))
-                )
-            }
+                    .size(18.dp)
+                    .shadow(4.dp, RoundedCornerShape(topStart = 12.dp, topEnd = 2.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
+                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 2.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
+                    .background(primaryAccent)
+                    .border(1.5.dp, Color.White, RoundedCornerShape(topStart = 12.dp, topEnd = 2.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
+                    .testTag("selection_handle_end")
+            )
         }
 
         // Anchored Sticky Note Pins
@@ -534,7 +590,7 @@ fun PageAnnotationsOverlay(
                 modifier = Modifier
                     .offset { IntOffset(px, py) }
                     .minimumInteractiveComponentSize()
-                    .shadow(6.dp, CircleShape)
+                    .shadow(5.dp, CircleShape)
                     .size(30.dp)
                     .clip(CircleShape)
                     .background(Color(note.colorArgb))
@@ -554,6 +610,10 @@ fun PageAnnotationsOverlay(
     }
 }
 
+/**
+ * Sleek Google Drive PDF Viewer–style floating selection capsule:
+ * - Compact single row with Copy, inline 4-color Highlight swatches, Note, Line/All, Close.
+ */
 @Composable
 fun SelectedTextActionBar(
     selectedRun: NormalizedTextRun,
@@ -568,92 +628,186 @@ fun SelectedTextActionBar(
 ) {
     val glass = LocalMonkGlass.current
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = glass.navIslandSurface.copy(alpha = 0.96f),
-        shadowElevation = 10.dp,
+        shape = RoundedCornerShape(28.dp),
+        color = if (glass.isDark) Color(0xFF262629) else Color.White,
+        shadowElevation = 8.dp,
         modifier = modifier
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .border(1.dp, glass.glassBorder, RoundedCornerShape(20.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .border(0.8.dp, glass.glassBorder, RoundedCornerShape(28.dp))
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "\"${selectedRun.text.replace('\n', ' ')}\"",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (selectedWordCount > 1) "$selectedWordCount words selected · drag handles" else "Drag handles to expand selection",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Clear selection")
-                }
-            }
-            if (onSelectLine != null || onSelectAll != null) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                TextButton(
+                    onClick = onCopy,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.testTag("selection_copy_btn")
                 ) {
-                    if (onSelectLine != null) {
-                        TextButton(
-                            onClick = onSelectLine,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.testTag("select_line_btn")
-                        ) {
-                            Text("Select Line", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                    if (onSelectAll != null) {
-                        TextButton(
-                            onClick = onSelectAll,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.testTag("select_all_page_btn")
-                        ) {
-                            Text("Select All", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                NotePaletteArgb.take(3).forEach { argb ->
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color(argb))
-                            .border(1.5.dp, Color.White, CircleShape)
-                            .clickable { onHighlight(argb) }
-                            .testTag("highlight_color_btn")
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onCopy) {
                     Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Copy")
+                    Text("Copy", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
                 }
-                TextButton(onClick = onConvertToNote) {
+
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(20.dp)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                )
+
+                // Inline 4-color highlighter swatches (1-tap highlight, Google Drive style)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                ) {
+                    NotePaletteArgb.forEach { argb ->
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color(argb))
+                                .border(1.5.dp, Color.White, CircleShape)
+                                .clickable { onHighlight(argb) }
+                                .testTag("highlight_color_btn")
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(20.dp)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                )
+
+                TextButton(
+                    onClick = onConvertToNote,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
                     Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Note")
+                    Text("Note", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
                 }
+
+                if (onSelectLine != null) {
+                    TextButton(
+                        onClick = onSelectLine,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("select_line_btn")
+                    ) {
+                        Text("Line", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+
+                if (onSelectAll != null) {
+                    TextButton(
+                        onClick = onSelectAll,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("select_all_page_btn")
+                    ) {
+                        Text("All", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Clear selection", modifier = Modifier.size(18.dp))
+                }
+            }
+            Text(
+                text = if (selectedWordCount > 1) {
+                    "$selectedWordCount words · ${selectedRun.text.replace('\n', ' ')}"
+                } else {
+                    selectedRun.text.replace('\n', ' ')
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Sleek Google Drive–style floating inspector capsule when tapping an existing highlight:
+ * Recolor (4 swatches), Copy text, Add Note, or Delete.
+ */
+@Composable
+fun HighlightActionBar(
+    highlight: PdfAnnotationEntity,
+    onRecolor: (colorArgb: Int) -> Unit,
+    onCopy: () -> Unit,
+    onAddNote: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val glass = LocalMonkGlass.current
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = if (glass.isDark) Color(0xFF262629) else Color.White,
+        shadowElevation = 8.dp,
+        modifier = modifier
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .border(0.8.dp, glass.glassBorder, RoundedCornerShape(28.dp))
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            NotePaletteArgb.forEach { argb ->
+                val isSelected = highlight.colorArgb == argb
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color(argb))
+                        .border(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White,
+                            shape = CircleShape
+                        )
+                        .clickable { onRecolor(argb) }
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(20.dp)
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+            )
+            IconButton(onClick = onCopy, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy highlight", modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onAddNote, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.BookmarkAdd, contentDescription = "Note from highlight", modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Rounded.DeleteOutline,
+                    contentDescription = "Delete highlight",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -755,7 +909,7 @@ fun ReaderAnnotationsSidePane(
             if (annotations.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        "Switch to Select Text or Sticky Note mode in the toolbar to highlight text or pin margin notes.",
+                        "Long-press any word on a page to select, highlight, copy, or pin a margin note.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -799,13 +953,13 @@ fun ReaderAnnotationsSidePane(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "Page ${ann.pageIndex + 1} • ${if (isNote) "Sticky Note" else "Highlight"}",
+                                        text = "Page ${ann.pageIndex + 1} · ${if (isNote) "Sticky Note" else "Highlight"}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                IconButton(onClick = { onDeleteAnnotation(ann.id) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove annotation", modifier = Modifier.size(18.dp))
+                                IconButton(onClick = { onDeleteAnnotation(ann.id) }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
